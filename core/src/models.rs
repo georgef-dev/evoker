@@ -356,11 +356,13 @@ fn boxed(folder: &Path, tool: &Tool) -> Command {
             writes: vec![folder.into()],
             ..Default::default()
         };
+        // Java does not go by TMPDIR here.
+        let java = format!("{MEMORY} -Djava.io.tmpdir=\"{}\"", folder.display());
         let environment = [
             ("PATH".into(), "/usr/bin:/bin".into()),
             ("HOME".into(), folder.into()),
             ("TMPDIR".into(), folder.into()),
-            ("JAVA_TOOL_OPTIONS".into(), MEMORY.into()),
+            ("JAVA_TOOL_OPTIONS".into(), java.into()),
         ];
         let mut command = crate::sandbox::mac::command(&reach, &environment);
         command.args(&tool.command).current_dir(folder);
