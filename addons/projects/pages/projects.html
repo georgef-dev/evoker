@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Projects</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <link rel="stylesheet" href="../ui.css" />
+  <script src="/add-on.js"></script>
+  <script src="../ui.js"></script>
+  <script src="../forms.js"></script>
+  <div class="stack">
+    <h1>Projects</h1>
+    <p id="none" class="lede" hidden>Make a project, say what it should reach, and choose who leads. The lead works out the features, and agents do them.</p>
+    <ul id="list" class="rows"></ul>
+    <p id="wrong" class="wrong" role="alert" hidden></p>
+    <div><button id="new" class="button solid" type="button">New project</button></div>
+    <div id="form" class="panel" hidden></div>
+  </div>
+  <script>
+    const get = (id) => document.getElementById(id);
+    evoker.live(OVERVIEW, {}, (data) => { get("none").hidden = showProjects(get("list"), data) > 0; get("wrong").hidden = true; },
+      (error) => { get("wrong").textContent = error.message; get("wrong").hidden = false; });
+    const close = () => { get("form").hidden = true; get("new").hidden = false; };
+    get("new").onclick = async () => {
+      try {
+        const form = await projectForm(null, (id) => evoker.open(`/project/${id}`), close);
+        get("form").replaceChildren(form);
+        get("form").hidden = false;
+        get("new").hidden = true;
+        form.querySelector("input").focus();
+      } catch (error) { get("wrong").textContent = error.message; get("wrong").hidden = false; }
+    };
+  </script>
+</html>

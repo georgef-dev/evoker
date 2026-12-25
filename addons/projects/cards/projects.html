@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Projects</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <link rel="stylesheet" href="../ui.css" />
+  <script src="/add-on.js"></script>
+  <script src="../ui.js"></script>
+  <ul id="list" class="rows"></ul>
+  <div id="none" hidden>
+    <p class="lede">No projects yet.</p>
+    <button class="button" type="button" onclick="evoker.open('/')">Make a project</button>
+  </div>
+  <p id="wrong" class="wrong" hidden></p>
+  <script>
+    const get = (id) => document.getElementById(id);
+    evoker.live(OVERVIEW, {}, (data) => { get("none").hidden = showProjects(get("list"), data) > 0; get("wrong").hidden = true; },
+      (error) => { get("wrong").textContent = error.message; get("wrong").hidden = false; });
+  </script>
+</html>

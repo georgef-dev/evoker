@@ -1,0 +1,98 @@
+{
+  "name": "projects",
+  "title": "Projects",
+  "version": "0.1.0",
+  "api": 0,
+  "stores": {
+    "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "paused": "Boolean!", "removed": "Boolean!" },
+    "Objective": {
+      "project": "Project",
+      "text": "String!",
+      "limitCents": "Int!",
+      "removed": "Boolean!",
+      "starts": "String!",
+      "every": "String",
+      "time": "String",
+      "day": "Int",
+      "zone": "String",
+      "after": "Objective",
+      "repository": "Repository"
+    },
+    "Start": {
+      "objective": "Objective",
+      "why": "String!",
+      "key": "String"
+    },
+    "Feature": {
+      "objective": "Objective",
+      "title": "String!",
+      "task": "String!",
+      "after": "[Feature!]!",
+      "work": "Work"
+    },
+    "Run": {
+      "objective": "Objective",
+      "state": "String!",
+      "why": "String!",
+      "key": "String!",
+      "startedAt": "Time!",
+      "endedAt": "Time",
+      "understood": "String",
+      "summary": "String",
+      "problem": "String",
+      "leading": "[Work!]!",
+      "features": "[Feature!]!",
+      "beforeCents": "Int!"
+    },
+    "Track": {
+      "objective": "Objective",
+      "run": "Run",
+      "earlier": "[Run!]!",
+      "schedule": "String",
+      "nextAt": "Time"
+    }
+  },
+  "cards": [
+    { "name": "projects", "title": "Projects", "page": "cards/projects.html", "size": [ 8, 16 ] }
+  ],
+  "pages": [
+    { "path": "/", "title": "Projects", "page": "pages/projects.html" },
+    { "path": "/project", "title": "Project", "page": "pages/project.html" }
+  ],
+  "abilities": [
+    {
+      "name": "understood",
+      "does": "For the lead of a project: hands in, in a few plain sentences, what the objective means and how to tell it is met. Use it before you define features",
+      "input": {
+        "text": "String!"
+      }
+    },
+    {
+      "name": "feature",
+      "does": "For the lead of a project: defines one feature that serves the objective. Another agent then does it and sees only the task",
+      "input": {
+        "title": "String!",
+        "task": "String!",
+        "after": "[String!]"
+      }
+    },
+    {
+      "name": "finish",
+      "does": "For the lead of a project: ends the work on the objective and says how it went",
+      "input": {
+        "met": "Boolean!",
+        "summary": "String!"
+      }
+    }
+  ],
+  "program": {
+    "run": ["node", "program.mjs"],
+    "wakesOn": ["row.changed", "work.done", "work.failed", "work.stopped", "repository.changed", "agent.changed"]
+  },
+  "wants": [
+    { "permission": "work.start", "may": "CHANGE", "limitCents": 1000, "why": "To let the lead plan and agents do the features. You set the limit for each objective" },
+    { "permission": "rules.set", "why": "To keep to how many things you let a project do at the same time" },
+    { "permission": "agents.read", "why": "So you can choose who leads a project" },
+    { "permission": "repositories.read", "why": "So you can choose where a project's work goes, and start an objective when a repository changes" }
+  ]
+}
