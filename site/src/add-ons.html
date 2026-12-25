@@ -1,0 +1,35 @@
+<title>Add-ons – Evoker</title>
+<meta name="description" content="Add-ons for Evoker: made by Evoker, and by the community. Take one, change it, or ask for one of your own.">
+<!-- page -->
+<main id="content">
+<h1>Add-ons</h1>
+<p class="lede">Cards, pages, and tools for your agents. Take one, have your agents change it, or ask for one that does not exist yet.</p>
+<nav class="jump" aria-label="On this page"><a href="#ours">Made by Evoker</a><a href="#community">From the community</a><a href="#yours">Add yours</a></nav>
+
+<section aria-labelledby="ours">
+<h2 id="ours">Made by Evoker</h2>
+<p>Get their source once, on the computer Evoker runs on. Then each one is a line. Evoker shows what it asks for, and installs it when you say yes.</p>
+<pre data-lang="sh" data-title="Once">git clone --depth 1 https://github.com/georgef-dev/evoker evoker-source</pre>
+<ul class="ours" role="list">
+{{OURS}}
+</ul>
+</section>
+
+<section aria-labelledby="community">
+<h2 id="community">From the community</h2>
+<p>Made by other people. We look whether Evoker accepts them, not at everything they do. An add-on gets only what you say yes to: it runs in a sandbox, without your files, and reaches only the sites it names.</p>
+{{COMMUNITY}}
+</section>
+
+<section aria-labelledby="yours">
+<h2 id="yours">Add yours</h2>
+<ol>
+<li><b>Make it.</b> Ask for it in your Evoker’s chat, or <a href="api/first-add-on.html">write it yourself</a>.</li>
+<li><b>Put it on GitHub,</b> in a public repository of its own, with <code>evoker.json</code> at the top and a license.</li>
+<li><b>Add it to the list.</b> In a fork of <a href="https://github.com/georgef-dev/evoker">Evoker’s repository</a>, run the lines below, and open a pull request with what they changed.</li>
+</ol>
+<pre data-lang="sh" data-title="In your fork">node site/community.mjs https://github.com/you/your-add-on "What it does, in a sentence"
+node site/build.mjs</pre>
+<p>It stays yours, and lives where you put it. The list only leads there.</p>
+</section>
+</main>

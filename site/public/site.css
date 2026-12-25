@@ -35,3 +35,10 @@ footer span { margin-right: auto; }
 footer a { display: inline-flex; align-items: center; min-height: 44px; }
 .mark { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin-right: -11px; color: inherit; }
 .mark svg { display: block; }
+@media (max-width: 480px) {
+  .top { gap: 0 8px; }
+  .top nav { gap: 0; }
+  .top nav a { padding-inline: 8px; white-space: nowrap; }
+  .logo { gap: 7px; }
+  .logo svg { flex: none; }
+}

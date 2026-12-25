@@ -11,5 +11,8 @@ One folder each, with an `evoker.json` at its top. An add-on uses nothing of `co
 | `numbers` | A card with what matters now, in numbers: who works, what waits for you, what was finished and spent |
 | `projects` | Projects with objectives: a lead works out the features, agents build them, within your limits. Built by Evoker itself |
 
+`community.json` lists the add-ons of others, as [the website](https://evoker.run/add-ons.html) shows them.
+`site/community.mjs` writes it.
+
 `evoker offer addons/talk` offers one to the person, who says yes or no in Evoker. The same again offers a
 newer version. `kit.js` and `kit.css` are the same file in the first three, so that each stands alone.

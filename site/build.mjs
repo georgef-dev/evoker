@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { addOns } from "./add-ons.mjs";
 import { reference } from "./reference.mjs";
 import * as words from "./words.mjs";
 
@@ -125,7 +126,16 @@ parts.SOURCE = '<a href="https://github.com/georgef-dev/evoker">GitHub</a>';
 const [head, home] = read("src/home.html").split("<!-- page -->\n");
 write("index.html", {
   ROOT: "", KIND: "home", ROOT_LOOK: ' data-look="dark"', HEAD: head, PAGE: fill(home), FOOT: `Evoker is early. ${OPEN ? "" : "Downloads are only for testers so far. "}The projects shown here are made up.`,
-  TOP: `<nav aria-label="Pages"><a href="api/index.html">Docs</a><a href="api/install.html">Install</a>${GITHUB}</nav>`,
+  TOP: `<nav aria-label="Pages"><a href="add-ons.html">Add-ons</a><a href="api/index.html">Docs</a><a href="api/install.html">Install</a>${GITHUB}</nav>`,
+});
+
+// The page about add-ons.
+Object.assign(parts, addOns({ safe, stop, listing, permissions: words.permissions }));
+const coded = (html) => html.replace(/<pre data-lang="(\w+)" data-title="([^"]+)">([\s\S]*?)<\/pre>/g, (_, lang, name, text) => listing(fill(text), lang, name));
+const [addOnsHead, addOnsPage] = read("src/add-ons.html").split("<!-- page -->\n");
+write("add-ons.html", {
+  ROOT: "", KIND: "add-ons", ROOT_LOOK: "", HEAD: addOnsHead, PAGE: fill(coded(addOnsPage)), FOOT: "The work in the pictures is made up.",
+  TOP: `<nav aria-label="Pages"><a href="add-ons.html" aria-current="page">Add-ons</a><a href="api/index.html">Docs</a><a href="api/install.html">Install</a>${GITHUB}</nav>`,
 });
 
 rmSync(join(here, "public/api"), { recursive: true, force: true });
@@ -144,7 +154,7 @@ const ids = {}, find = [], links = [];
 every.forEach(({ file, title, group, body: ready, aside }, i) => {
   const up = group ? "../" : "";
   // Code is written as it is, between <pre data-lang data-title> and </pre>.
-  let body = (ready ?? read(`src/docs/${file}.html`)).replace(/<pre data-lang="(\w+)" data-title="([^"]+)">([\s\S]*?)<\/pre>/g, (_, lang, name, text) => listing(fill(text), lang, name));
+  let body = coded(ready ?? read(`src/docs/${file}.html`));
   body = fill(body);
   const sections = [];
   body = body.replace(/<h2(?: id="([^"]+)")?>(.*?)<\/h2>/g, (_, given, inner) => {

@@ -4,6 +4,8 @@ Plain files, no packages. `node build.mjs` writes the pages into `public/`, whic
 
 - `src/home.html` is the home page: one stage that stays while scrolling moves what is on it. What is where, and when,
   is in `public/home.js`; how it looks is in `public/home.css`. The screens on it are drawn after Evoker's own.
+- `src/add-ons.html` is the page about add-ons. `add-ons.mjs` puts ours on it, from `../addons`, and those of others,
+  from `../addons/community.json`, which `community.mjs` writes. A new version of one of ours changes the page too.
 - `src/docs/` holds the docs, one file a page. Their order is in `build.mjs`, which also makes the side bars, the search
   and the colours of code, and stops when a link inside the docs leads nowhere.
 - `reference.mjs` makes the reference, one page for each query, mutation, object, input and enum, from `schema.json`

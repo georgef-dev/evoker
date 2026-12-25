@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add-ons – Evoker</title>
+<meta name="description" content="Add-ons for Evoker: made by Evoker, and by the community. Take one, change it, or ask for one of your own.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="add-ons.css">
+<script src="look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <nav aria-label="Pages"><a href="add-ons.html" aria-current="page">Add-ons</a><a href="api/index.html">Docs</a><a href="api/install.html">Install</a><a class="mark" href="https://github.com/georgef-dev/evoker" aria-label="Evoker on GitHub"><svg viewBox="0 0 16 16" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a></nav>
+</header>
+<main id="content">
+<h1>Add-ons</h1>
+<p class="lede">Cards, pages, and tools for your agents. Take one, have your agents change it, or ask for one that does not exist yet.</p>
+<nav class="jump" aria-label="On this page"><a href="#ours">Made by Evoker</a><a href="#community">From the community</a><a href="#yours">Add yours</a></nav>
+
+<section aria-labelledby="ours">
+<h2 id="ours">Made by Evoker</h2>
+<p>Get their source once, on the computer Evoker runs on. Then each one is a line. Evoker shows what it asks for, and installs it when you say yes.</p>
+<figure class="code"><figcaption>Once<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">git</i> clone --depth 1 https://github.com/georgef-dev/evoker evoker-source</code></pre></figure>
+<ul class="ours" role="list">
+<li id="projects"><div class="shot"><img class="dark" src="pictures/add-ons/projects-dark.webp" alt="Projects with made-up work in it" loading="lazy"><img class="light" src="pictures/add-ons/projects-light.webp" alt="Projects with made-up work in it" loading="lazy"></div>
+<div class="words"><h3>Projects</h3><p>Give a project something to reach. A lead works out the steps, agents build them one by one, and you get told what came of it. Built by Evoker itself.</p>
+<figure class="code"><figcaption>Install<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">evoker</i> offer evoker-source/addons/projects</code></pre></figure>
+<details><summary>What it asks for</summary><ul><li><b>Start work that may READ, or also CHANGE</b> To let the lead plan and agents do the features. You set the limit for each objective</li><li><b>Set rules for work about your things</b> To keep to how many things you let a project do at the same time</li><li><b>See the agents, and choose who does your work</b> So you can choose who leads a project</li><li><b>See the repositories</b> So you can choose where a project's work goes, and start an objective when a repository changes</li><li><b>Make new private repositories on the person’s GitHub, under the owner they chose</b> To show under whom a project's new repository can be made, and make it, private, under the one you chose. Also to ask you whether one that is only in Evoker may go on GitHub</li></ul></details>
+<p class="soft">Version 0.5.1 · <a href="https://github.com/georgef-dev/evoker/tree/main/addons/projects">Source</a></p></div></li>
+<li id="today"><div class="shot"><img class="dark" src="pictures/add-ons/today-dark.webp" alt="Today with made-up work in it" loading="lazy"><img class="light" src="pictures/add-ons/today-light.webp" alt="Today with made-up work in it" loading="lazy"></div>
+<div class="words"><h3>Today</h3><p>A calm first page: what waits for you, what goes on, and what was finished since yesterday. Also a card. It can stand in for the first page.</p>
+<figure class="code"><figcaption>Install<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">evoker</i> offer evoker-source/addons/today</code></pre></figure>
+<details><summary>What it asks for</summary><ul><li><b>Stand in for one of Evoker’s own screens</b> To be the first thing you see</li><li><b>Read the chat</b> To show the last answer</li><li><b>Say things in the chat</b> To send what you type</li><li><b>See all work. What you started you always see</b> To show what goes on and what was finished</li><li><b>See the repositories</b> To show what you made lately</li><li><b>See the agents, and choose who does your work</b> To show what your agents cost this week</li></ul></details>
+<p class="soft">Version 0.2.0 · <a href="https://github.com/georgef-dev/evoker/tree/main/addons/today">Source</a></p></div></li>
+<li id="talk"><div class="shot"><img class="dark" src="pictures/add-ons/talk-dark.webp" alt="Talk with made-up work in it" loading="lazy"><img class="light" src="pictures/add-ons/talk-light.webp" alt="Talk with made-up work in it" loading="lazy"></div>
+<div class="words"><h3>Talk</h3><p>A chat with days and search, that shows work where you asked for it. It can stand in for the chat.</p>
+<figure class="code"><figcaption>Install<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">evoker</i> offer evoker-source/addons/talk</code></pre></figure>
+<details><summary>What it asks for</summary><ul><li><b>Stand in for one of Evoker’s own screens</b> To be your chat, with days, search and work where it was asked for</li><li><b>Read the chat</b> To show what was said</li><li><b>Say things in the chat</b> To send what you type</li><li><b>See all work. What you started you always see</b> To show how work stands inside the talk</li><li><b>See the agents, and choose who does your work</b> To say which agent works</li></ul></details>
+<p class="soft">Version 0.1.0 · <a href="https://github.com/georgef-dev/evoker/tree/main/addons/talk">Source</a></p></div></li>
+<li id="board"><div class="shot"><img class="dark" src="pictures/add-ons/board-dark.webp" alt="Board with made-up work in it" loading="lazy"><img class="light" src="pictures/add-ons/board-light.webp" alt="Board with made-up work in it" loading="lazy"></div>
+<div class="words"><h3>Board</h3><p>All work in three lanes: now, next and finished. It can stand in for the list of work.</p>
+<figure class="code"><figcaption>Install<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">evoker</i> offer evoker-source/addons/board</code></pre></figure>
+<details><summary>What it asks for</summary><ul><li><b>Stand in for one of Evoker’s own screens</b> To be your list of work, sorted by what goes on</li><li><b>See all work. What you started you always see</b> To show all work, its parts and what was checked</li><li><b>See the agents, and choose who does your work</b> To say which agent works</li><li><b>See the repositories</b> To say what it is built in</li><li><b>Stop work you did not start</b> So that you can stop work from here</li></ul></details>
+<p class="soft">Version 0.1.0 · <a href="https://github.com/georgef-dev/evoker/tree/main/addons/board">Source</a></p></div></li>
+<li id="numbers"><div class="shot"><img class="dark" src="pictures/add-ons/numbers-dark.webp" alt="In numbers with made-up work in it" loading="lazy"><img class="light" src="pictures/add-ons/numbers-light.webp" alt="In numbers with made-up work in it" loading="lazy"></div>
+<div class="words"><h3>In numbers</h3><p>One card with what matters now: who works, what waits for you, what was finished and what it cost.</p>
+<figure class="code"><figcaption>Install<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">evoker</i> offer evoker-source/addons/numbers</code></pre></figure>
+<details><summary>What it asks for</summary><ul><li><b>See all work. What you started you always see</b> To count what runs, what waits for you and what was finished</li><li><b>See the agents, and choose who does your work</b> To say who works, and what your agents cost this week</li></ul></details>
+<p class="soft">Version 0.1.0 · <a href="https://github.com/georgef-dev/evoker/tree/main/addons/numbers">Source</a></p></div></li>
+</ul>
+</section>
+
+<section aria-labelledby="community">
+<h2 id="community">From the community</h2>
+<p>Made by other people. We look whether Evoker accepts them, not at everything they do. An add-on gets only what you say yes to: it runs in a sandbox, without your files, and reaches only the sites it names.</p>
+<p class="none">Nobody has added one yet. Yours can be the first.</p>
+</section>
+
+<section aria-labelledby="yours">
+<h2 id="yours">Add yours</h2>
+<ol>
+<li><b>Make it.</b> Ask for it in your Evoker’s chat, or <a href="api/first-add-on.html">write it yourself</a>.</li>
+<li><b>Put it on GitHub,</b> in a public repository of its own, with <code>evoker.json</code> at the top and a license.</li>
+<li><b>Add it to the list.</b> In a fork of <a href="https://github.com/georgef-dev/evoker">Evoker’s repository</a>, run the lines below, and open a pull request with what they changed.</li>
+</ol>
+<figure class="code"><figcaption>In your fork<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">node</i> site/community.mjs https://github.com/you/your-add-on &quot;What it does, in a sentence&quot;
+<i class="word">node</i> site/build.mjs</code></pre></figure>
+<p>It stays yours, and lives where you put it. The list only leads there.</p>
+</section>
+</main>
+
+<footer>
+  <span>The work in the pictures is made up.</span>
+  <a href="https://github.com/georgef-dev/evoker">GitHub</a><a href="index.html">Home</a>
+  <a href="add-ons.html">Add-ons</a>
+  <a href="api/index.html">Docs</a>
+</footer>
+<script src="add-ons.js"></script>
+</body>
+</html>

@@ -1,7 +1,8 @@
 # Contributing
 
 Thank you for wanting to. The easiest way in is an **add-on**: it lives in a repository of your own and needs nothing
-from us. Start with [your first one](https://evoker.run/api/first-add-on.html).
+from us. Start with [your first one](https://evoker.run/api/first-add-on.html), then
+[put it on the list](https://evoker.run/add-ons.html#yours) for others to find.
 
 For a change to Evoker itself:
 

@@ -14,6 +14,7 @@ window.DOCS = [["Introduction","index.html","","Everything in Evoker is reached 
 ["2. Write the card","first-add-on.html#2-write-the-card","Your first add-on",""],
 ["3. Try it","first-add-on.html#3-try-it","Your first add-on",""],
 ["4. Offer it","first-add-on.html#4-offer-it","Your first add-on",""],
+["5. Show it to others","first-add-on.html#5-show-it-to-others","Your first add-on",""],
 ["evoker.json","evoker-json.html","","The file that says what an add-on is, what it has, and what it wants."],
 ["Fields","evoker-json.html#fields","evoker.json",""],
 ["Cards","evoker-json.html#cards","evoker.json",""],
