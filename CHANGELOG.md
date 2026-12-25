@@ -1,0 +1,46 @@
+# What changed
+
+The website shows this at https://evoker.run/changelog.html, and each release has its own part of it. Write what a
+person notices, in plain words. What is under "Next" is shown nowhere until it gets a version and a date.
+
+## Next
+
+- **Evoker updates itself.** It looks every hour for a new version and asks you. On your yes it checks what came, tries it on a copy of your data, makes a backup and starts again. Settings has a switch for it.
+- **A page with add-ons.** [Ours, and those of the community](https://evoker.run/add-ons.html), with a way to put yours on the list.
+- **This changelog.**
+
+### Fixes
+
+- Agents commit with the private address GitHub gives you. GitHub refused their changes when you keep your own address private there.
+- When GitHub still refuses a change for that reason, Evoker says so in plain words, and what to do.
+
+## 0.1.2 (2026-12-25)
+
+The first version tested on real Macs.
+
+### Fixes
+
+- Formal checks work on a Mac. Its sandbox did not let the checker write its files or open the port it needs for itself.
+
+## 0.1.1 (2026-12-25)
+
+The first version for everybody.
+
+- **Repositories have an owner.** Two owners can each have one with the same name. What is only in Evoker is kept under `core` or `addons`.
+- **Projects uses what you have.** When a repository with that name is there already, it offers that one instead of making an empty one.
+
+### Fixes
+
+- A project could not get a repository when another one had the same name.
+
+## 0.1.0 (2026-12-25)
+
+The first version, for a few testers.
+
+- **A chat that builds.** Say what you want. A lead plans it, and agents build it in a sandbox, with Claude Code, Codex or Pi.
+- **A screen of your own.** Put cards where you like, on a computer and on a phone, in the look you choose.
+- **Add-ons.** Cards, pages, tools and programs that agents make for you. They get only what you say yes to, and can stand in for Evoker's own screens.
+- **Proof.** Changes can wait for tests, for a review by other agents, or for a formal model that Evoker checks itself.
+- **GitHub.** Bring in repositories, and get changes back as pull requests or directly.
+- **Limits, backups and notifications.** What may be spent, copies of everything with a way back, and a message on your phone when something waits for you.
+- **One line to install it,** on Linux and macOS.

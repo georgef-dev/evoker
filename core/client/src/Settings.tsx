@@ -42,7 +42,7 @@ function Version({ me, renew }: Screen) {
   return (
     <Group title="Evoker itself">
       {me.newer ? (
-        <Row title={`Evoker ${me.newer} is out`} about={<>You have {me.version}. {me.updates ? "Evoker makes a backup, and starts again by itself." : "The installer did not put this one here, so update it the way you got it."}</>}>
+        <Row title={`Evoker ${me.newer} is out`} about={<>You have {me.version}. {me.updates ? "Evoker makes a backup, and starts again by itself." : "The installer did not put this one here, so update it the way you got it."} <a href={`https://evoker.run/changelog.html#v${me.newer}`} target="_blank" rel="noopener">What is new</a></>}>
           {me.updates && <Do solid what={() => own({ do: "update" })}>Get it</Do>}
         </Row>
       ) : (

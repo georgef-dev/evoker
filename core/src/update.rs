@@ -21,6 +21,8 @@ use crate::store::{Store, person};
 
 const HERE: &str = env!("CARGO_PKG_VERSION");
 const RELEASES: &str = "https://github.com/georgef-dev/evoker/releases";
+/// What changed in each version.
+const NEWS: &str = "https://evoker.run/changelog.html";
 const EVERY: i64 = 60 * 60;
 const MOST: u64 = 300 * 1024 * 1024;
 const TRY_TIME: Duration = Duration::from_secs(120);
@@ -124,7 +126,7 @@ pub fn look(host: &Host) -> Result<()> {
     if !is_newer(&version, HERE) || store.setting("update.asked")?.as_deref() == Some(&version) {
         return Ok(());
     }
-    let news = format!("[What is new]({from}/tag/v{version})");
+    let news = format!("[What is new]({NEWS}#v{version})");
     let (text, choices) = if prefix().is_some() {
         (
             format!(

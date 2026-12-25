@@ -1,0 +1,30 @@
+/* What changed: the version on the left, what is new on the right. */
+main { max-width: 1000px; margin-inline: auto; padding: clamp(40px, 7vw, 88px) 20px 96px; }
+.lede { max-width: 32em; margin-top: 18px; color: var(--ink-soft); font-size: clamp(1.125rem, 1.7vw, 1.375rem); line-height: 1.45; }
+.version { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px 40px; margin-top: 56px; padding-top: 32px; border-top: 1px solid var(--line-strong); scroll-margin-top: 64px; }
+.version header { align-self: start; }
+.version h2 { font-size: 1.75rem; line-height: 1.2; }
+.version h2 a { text-decoration: none; }
+.version h2 a:hover { text-decoration: underline; text-decoration-color: var(--live); }
+time { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 0.9375rem; }
+.version p { max-width: 40em; font-size: 1.1875rem; line-height: 1.5; }
+.version ul { max-width: 44em; margin: 0; padding-left: 1.2em; }
+.version p + ul { margin-top: 16px; }
+.version li + li { margin-top: 12px; }
+.version li::marker { color: var(--ink-soft); }
+.version b { font-weight: 680; }
+.version div a { text-decoration-color: var(--live); }
+code { padding: 2px 5px; border-radius: 5px; background: var(--raised); font-size: 0.875em; }
+
+details { margin-top: 12px; }
+summary { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ink-soft); font-weight: 620; cursor: pointer; list-style: none; }
+summary:hover { color: var(--ink); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; width: 7px; height: 7px; border: solid; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+[open] > summary::before { transform: rotate(45deg); }
+.version details ul { padding-bottom: 4px; }
+
+@media (max-width: 700px) {
+  .version { grid-template-columns: minmax(0, 1fr); margin-top: 40px; padding-top: 24px; }
+  .version header { display: flex; align-items: baseline; gap: 14px; }
+}

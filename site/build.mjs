@@ -7,6 +7,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addOns } from "./add-ons.mjs";
+import { changelog } from "./changelog.mjs";
 import { reference } from "./reference.mjs";
 import * as words from "./words.mjs";
 
@@ -136,6 +137,14 @@ const [addOnsHead, addOnsPage] = read("src/add-ons.html").split("<!-- page -->\n
 write("add-ons.html", {
   ROOT: "", KIND: "add-ons", ROOT_LOOK: "", HEAD: addOnsHead, PAGE: fill(coded(addOnsPage)), FOOT: "The work in the pictures is made up.",
   TOP: `<nav aria-label="Pages"><a href="add-ons.html" aria-current="page">Add-ons</a><a href="api/index.html">Docs</a><a href="api/install.html">Install</a>${GITHUB}</nav>`,
+});
+
+// What changed in each version.
+parts.CHANGES = changelog({ safe });
+const [changesHead, changesPage] = read("src/changelog.html").split("<!-- page -->\n");
+write("changelog.html", {
+  ROOT: "", KIND: "changelog", ROOT_LOOK: "", HEAD: changesHead, PAGE: fill(changesPage), FOOT: "Evoker is early.",
+  TOP: `<nav aria-label="Pages"><a href="add-ons.html">Add-ons</a><a href="api/index.html">Docs</a><a href="api/install.html">Install</a>${GITHUB}</nav>`,
 });
 
 rmSync(join(here, "public/api"), { recursive: true, force: true });
