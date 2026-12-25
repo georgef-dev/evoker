@@ -26,7 +26,7 @@ chooses which agents and how many.
 | **Agents** | Somebody with a name who uses a model of a connector: its effort, and how many things it may do at once |
 | **Building** | Agents work in a sandbox, each on a copy of its own. What they make lives in a repository of its own |
 | **What you've made** | A plain list of your repositories. Bring in one you have on GitHub: changes go back as pull requests, right away, or not at all |
-| **Proof** | Checks, a review by another agent, and [formal models](models.md) that Evoker checks itself |
+| **Proof** | Checks, a review by another agent, and [formal models](models.md) that Evoker checks itself, each time one changes. Settings leads to a page with all of them and how each stands |
 | **Canvas** | A blank screen. Any card goes anywhere, at any size, arranged for each person and device |
 | **Themes** | How everything looks. Pick one, or make your own |
 | **Settings** | Your agents, your limits, and your add-ons with their off switches |

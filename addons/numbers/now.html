@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>In numbers</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <script src="/add-on.js"></script>
+  <style>
+    .figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
+    .figure { display: grid; align-content: start; padding: var(--space-1) var(--space-4); }
+    .figure:first-child { padding-left: 0; }
+    .figure + .figure { border-left: 1px solid var(--line); }
+    dt { order: 2; color: var(--ink-soft); font-size: var(--text-s); line-height: 1.35; }
+    dd { margin: 0; }
+    .value { font-size: var(--text-figure); font-weight: 650; line-height: 1.25; letter-spacing: -0.01em; }
+    .value .dot { margin-right: var(--space-2); vertical-align: 0.18em; }
+    .figure.need .value { color: var(--need); }
+    .more { order: 3; margin-top: var(--space-1); color: var(--ink-soft); font-size: var(--text-s); line-height: 1.35; }
+    .bars { order: 3; display: flex; align-items: flex-end; gap: 2px; width: 100%; max-width: 8rem; height: 28px; margin-top: var(--space-2); border-bottom: 1px solid var(--line-strong); }
+    .bars i { flex: 1; border-radius: 2px 2px 0 0; background: var(--ink-soft); }
+    /* Two by two, and on a very narrow card one below the other. */
+    @media (max-width: 520px) {
+      .figures { grid-template-columns: 1fr 1fr; }
+      .figure { padding-block: var(--space-3); }
+      .figure:nth-child(odd) { padding-left: 0; border-left: 0; }
+      .figure:nth-child(n + 3) { border-top: 1px solid var(--line); }
+    }
+    @media (max-width: 230px) {
+      .figures { grid-template-columns: 1fr; }
+      .figure { padding-inline: 0; border-left: 0; }
+      .figure + .figure { border-top: 1px solid var(--line); border-left: 0; }
+    }
+  </style>
+  <h2>In numbers</h2>
+  <dl id="figures" class="figures"></dl>
+  <p id="wrong" class="wrong" role="alert" hidden></p>
+  <script>
+    const DAYS = 7;
+    const make = (tag, className, ...inside) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      node.append(...inside.filter((one) => one !== null));
+      return node;
+    };
+    const money = (cents) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+    const figure = (value, label, { dot, need, more } = {}) => {
+      const extra = typeof more === "string" ? make("dd", "more", more) : more ?? null;
+      return make("div", need ? "figure need" : "figure", make("dt", "", label), make("dd", "value", dot ? make("span", `dot ${dot}`) : null, value), extra);
+    };
+    // How many days ago, by the calendar here: 0 is today.
+    const ago = (time) => {
+      const start = (at) => new Date(at.getFullYear(), at.getMonth(), at.getDate());
+      return Math.round((start(new Date()) - start(new Date(time))) / 86400000);
+    };
+    const bars = (days) => {
+      const most = Math.max(1, ...days);
+      const node = make("dd", "bars", ...days.map((n) => {
+        const bar = make("i");
+        bar.style.height = `${(n / most) * 100}%`;
+        return bar;
+      }));
+      node.setAttribute("role", "img");
+      node.setAttribute("aria-label", `Each day, today last: ${days.join(", ")}`);
+      return node;
+    };
+    let last;
+    const show = (data) => {
+      last = data;
+      document.querySelector("#wrong").hidden = true;
+      const work = data.allWork.nodes;
+      const agents = data.agents.nodes;
+      const running = work.filter(({ state }) => state === "WORKING");
+      const waiting = work.filter(({ state }) => state === "WAITING").length;
+      const names = [...new Set(running.map(({ agent }) => agent?.name).filter(Boolean))];
+      const asks = data.questions.nodes.filter(({ answer }) => answer === null).length;
+      const days = Array(DAYS).fill(0);
+      for (const { state, endedAt } of work) if (state === "DONE" && ago(endedAt) < DAYS) days[DAYS - 1 - ago(endedAt)] += 1;
+      const finished = days.reduce((sum, n) => sum + n, 0);
+      const today = days[DAYS - 1];
+      const spent = agents.reduce((sum, { spentWeekCents }) => sum + spentWeekCents, 0);
+      document.querySelector("#figures").replaceChildren(
+        figure(String(running.length), running.length === 1 ? "thing being done" : "things being done", { dot: running.length ? "live" : null, more: names.join(", ") || (waiting ? `${waiting} waiting` : "Nobody works now") }),
+        figure(String(asks), "for you to answer", { need: asks > 0, more: asks ? "Waits for your word" : "Nothing waits for you" }),
+        figure(String(finished), `finished in ${DAYS} days${today ? `, ${today} today` : ""}`, { more: finished ? bars(days) : "Nothing yet" }),
+        figure(money(spent), `spent in ${DAYS} days`),
+      );
+    };
+    evoker.live(`{ allWork(first: 100) { nodes { id state endedAt agent { name } } } agents(first: 50) { nodes { id spentWeekCents } }
+      questions(first: 50) { nodes { id answer } } }`, {}, show, (error) => {
+      const wrong = document.querySelector("#wrong");
+      wrong.textContent = error.message;
+      wrong.hidden = false;
+    });
+    // A day ends also when nothing happens.
+    setInterval(() => last && show(last), 60000);
+  </script>
+</html>

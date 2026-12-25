@@ -197,6 +197,22 @@ pub fn core() -> Vec<Shape> {
             ],
         ),
         shape(
+            "FormalModel",
+            Permission::RepositoriesRead,
+            vec![
+                ("name", kept("String!")),
+                ("rule", kept("String")),
+                ("repository", kept("Repository")),
+                ("work", kept("Work")),
+                ("inPlace", kept("Boolean!")),
+                ("state", kept("ModelState!")),
+                ("states", kept("Int")),
+                ("seconds", kept("Int")),
+                ("found", kept("String")),
+                ("checkedAt", kept("Time")),
+            ],
+        ),
+        shape(
             "Artifact",
             Permission::WorkRead,
             vec![
@@ -236,7 +252,7 @@ pub fn core() -> Vec<Shape> {
 }
 
 /// The choices of the core's enums.
-pub const ENUMS: [(&str, &[&str]); 3] = [
+pub const ENUMS: [(&str, &[&str]); 4] = [
     (
         "WorkState",
         &[
@@ -245,4 +261,8 @@ pub const ENUMS: [(&str, &[&str]); 3] = [
     ),
     ("May", &["READ", "CHANGE"]),
     ("Check", &["TESTS", "REVIEW", "MODEL", "NONE"]),
+    (
+        "ModelState",
+        &["WAITING", "CHECKING", "HOLDS", "FAILS", "UNABLE"],
+    ),
 ];

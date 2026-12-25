@@ -1,7 +1,7 @@
 //! Connectors offer models: a program that runs agents, with how it signs in. An agent is somebody
 //! with a name who uses one of those models.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -142,7 +142,7 @@ impl Connector {
     /// Why it cannot work now, as far as can be seen without asking the service.
     pub fn problem(&self) -> Option<String> {
         let (program, title) = (self.runtime.to_string(), self.runtime.title());
-        if found(&program).is_none() {
+        if crate::sandbox::found(&program).is_none() {
             return Some(format!("{title} is not on the computer Evoker runs on"));
         }
         if !self.is_computers() {
@@ -288,12 +288,6 @@ fn listed(text: &str, provider: Option<&str>) -> Vec<String> {
             }
         })
         .collect()
-}
-
-fn found(program: &str) -> Option<PathBuf> {
-    std::env::split_paths(&std::env::var_os("PATH")?)
-        .map(|dir| dir.join(program))
-        .find(|path: &PathBuf| Path::is_file(path))
 }
 
 #[cfg(test)]

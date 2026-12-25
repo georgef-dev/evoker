@@ -13,6 +13,7 @@ export const world = {
   Agent: { 3: { name: "Ada", runtime: "claude", model: "a-model", atOnce: 2, leads: false, retired: false, spentWeekCents: 180 }, 1: { name: "Lead", runtime: "claude", model: "a-larger-model", atOnce: 1, leads: true, retired: false, spentWeekCents: 95 } },
   Question: { 5: { work: 12, by: "Ada", text: "Is the bed dry or damp?", choices: ["Dry", "Damp"], needsYes: false, createdAt: day(11, "17:04") } },
   Proof: { 9: { work: 7, claim: "Wet paths are blue", how: "TESTS", held: true, evidence: "12 tests ran, and all passed.", createdAt: day(10, "08:18") } },
+  FormalModel: { 2: { name: "Booking", rule: "One place is never given to two walkers", repository: 2, work: 7, inPlace: true, state: "HOLDS", states: 48210, seconds: 6, checkedAt: day(10, "08:17") } },
   Artifact: { 4: { work: 7, name: "map.png", bytes: 96110, createdAt: day(10, "08:18") } },
 };
 
@@ -25,6 +26,7 @@ export const asks = {
   Agent: ["name runtime model atOnce", "id name leads"],
   Question: ["text choices needsYes answer\n    work { title }", "id text answer"],
   Proof: ["claim how held evidence\n    work { title }", "id claim held"],
+  FormalModel: ["name rule state states\n    repository { name }", "id rule state"],
   Artifact: ["name bytes createdAt\n    work { title }", "id name"],
 };
 
@@ -34,5 +36,5 @@ export const others = { owners: [{ name: "ann", own: true }, { name: "a-company"
 /** What the examples of changing give: the work as it then is, or a plain value. */
 export const results = {
   startWork: { id: "15", state: "WAITING", limitCents: 2500 }, stopWork: { state: "STOPPED" }, release: { state: "DONE" }, sendBack: { state: "WAITING" },
-  newRepository: "3", say: "32", setRule: true, wakeAt: true, notify: true,
+  newRepository: "3", putOnGithub: true, say: "32", setRule: true, wakeAt: true, notify: true,
 };

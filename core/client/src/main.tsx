@@ -7,6 +7,7 @@ import { Bar } from "./Bar";
 import { Frame, pageOf } from "./Frame";
 import { type Stands, standsIn } from "./Instead";
 import { Logo } from "./Logo";
+import { ModelsPage } from "./Models";
 import { QuestionsPage } from "./Questions";
 import { Settings } from "./Settings";
 import { wear } from "./themes";
@@ -65,6 +66,7 @@ function App() {
   }
   if (me && at === "#/settings") return <Settings me={me} renew={renew} at={at} />;
   if (me && at === "#/agents") return <Agents me={me} renew={renew} at={at} />;
+  if (me && at === "#/checks") return <ModelsPage me={me} at={at} />;
   if (me && at === "#/questions") return <QuestionsPage me={me} at={at} />;
   const [, name, path] = at.match(/^#\/add-on\/([^/]+)(\/.*)?$/) ?? [];
   if (me && name) {

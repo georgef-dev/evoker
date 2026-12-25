@@ -97,6 +97,53 @@ pub fn check_available() -> Result<()> {
     )
 }
 
+/// A program on Evoker's path.
+pub fn found(program: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|dir| dir.join(program))
+        .find(|path| path.is_file())
+}
+
+/// A program that is not in the system's folders, such as one in the person's home, and what the
+/// sandbox is shown of it: never the home itself.
+#[derive(Debug, PartialEq, Eq)]
+struct Brought {
+    /// Where it is, and where the sandbox has it.
+    shown: (PathBuf, PathBuf),
+    /// Its name in [`EVOKER_BIN`] leads here, when it is not shown there itself.
+    leads: Option<PathBuf>,
+}
+
+fn in_system(path: &Path) -> bool {
+    SYSTEM.iter().any(|system| path.starts_with(system))
+}
+
+/// How the sandbox gets a program. None when it is there anyway, or nowhere.
+fn bring(name: &str, at: Option<PathBuf>) -> Option<Brought> {
+    let at = at?;
+    let real = at.canonicalize().ok()?;
+    if in_system(&at) && in_system(&real) {
+        return None;
+    }
+    let to = Path::new(EVOKER_BIN).join(name);
+    // One that npm put there is a script that needs what lies beside it.
+    let packages = real
+        .ancestors()
+        .filter(|folder| folder.ends_with("node_modules"))
+        .last()
+        .map(Path::to_path_buf);
+    Some(match packages {
+        Some(packages) => Brought {
+            shown: (packages.clone(), packages),
+            leads: Some(real),
+        },
+        None => Brought {
+            shown: (real, to),
+            leads: None,
+        },
+    })
+}
+
 /// The sandbox of one turn.
 pub struct Sandbox {
     /// None runs the program of an add-on: with no login, no network, and its folder read-only.
@@ -204,6 +251,28 @@ impl Sandbox {
         mount(how, &self.workspace, &self.workspace);
         mount("--ro-bind", &self.ours, Path::new(EVOKER_DIR));
         mount("--ro-bind", &self.program, Path::new(&evoker()));
+        let program = command.get_program().to_string_lossy().into_owned();
+        let mut names = vec![program.as_str()];
+        // Much of what agents and add-ons run is a script for it.
+        if program != "node" {
+            names.push("node");
+        }
+        for name in names.into_iter().filter(|name| !name.contains('/')) {
+            let Some(Brought { shown, leads }) = bring(name, found(name)) else {
+                continue;
+            };
+            wrapped.arg("--ro-bind").arg(shown.0).arg(shown.1);
+            if let Some(real) = leads {
+                let name = Path::new(EVOKER_BIN).join(name);
+                wrapped.arg("--symlink").arg(real).arg(name);
+            }
+        }
+        // It may lead out of `/etc`, to where the network is looked after.
+        if let Ok(names) = Path::new("/etc/resolv.conf").canonicalize()
+            && !in_system(&names)
+        {
+            wrapped.arg("--ro-bind-try").arg(&names).arg(&names);
+        }
         for (name, value) in self.environment(command) {
             wrapped.arg("--setenv").arg(name).arg(value);
         }
@@ -228,10 +297,8 @@ impl Sandbox {
                 .filter_map(|(name, value)| Some((name.into(), value?.into()))),
         );
         let programs = std::env::var_os("PATH").unwrap_or_default();
-        let programs = std::iter::once(PathBuf::from(EVOKER_BIN)).chain(
-            std::env::split_paths(&programs)
-                .filter(|dir| SYSTEM.iter().any(|system| dir.starts_with(system))),
-        );
+        let programs = std::iter::once(PathBuf::from(EVOKER_BIN))
+            .chain(std::env::split_paths(&programs).filter(|dir| in_system(dir)));
         let cache = |name: &str| OsString::from(format!("{HOME}/.cache/{name}"));
         let mut set = |name: &str, value: OsString| variables.push((name.into(), value));
         set(
@@ -432,4 +499,37 @@ fn git_settings() -> String {
         settings.push_str(&format!("\t{name} = \"{value}\"\n"));
     }
     settings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_program_is_shown_of_a_home() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path().canonicalize().unwrap();
+        let put = |file: &str| {
+            let file = home.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, "").unwrap();
+            file
+        };
+        std::fs::create_dir_all(home.join("bin")).unwrap();
+        let alone = put(".local/share/claude/versions/2");
+        std::os::unix::fs::symlink(&alone, home.join("bin/claude")).unwrap();
+        let brought = bring("claude", Some(home.join("bin/claude"))).unwrap();
+        assert_eq!(brought.shown, (alone, "/run/evoker-bin/claude".into()));
+        assert_eq!(brought.leads, None);
+
+        let script = put(".nvm/lib/node_modules/@openai/codex/node_modules/x/codex.js");
+        std::os::unix::fs::symlink(&script, home.join("bin/codex")).unwrap();
+        let brought = bring("codex", Some(home.join("bin/codex"))).unwrap();
+        let packages = home.join(".nvm/lib/node_modules");
+        assert_eq!(brought.shown, (packages.clone(), packages));
+        assert_eq!(brought.leads, Some(script));
+
+        assert_eq!(bring("sh", Some("/bin/sh".into())), None);
+        assert_eq!(bring("nothing", None), None);
+    }
 }

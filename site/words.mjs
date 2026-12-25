@@ -10,6 +10,7 @@ export const types = {
   Agent: ["Somebody with a name who uses a model.", "agents.read"],
   Question: ["Something that waits for a person.", "work.read"],
   Proof: ["What is claimed about work, how it was checked, and whether it held. “Not checked” is a result too.", "work.read"],
+  FormalModel: ["A small description of a rule, which Evoker checked in every order in which things can happen. See the guide for agents, docs/models.md.", "repositories.read"],
   Artifact: ["A file that a piece of work hands back, such as a report or a screenshot.", "work.read"],
   Event: ["Something that happened.", null],
   StartWork: ["What startWork takes.", null],
@@ -17,6 +18,7 @@ export const types = {
   WorkState: ["How work stands.", null],
   May: ["What work may do.", null],
   Check: ["How a claim was checked.", null],
+  ModelState: ["How a formal model stands.", null],
 };
 
 export const fields = {
@@ -51,6 +53,11 @@ export const fields = {
     answer: "Empty while it waits.", createdAt: "",
   },
   Proof: { id: "", work: "", claim: "What is said to be so.", how: "How it was checked.", held: "Whether it held. Empty when it was not checked.", evidence: "What was run or read, and what came out.", createdAt: "" },
+  FormalModel: {
+    id: "", name: "The file it is in, without its ending: Door is tla/Door.tla.", rule: "What must never break, in words.", repository: "Where it is. Empty for Evoker’s own.",
+    work: "The work that made it.", inPlace: "Whether it is on the main line, or still being made.", state: "How it stands.", states: "How many different situations were looked at.",
+    seconds: "How long that took.", found: "How the rule breaks, step by step, or why it could not be checked.", checkedAt: "When that came out.",
+  },
   Artifact: { id: "", work: "", name: "", bytes: "", createdAt: "" },
   Event: { id: "Goes up with each event.", at: "", by: "Who did it.", what: "What happened, such as work.done.", type: "The type of the thing it happened to.", thing: "The id of that thing." },
   StartWork: {
@@ -69,12 +76,13 @@ export const values = {
     DONE: "Done, and its change is in.", FAILED: "Could not be done. The answer says why.", STOPPED: "Somebody stopped it.",
   },
   May: { READ: "Look, and answer.", CHANGE: "Change a repository." },
+  ModelState: { WAITING: "It is checked soon.", CHECKING: "It is being checked.", HOLDS: "No order breaks the rule. With its protection left out it does break.", FAILS: "The rule breaks, or the model cannot show that it holds.", UNABLE: "It could not be checked here. found says why." },
   Check: { TESTS: "Tests or a try, by the agent.", REVIEW: "Another agent read the change.", MODEL: "A formal model, which Evoker checked itself.", NONE: "Not checked." },
 };
 
 export const reads = {
   work: "allWork", repository: "repositories", message: "messages", file: "files",
-  agent: "agents", question: "questions", proof: "allProof", artifact: "artifacts",
+  agent: "agents", question: "questions", proof: "allProof", artifact: "artifacts", formalModel: "formalModels",
 };
 
 /** Reads that are not of a thing by its id, nor of a page. */
@@ -99,6 +107,13 @@ export const changes = {
     name: "trail-map"
     about: "Walks near home"
     owner: "a-company"   # leave it out to keep it in Evoker
+  )
+}`],
+  putOnGithub: ["Asks the person to put a repository that is only in Evoker on their GitHub too: private, and what agents finish goes to it by itself. Asking again replaces the question.", "repositories.make and repositories.read", `mutation {
+  putOnGithub(
+    repository: 2
+    owner: "a-company"   # one of owners
+    name: "trail-map"
   )
 }`],
   setRule: ["Sets how all work about one of your things is managed. Say the whole rule each time.", "rules.set",
@@ -132,7 +147,7 @@ export const events = {
   "message.said": "Somebody said something in the chat.", "work.waiting": "Work was made, or waits again.", "work.started": "An agent began.",
   "work.asking": "It asks the person something.", "work.held": "Its change waits to go in.", "work.done": "It is done.", "work.failed": "It could not be done.",
   "work.stopped": "Somebody stopped it.", "question.asked": "Something waits for the person.", "question.answered": "The person answered.",
-  "repository.changed": "Something new went in.", "agent.changed": "An agent was added or changed.", "row.changed": "One of your own things changed.",
+  "repository.changed": "Something new went in.", "model.checked": "A formal model was found, or its check began or ended.", "agent.changed": "An agent was added or changed.", "row.changed": "One of your own things changed.",
 };
 
 /** What the changes take. */
@@ -140,6 +155,7 @@ export const args = {
   startWork: { input: "What to do, and how." },
   stopWork: { id: "The work." },
   newRepository: { name: "Small letters, digits and hyphens.", about: "One line about it.", owner: "Under whom it is made on GitHub: one of owners, or a name the person typed. Ask them first." },
+  putOnGithub: { repository: "One without a url.", owner: "Under whom, on GitHub: one of owners, or a name the person typed.", name: "Its name there." },
   setRule: {
     about: "The thing of yours that the work is about.", limitCents: "What all work about it may cost.",
     atOnce: "How many agents may do it at a time. The rest waits.", reviewers: "Agents that look at each change. All must let it pass.",
@@ -155,7 +171,7 @@ export const args = {
 /** What comes back from the changes that do not give the work. */
 export const gives = {
   newRepository: ["Repository", "The id of the new repository."], say: ["Message", "The id of the message."],
-  setRule: [null, "Always true."], wakeAt: [null, "Always true."], notify: [null, "Whether a device takes it."],
+  putOnGithub: [null, "Always true: the person was asked. The repository has a url once they said yes."], setRule: [null, "Always true."], wakeAt: [null, "Always true."], notify: [null, "Whether a device takes it."],
 };
 
 export const scalars = {

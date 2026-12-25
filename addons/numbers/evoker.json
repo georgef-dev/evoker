@@ -1,0 +1,11 @@
+{
+  "name": "numbers",
+  "title": "In numbers",
+  "version": "0.1.0",
+  "api": 0,
+  "cards": [{ "name": "now", "title": "In numbers", "page": "now.html", "size": [16, 13] }],
+  "wants": [
+    { "permission": "work.read", "why": "To count what runs, what waits for you and what was finished" },
+    { "permission": "agents.read", "why": "To say who works, and what your agents cost this week" }
+  ]
+}

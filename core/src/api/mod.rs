@@ -33,6 +33,8 @@ pub trait Elsewhere: Send + Sync {
     fn owners(&self) -> Result<Option<Vec<Owner>>>;
     /// Makes one there and here, and gives its id here.
     fn make(&self, by: &Caller, owner: &str, name: &str, about: &str) -> Result<i64>;
+    /// Asks the person to put one that is only here there too.
+    fn ask_to_put(&self, by: &Caller, repository: i64, owner: &str, name: &str) -> Result<()>;
 }
 
 type Reach = Arc<OnceLock<Box<dyn Elsewhere>>>;

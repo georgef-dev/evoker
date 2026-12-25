@@ -1,9 +1,13 @@
 {
   description = "Evoker";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # Rust for every computer a release is for.
+    rust-overlay = { url = "github:oxalica/rust-overlay"; inputs.nixpkgs.follows = "nixpkgs"; };
+  };
 
-  outputs = { self, nixpkgs }: let
+  outputs = { self, nixpkgs, rust-overlay }: let
     forAllSystems = nixpkgs.lib.genAttrs [ "aarch64-darwin" "aarch64-linux" "x86_64-linux" ];
   in {
     devShells = forAllSystems (system: let
@@ -21,6 +25,16 @@
             git config core.hooksPath .githooks
           fi
         '';
+      };
+      # Builds the programs people download (`release/build.sh`), from Linux for all of them.
+      release = let
+        rust = (rust-overlay.lib.mkRustBin { } pkgs).stable.latest.minimal.override {
+          targets = [ "x86_64-unknown-linux-musl" "aarch64-unknown-linux-musl" "aarch64-apple-darwin" "x86_64-apple-darwin" ];
+        };
+      in pkgs.mkShell {
+        name = "evoker-release";
+        packages = with pkgs; [ rust cargo-zigbuild zig nodejs rcodesign file ];
+        TLA_TOOLS = "${pkgs.tlaplus}/share/java/tla2tools.jar";
       };
     });
   };

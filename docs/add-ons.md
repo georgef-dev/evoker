@@ -108,6 +108,7 @@ startWork(input: {
 }): Work!
 stopWork(id: ID!): Work!
 newRepository(name: "small-letters", about: "One line", owner: "a-company"): ID!   # the owner is optional
+putOnGithub(repository: 5, owner: "a-company", name: "trail-map"): Boolean!   # asks the person, who says yes or no
 setRule(about: { type: "notes_Note", id: 3 }, limitCents: 5000, atOnce: 2,
         reviewers: [4], needs: [TESTS], hold: true): Boolean!
 release(id: ID!): Work!
@@ -157,7 +158,9 @@ Evoker holds the person's sign-in to GitHub, so never ask for a key of your own 
   goes to GitHub by itself. **Ask the person for the owner first, each time you do not know it.**
 - It throws an error to show when it cannot: the name is taken, or the owner does not let them. Ask again with
   the same name if there was no clear answer: you do not get two.
-- Without `owner` the repository is only in Evoker. The person can put it on GitHub later.
+- Without `owner` the repository is only in Evoker. `putOnGithub(repository:, owner:, name:)` puts it there
+  later, private and connected. Evoker asks the person first, at the top of the screen, and gives `true` once
+  it asked: the repository gets its `url` when they say yes.
 - `Repository.url` is where it is, and empty when it is only in Evoker.
 
 In `evoker try` GitHub only pretends: the owners are `you`, `a-company` and `refuses`, which never lets you.

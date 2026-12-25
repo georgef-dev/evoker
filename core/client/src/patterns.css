@@ -78,6 +78,7 @@ ul.panel { padding: 0; list-style: none; }
 .back { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--tap); padding: 0; border: 0; background: transparent; color: var(--ink-soft); font: 600 var(--text-s) var(--font); cursor: pointer; }
 .back:hover { color: var(--ink); }
 .back::before { content: ""; width: 8px; height: 8px; margin-left: 3px; border: solid; border-width: 0 0 2px 2px; transform: rotate(45deg); }
+.page > .back { display: flex; }
 .back + .title { margin-top: 0; }
 
 /* A few things to know at a glance, as words over their value. */

@@ -95,6 +95,61 @@ impl Elsewhere for Github {
         }
         Ok(id)
     }
+
+    fn ask_to_put(&self, by: &Caller, repository: i64, owner: &str, name: &str) -> Result<()> {
+        let host = self.host()?;
+        if !is_owner_name(owner) || !is_repository_name(name) {
+            return refused(format!(
+                "{owner}/{name} is no name for a repository on GitHub"
+            ));
+        }
+        if !host.is_trying() && landing::signed_in(&host.api.store())?.is_none() {
+            return refused("you did not sign in to GitHub yet. That is in Evoker's Settings");
+        }
+        let mut store = host.api.store();
+        store.ask_to_put(by, repository, owner, name)
+    }
+}
+
+/// Puts one that is only here on GitHub too, private. What changes goes there from now. Without a place it
+/// goes under the person's own account, with the name it has here.
+pub fn put(host: &Host, by: &Caller, repository: i64, place: Option<(&str, &str)>) -> Result<()> {
+    crate::store::person(by)?;
+    if host.api.store().remote(repository)?.is_some() {
+        return refused("it is elsewhere already");
+    }
+    let (known, about) = host.api.store().repository_name(repository)?;
+    if host.is_trying() {
+        let (owner, name) = place.unwrap_or((PRETEND[0], &known));
+        if owner == PRETEND[2] {
+            return refused("GitHub does not let you make a repository under refuses");
+        }
+        let url = format!("https://github.com/{owner}/{name}");
+        let mut store = host.api.store();
+        return store.set_remote(by, repository, &url, git::MAIN, "HERE");
+    }
+    git::ensure(&host.data, repository)?;
+    let hub = |method: &str, path: &str, body: &Value| landing::hub(host, method, path, body);
+    let own;
+    let (owner, name) = match place {
+        Some(place) => place,
+        None => {
+            own = me(&hub)?;
+            (own.as_str(), known.as_str())
+        }
+    };
+    let known_there = |url: &str| host.api.store().is_connected(url);
+    let url = make(&hub, &known_there, owner, name, &about)?;
+    host.api
+        .store()
+        .set_remote(by, repository, &url, git::MAIN, "PUSH")?;
+    let remote = host.api.store().remote(repository)?;
+    remote.map_or(Ok(()), |remote| landing::sync(host, &remote))
+}
+
+/// What GitHub takes as a name for one.
+fn is_repository_name(name: &str) -> bool {
+    is_owner_name(&name.replace('.', "-")) && !name.starts_with('.')
 }
 
 fn is_owner_name(name: &str) -> bool {

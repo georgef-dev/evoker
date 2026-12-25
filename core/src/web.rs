@@ -248,6 +248,10 @@ enum Own {
     LookAgain {
         repository: i64,
     },
+    /// Has a formal model checked anew.
+    CheckModel {
+        id: i64,
+    },
     PutOnGithub {
         repository: i64,
     },
@@ -327,7 +331,7 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         }
         Own::PutOnGithub { repository } => {
             let (host, repository) = (server.host.clone(), *repository);
-            return slowly(move || crate::landing::put_on_github(&host, &by, repository)).await;
+            return slowly(move || crate::owners::put(&host, &by, repository, None)).await;
         }
         Own::Github { how, token } => {
             let (host, how, token) = (server.host.clone(), how.clone(), token.clone());
@@ -362,6 +366,20 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
             });
             if done.is_err() {
                 return answer(done);
+            }
+            let put = server.api.store().to_put(*question);
+            match put {
+                Err(error) => return answer(Err(error)),
+                Ok(None) => {}
+                Ok(Some((repository, owner, name))) => {
+                    let (host, question) = (server.host.clone(), *question);
+                    return slowly(move || {
+                        let place = Some((owner.as_str(), name.as_str()));
+                        crate::owners::put(&host, &by, repository, place)?;
+                        host.api.store().answer(&by, question, "Yes")
+                    })
+                    .await;
+                }
             }
             let url = server.api.store().to_bring_in(*question);
             match url {
@@ -401,6 +419,7 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         | Own::GoBack { .. } => Ok(()),
         Own::LimitAddOn { name, cents } => store.limit_add_on(&by, &name, cents),
         Own::Answer { question, answer } => store.answer(&by, question, &answer),
+        Own::CheckModel { id } => store.check_model_again(&by, id),
         Own::StopWork { id } => store.stop_work(&by, id),
         Own::AddConnector {
             name,

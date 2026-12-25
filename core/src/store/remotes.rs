@@ -173,9 +173,63 @@ impl Store {
         })
     }
 
-    /// The address a yes to this question brings in, if it is about that.
-    pub fn to_bring_in(&self, question: i64) -> Result<Option<String>> {
-        let does: Option<String> = self
+    /// Asks the person to put one that is only here on GitHub too, for the add-on they use.
+    pub fn ask_to_put(
+        &mut self,
+        by: &Caller,
+        repository: i64,
+        owner: &str,
+        name: &str,
+    ) -> Result<()> {
+        by.check(&Permission::RepositoriesRead)?;
+        by.check(&Permission::RepositoriesMake)?;
+        let (known, _) = self.repository_name(repository)?;
+        if self.remote(repository)?.is_some() {
+            return refused("it is elsewhere already");
+        }
+        self.write(|tx| {
+            // Whoever asks again changed their mind about where.
+            tx.execute(
+                &format!(
+                    "UPDATE questions SET answer = 'Asked anew', answered_at = {NOW}
+                      WHERE answer IS NULL AND does LIKE ?"
+                ),
+                [format!("github {repository} %")],
+            )?;
+            super::work::add_question(
+                tx,
+                None,
+                &format!(
+                    "Put **{known}** on GitHub, as **{owner}/{name}**? It is private there, and what \
+                     agents finish goes to it by itself."
+                ),
+                &["Yes".into(), "No".into()],
+                Some(&format!("github {repository} {owner} {name}")),
+            )?;
+            Ok(())
+        })
+    }
+
+    /// The repository a yes to this question puts on GitHub, under whom, and its name there.
+    pub fn to_put(&self, question: i64) -> Result<Option<(i64, String, String)>> {
+        let Some(does) = self.does(question)? else {
+            return Ok(None);
+        };
+        let mut parts = does.split(' ');
+        Ok(
+            match (parts.next(), parts.next(), parts.next(), parts.next()) {
+                (Some("github"), Some(id), Some(owner), Some(name)) => id
+                    .parse()
+                    .ok()
+                    .map(|id| (id, owner.to_owned(), name.to_owned())),
+                _ => None,
+            },
+        )
+    }
+
+    /// What a yes to an open question does.
+    fn does(&self, question: i64) -> Result<Option<String>> {
+        Ok(self
             .conn
             .query_row(
                 "SELECT does FROM questions WHERE id = ? AND answer IS NULL",
@@ -183,8 +237,14 @@ impl Store {
                 |row| row.get(0),
             )
             .optional()?
-            .flatten();
-        Ok(does.and_then(|does| Some(does.strip_prefix("bring ")?.to_owned())))
+            .flatten())
+    }
+
+    /// The address a yes to this question brings in, if it is about that.
+    pub fn to_bring_in(&self, question: i64) -> Result<Option<String>> {
+        Ok(self
+            .does(question)?
+            .and_then(|does| Some(does.strip_prefix("bring ")?.to_owned())))
     }
 
     pub fn repository_name(&self, id: i64) -> Result<(String, String)> {

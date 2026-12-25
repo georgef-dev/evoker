@@ -468,6 +468,13 @@ impl Store {
         })
     }
 
+    /// Whether there ever was one: those that are retired count.
+    pub fn has_agents(&self) -> Result<bool> {
+        Ok(self
+            .conn
+            .query_row("SELECT EXISTS (SELECT 1 FROM agents)", [], |row| row.get(0))?)
+    }
+
     pub fn stop_work(&mut self, by: &Caller, id: i64) -> Result<()> {
         self.write(|tx| {
             let whose: String = tx

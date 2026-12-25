@@ -223,8 +223,13 @@ pub fn core(mutation: Object, core: &Core) -> Object {
 
 /// Managing work, and waking later.
 fn managing(mutation: Object, core: &Core) -> Object {
-    let (of_stop, of_rule, of_wake, of_new) =
-        (core.clone(), core.clone(), core.clone(), core.clone());
+    let (of_stop, of_rule, of_wake, of_new, of_put) = (
+        core.clone(),
+        core.clone(),
+        core.clone(),
+        core.clone(),
+        core.clone(),
+    );
     let of_notify = core.clone();
     let (of_release, of_back) = (core.clone(), core.clone());
     mutation
@@ -393,5 +398,31 @@ fn managing(mutation: Object, core: &Core) -> Object {
             .argument(InputValue::new("name", TypeRef::named_nn(TypeRef::STRING)))
             .argument(InputValue::new("about", TypeRef::named_nn(TypeRef::STRING)))
             .argument(InputValue::new("owner", TypeRef::named(TypeRef::STRING))),
+        )
+        .field(
+            Field::new(
+                "putOnGithub",
+                TypeRef::named_nn(TypeRef::BOOLEAN),
+                move |ctx| {
+                    let core = of_put.clone();
+                    FieldFuture::new(async move {
+                        let caller = asking(&ctx)?.caller.clone();
+                        let repository = given(&ctx.args.try_get("repository")?)?;
+                        let owner = ctx.args.try_get("owner")?.string()?.to_owned();
+                        let name = ctx.args.try_get("name")?.string()?.to_owned();
+                        core.elsewhere(move |there| {
+                            there.ask_to_put(&caller, repository, &owner, &name)
+                        })
+                        .await?;
+                        Ok(Some(Value::from(true)))
+                    })
+                },
+            )
+            .argument(InputValue::new(
+                "repository",
+                TypeRef::named_nn(TypeRef::ID),
+            ))
+            .argument(InputValue::new("owner", TypeRef::named_nn(TypeRef::STRING)))
+            .argument(InputValue::new("name", TypeRef::named_nn(TypeRef::STRING))),
         )
 }

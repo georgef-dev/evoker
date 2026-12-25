@@ -7,7 +7,8 @@ One folder each, with an `evoker.json` at its top. An add-on uses nothing of `co
 | --- | --- |
 | `talk` | A chat with days, search, and work where it was asked for. Can stand in for the chat |
 | `board` | Work in lanes: now, next, finished. Can stand in for the list of work |
-| `today` | A calm first page: what waits, what goes on, what was finished. Can stand in for the home |
+| `today` | What waits, what goes on, what was finished: a calm first page that can stand in for the home, or a card |
+| `numbers` | A card with what matters now, in numbers: who works, what waits for you, what was finished and spent |
 | `projects` | Projects with objectives: a lead works out the features, agents build them, within your limits. Built by Evoker itself |
 
 `evoker offer addons/talk` offers one to the person, who says yes or no in Evoker. The same again offers a

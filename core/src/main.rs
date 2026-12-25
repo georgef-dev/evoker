@@ -11,27 +11,35 @@ use evoker::error::Result;
 use evoker::host::Host;
 use evoker::store::Store;
 
+const LISTEN: &str = "127.0.0.1:7778";
+
 #[derive(Parser)]
 #[command(version, about = "Say what you want, and agents build it")]
 struct Cli {
-    /// The folder with everything Evoker keeps.
-    #[arg(
-        long,
-        env = "EVOKER_DATA",
-        default_value = "evoker-data",
-        global = true
-    )]
-    data: PathBuf,
+    /// The folder with everything Evoker keeps [default: ~/.local/share/evoker]
+    #[arg(long, env = "EVOKER_DATA", global = true)]
+    data: Option<PathBuf>,
+    /// Without one, Evoker runs.
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand)]
 enum Command {
     /// Run Evoker.
     Serve {
-        #[arg(long, default_value = "127.0.0.1:7778")]
+        #[arg(long, default_value = LISTEN)]
         listen: String,
+    },
+    /// Look whether this computer has what Evoker needs.
+    Check,
+    /// Have Evoker run by itself, now and whenever this computer starts.
+    Service {
+        #[arg(long, default_value = LISTEN)]
+        listen: String,
+        /// No longer.
+        #[arg(long)]
+        remove: bool,
     },
     /// Make a link that signs a person in, once.
     Invite {
@@ -89,15 +97,19 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli) -> Result<()> {
-    if let Command::Tools = cli.command {
+    let command = cli.command.unwrap_or(Command::Serve {
+        listen: LISTEN.into(),
+    });
+    let data = cli.data.unwrap_or_else(evoker::setup::data);
+    if let Command::Tools = command {
         let socket = std::env::var_os(evoker::sandbox::SOCKET).unwrap_or_default();
         return evoker::tools::relay(&PathBuf::from(socket));
     }
-    if let Command::Fetch { url } = cli.command {
+    if let Command::Fetch { url } = command {
         let socket = std::env::var_os(evoker::sandbox::SOCKET).unwrap_or_default();
         return evoker::host::fetch(&PathBuf::from(socket), url);
     }
-    if let Command::Ask { query } = cli.command {
+    if let Command::Ask { query } = command {
         let socket = std::env::var_os(evoker::sandbox::SOCKET).unwrap_or_default();
         return evoker::host::pass_on(&PathBuf::from(socket), query);
     }
@@ -106,19 +118,42 @@ fn run(cli: Cli) -> Result<()> {
         port,
         agent,
         web,
-    } = cli.command
+    } = command
     {
         return evoker::attempt::run(&folder, port, agent, web);
     }
-    evoker::private::create_dir_all(&cli.data)?;
-    if let Command::Serve { .. } = cli.command {
-        evoker::backup::before_update(&cli.data)?;
+    if let Command::Check = command {
+        return match evoker::setup::check(&mut std::io::stdout())? {
+            true => Ok(()),
+            false => std::process::exit(1),
+        };
     }
-    let mut store = Store::open(&cli.data.join("evoker.db"))?;
+    if let Command::Service { remove: true, .. } = command {
+        return evoker::setup::no_service();
+    }
+    evoker::private::create_dir_all(&data)?;
+    if let Command::Service { listen, .. } = &command {
+        evoker::sandbox::check_available()?;
+        evoker::setup::service(&data, listen)?;
+        let mut store = Store::open(&data.join("evoker.db"))?;
+        if !store.has_people()? {
+            evoker::setup::say_link(&mut store, listen)?;
+        }
+        return Ok(());
+    }
+    if let Command::Serve { .. } = command {
+        evoker::backup::before_update(&data)?;
+    }
+    let mut store = Store::open(&data.join("evoker.db"))?;
     // Whoever can run this has the host, and all of Evoker with it.
     let host = Caller::Person(0);
-    match cli.command {
-        Command::Tools | Command::Ask { .. } | Command::Fetch { .. } | Command::Try { .. } => {}
+    match command {
+        Command::Check
+        | Command::Service { .. }
+        | Command::Tools
+        | Command::Ask { .. }
+        | Command::Fetch { .. }
+        | Command::Try { .. } => {}
         Command::Invite { name, url } => {
             let code = store.invite(&name)?;
             println!("{}/sign-in/{code}", url.trim_end_matches('/'));
@@ -136,7 +171,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Offer { folder } => {
             let api = std::sync::Arc::new(Api::new(store, &[])?);
             api.reload()?;
-            let host = evoker::host::Host::new(api, &cli.data, None)?;
+            let host = evoker::host::Host::new(api, &data, None)?;
             host.offer_folder(&folder)?;
             println!("Offered. Say yes or no in Evoker.");
         }
@@ -150,19 +185,26 @@ fn run(cli: Cli) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&answer)?);
         }
         Command::Serve { listen } => {
+            evoker::setup::first_agents(&mut store)?;
             let api = Arc::new(Api::new(store, &[])?);
             if let Err(error) = api.reload() {
                 eprintln!("evoker: the add-ons do not fit together: {error}");
             }
-            let host = Arc::new(Host::new(api, &cli.data, None)?);
+            let host = Arc::new(Host::new(api.clone(), &data, None)?);
             let engine = Engine::start(host.clone())?;
             evoker::chores::start(host.clone());
             evoker::push::start(host.clone());
             evoker::landing::start(host.clone());
+            evoker::checking::start(host.clone());
             evoker::owners::connect(&host);
             tokio::runtime::Runtime::new()?.block_on(async {
                 let listener = tokio::net::TcpListener::bind(&listen).await?;
                 eprintln!("evoker: on http://{listen}");
+                if let Ok(Some(link)) = evoker::setup::first_link(&mut api.store(), &listen) {
+                    println!(
+                        "\nOpen this to sign in. It works once, for 15 minutes:\n\n  {link}\n"
+                    );
+                }
                 let mut ended =
                     tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
                 tokio::select! {

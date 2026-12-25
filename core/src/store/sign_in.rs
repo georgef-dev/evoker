@@ -42,6 +42,15 @@ impl Store {
         Ok(code)
     }
 
+    pub fn has_people(&self) -> Result<bool> {
+        // Somebody whose link was never opened is not in yet.
+        Ok(self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM sign_ins WHERE NOT once)",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Takes a code, and gives the secret the browser keeps.
     pub fn sign_in(&mut self, code: &str) -> Result<String> {
         let kept = secret()?;

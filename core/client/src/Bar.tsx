@@ -16,7 +16,11 @@ function Icon({ to, title, at, children }: { to: string; title: string; at: stri
 /** There while something waits for the person's word, wherever the chat that shows it is not. */
 function Asks() {
   const count = useQuestions()?.length;
-  return count ? <a class="asks" href="#/questions"><span class="dot need" />{count === 1 ? "A question for you" : `${count} questions for you`}</a> : null;
+  return count ? (
+    <a class="asks" href="#/questions" aria-label={count === 1 ? "A question for you" : `${count} questions for you`}>
+      <span class="dot need" /><span class="roomy">{count === 1 ? "A question for you" : `${count} questions for you`}</span><span class="tight">{count}</span>
+    </a>
+  ) : null;
 }
 
 /** `asked` when the questions are shown below anyway. */

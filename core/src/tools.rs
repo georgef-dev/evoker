@@ -448,7 +448,15 @@ impl Desk {
                 let work = self.mine()?;
                 let shows = needed("shows")?;
                 let model: crate::models::Model = serde_json::from_slice(&file()?)?;
-                match crate::models::check(&model, crate::models::Place::Boxed)? {
+                // The person sees every check, also those that fail.
+                let one = self.host.api.store().check_made(work, &model, shows)?;
+                let started = std::time::Instant::now();
+                let came = crate::models::check(&model, crate::models::Place::Boxed);
+                self.host
+                    .api
+                    .store()
+                    .model_checked(&one, &came, started.elapsed().as_secs())?;
+                match came? {
                     crate::models::Outcome::Holds { states } => {
                         let found = format!(
                             "The model {} holds in each of {states} states, and fails with its protection left out.",

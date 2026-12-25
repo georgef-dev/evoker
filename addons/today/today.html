@@ -9,6 +9,11 @@
   <script src="kit.js"></script>
   <style>
     html[data-in="page"] body { max-width: 46rem; }
+    /* On the canvas the chat has a card of its own. */
+    html[data-in="card"] :is(form, #talk) { display: none; }
+    html[data-in="card"] h1 { margin: 0 0 var(--space-1); font-size: var(--text-l); }
+    html[data-in="card"] section { margin-top: var(--space-5); }
+    html[data-in="card"] h2 { margin-bottom: 0; }
     h1 { margin: var(--space-5) 0 var(--space-2); }
     form { display: flex; align-items: flex-end; gap: var(--space-2); margin: var(--space-5) 0; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-l); background: var(--panel); }
     form:focus-within { border-color: var(--ink-soft); }
@@ -49,7 +54,7 @@
         const week = agents.nodes.reduce((sum, { spentWeekCents }) => sum + spentWeekCents, 0);
         get("line").textContent = [
           asks ? `${some(asks, "thing waits", "things wait")} for your word.` : "",
-          open.length - asks ? `${some(open.length - asks, "thing goes", "things go")} on by itself.` : asks ? "" : "Nothing goes on now.",
+          open.length - asks ? `${some(open.length - asks, "thing goes on by itself", "things go on by themselves")}.` : asks ? "" : "Nothing goes on now.",
           `${money(week)} this week.`,
         ].filter(Boolean).join(" ");
         const [answer, asked] = [messages.nodes[0], messages.nodes.find(({ by }) => by.startsWith("person:"))];

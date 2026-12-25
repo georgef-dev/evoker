@@ -10,12 +10,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, refused};
 
 /// Where a project keeps its models.
 pub const FOLDER: &str = "tla";
 /// How long one search may take.
 const TIME_LIMIT: Duration = Duration::from_secs(5 * 60);
+/// The TLA+ tools, as they come with a download of Evoker.
+const JAR: &str = "tla2tools.jar";
 const MEMORY: &str = "-Xmx2g";
 /// How the tool ends when a rule fails: one about single states, or one about steps or progress.
 const RULE_FAILED: [i32; 2] = [12, 13];
@@ -29,6 +31,20 @@ pub struct Model {
     pub module: String,
     pub config: String,
     pub broken: String,
+}
+
+impl Model {
+    /// The same for the same three files. What stands around their text does not count: git gives it
+    /// without.
+    pub fn hash(&self) -> String {
+        let mut all = ring::digest::Context::new(&ring::digest::SHA256);
+        for file in [&self.module, &self.config, &self.broken].map(|file| file.trim()) {
+            all.update(&(file.len() as u64).to_le_bytes());
+            all.update(file.as_bytes());
+        }
+        let hash = all.finish();
+        hash.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+    }
 }
 
 /// What came of checking a model.
@@ -203,9 +219,58 @@ struct Ran {
     output: String,
 }
 
-/// The tool this Evoker was built with, or the one on the path.
-fn tool() -> &'static str {
-    option_env!("EVOKER_TLC").unwrap_or("tlc")
+/// Whether models can be checked here, and why not.
+pub fn tool_is_here() -> Result<()> {
+    tool().map(drop)
+}
+
+/// The program that checks models, and how it is started.
+struct Tool {
+    command: Vec<PathBuf>,
+    /// What it needs of this computer beyond the system's folders.
+    sees: Vec<PathBuf>,
+}
+
+/// The tool that `EVOKER_TLC` names, the one this Evoker was built with, `tlc` on the path, or the TLA+
+/// tools that came with Evoker, which need Java.
+fn tool() -> Result<Tool> {
+    let named = std::env::var_os("EVOKER_TLC").map(PathBuf::from);
+    let built = option_env!("EVOKER_TLC").map(PathBuf::from);
+    let there = [named, built]
+        .into_iter()
+        .flatten()
+        .find(|path| path.is_file())
+        .or_else(|| crate::sandbox::found("tlc"));
+    if let Some(tlc) = there {
+        let tlc = tlc.canonicalize()?;
+        return Ok(Tool {
+            sees: vec![tlc.clone()],
+            command: vec![tlc],
+        });
+    }
+    let jar = std::env::current_exe()?
+        .ancestors()
+        .skip(1)
+        .take(2)
+        .flat_map(|folder| [folder.join(JAR), folder.join("share/evoker").join(JAR)])
+        .find(|jar| jar.is_file());
+    let java = crate::sandbox::found("java").and_then(|java| java.canonicalize().ok());
+    match (java, jar) {
+        (Some(java), Some(jar)) => {
+            let mut sees = vec![jar.clone()];
+            // It is in `bin` of its own folder, which it needs all of.
+            sees.extend(java.ancestors().nth(2).map(Path::to_path_buf));
+            let class = "tlc2.TLC".into();
+            Ok(Tool {
+                command: vec![java, "-cp".into(), jar, class],
+                sees,
+            })
+        }
+        (None, Some(_)) => refused("checking formal models needs Java, and this computer has none"),
+        (_, None) => {
+            refused("checking formal models needs the TLA+ tools: put `tlc` on Evoker's PATH")
+        }
+    }
 }
 
 /// One at a time: each takes much of the computer.
@@ -215,6 +280,7 @@ fn search(model: &Model, config: &str, place: Place) -> Result<Ran> {
     let _alone = BUSY
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let tool = tool()?;
     // Only these two files, so that no other module or Java class changes what the tool does.
     let folder = tempfile::Builder::new().prefix("evoker-model-").tempdir()?;
     let module = format!("{}.tla", model.name);
@@ -223,10 +289,11 @@ fn search(model: &Model, config: &str, place: Place) -> Result<Ran> {
     let mut command = match place {
         Place::Boxed => {
             crate::sandbox::check_available()?;
-            boxed(folder.path())
+            boxed(folder.path(), &tool)
         }
         Place::Here => {
-            let mut command = Command::new(tool());
+            let mut command = Command::new(&tool.command[0]);
+            command.args(&tool.command[1..]);
             command
                 .current_dir(folder.path())
                 .env("JAVA_TOOL_OPTIONS", MEMORY);
@@ -245,7 +312,7 @@ fn search(model: &Model, config: &str, place: Place) -> Result<Ran> {
             error.kind(),
             format!(
                 "could not start the tool that checks models ({}): {error}",
-                tool()
+                tool.command[0].display()
             ),
         ))
     })?;
@@ -281,9 +348,9 @@ fn all_of(output: &mut File) -> Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// It sees the tool, which is in `/nix/store` or in the system's folders, and the model. It has no
+/// It sees the system's folders, the tool, and the model. It has no
 /// network and nothing of the environment.
-fn boxed(folder: &Path) -> Command {
+fn boxed(folder: &Path, tool: &Tool) -> Command {
     let mut command = Command::new("bwrap");
     command
         .env_clear()
@@ -294,30 +361,25 @@ fn boxed(folder: &Path) -> Command {
     for system in ["/nix/store", "/usr", "/bin", "/lib", "/lib64"] {
         command.args(["--ro-bind-try", system, system]);
     }
+    // Some systems keep Java's settings there.
+    for entry in std::fs::read_dir("/etc").into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with("java") {
+            command
+                .arg("--ro-bind-try")
+                .args([entry.path(), entry.path()]);
+        }
+    }
+    for path in &tool.sees {
+        command.arg("--ro-bind-try").args([path, path]);
+    }
     command
         .arg("--bind")
         .arg(folder)
         .args(["/model", "--chdir", "/model"])
         .args(["--setenv", "HOME", "/tmp"])
         .args(["--setenv", "JAVA_TOOL_OPTIONS", MEMORY, "--"])
-        .arg(found(tool()));
+        .args(&tool.command);
     command
-}
-
-/// The tool's own path: the box has no `PATH`.
-fn found(tool: &str) -> PathBuf {
-    let path = Path::new(tool);
-    if path.is_absolute() {
-        return path.into();
-    }
-    std::env::var_os("PATH")
-        .and_then(|paths| {
-            std::env::split_paths(&paths)
-                .map(|folder| folder.join(tool))
-                .find(|file| file.is_file())
-        })
-        .and_then(|file| file.canonicalize().ok())
-        .unwrap_or_else(|| path.into())
 }
 
 /// How many different states a finished search looked at, and `None` when it did not look at all.

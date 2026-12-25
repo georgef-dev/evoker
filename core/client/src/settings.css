@@ -47,3 +47,6 @@ main.page { max-width: none; padding-bottom: var(--space-8); }
 .agents ~ .title { margin-top: var(--section); }
 .panel-head > .agent-does { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 var(--space-4); max-width: 60%; }
 .page > .need-box { padding: var(--space-4); }
+.page > .checks-lede { margin-top: var(--space-3); }
+.page > .checks-end { margin-top: var(--space-6); }
+.found { max-height: 24rem; overflow: auto; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); font: var(--text-s) / 1.5 var(--mono); overflow-wrap: normal; }

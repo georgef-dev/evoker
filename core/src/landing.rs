@@ -299,28 +299,6 @@ pub fn change(host: &Host, by: &Caller, repository: i64, sends: &str) -> Result<
         .set_remote(by, repository, &remote.url, &remote.branch, sends)
 }
 
-/// Makes a private repository on GitHub for one that is only here. What changes goes there from now.
-pub fn put_on_github(host: &Host, by: &Caller, repository: i64) -> Result<()> {
-    crate::store::person(by)?;
-    if host.api.store().remote(repository)?.is_some() {
-        return refused("it is elsewhere already");
-    }
-    let (name, about) = host.api.store().repository_name(repository)?;
-    git::ensure(&host.data, repository)?;
-    let made = github(
-        host,
-        "POST",
-        "/user/repos",
-        &json!({ "name": name, "description": about, "private": true }),
-    )?;
-    let url = address(made["html_url"].as_str().unwrap_or_default())?;
-    host.api
-        .store()
-        .set_remote(by, repository, &url, MAIN, "PUSH")?;
-    let remote = host.api.store().remote(repository)?;
-    remote.map_or(Ok(()), |remote| sync(host, &remote))
-}
-
 /// `https://example.com/who/what`, however it was written.
 pub fn address(text: &str) -> Result<String> {
     let text = text.trim().trim_end_matches('/');

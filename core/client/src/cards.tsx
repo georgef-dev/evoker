@@ -44,6 +44,7 @@ function Chat({ me }: { me: Me }) {
     observer.observe(at.firstElementChild!);
     return () => observer.disconnect();
   }, []);
+  const agents = useAsk<{ agents: { nodes: { id: string }[] } }>("{ agents(first: 1) { nodes { id } } }");
   const [text, setText] = useState(() => sessionStorage.getItem("draft") ?? "");
   const [why, setWhy] = useState("");
   useEffect(() => sessionStorage.setItem("draft", text), [text]);
@@ -83,7 +84,10 @@ function Chat({ me }: { me: Me }) {
         low.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40;
       }}>
         <div>
-        {data && !messages.length && <p class="lede">Say what you want made. An app, a change to something you have, or just a question.</p>}
+        {agents?.agents.nodes.length === 0 ? (
+          <div class="need-box"><p>Nobody works for you yet. Add an agent, and then say what you want made.</p>
+            <div class="buttons"><a class="button solid" href="#/agents">Choose who works</a></div></div>
+        ) : data && !messages.length && <p class="lede">Say what you want made. An app, a change to something you have, or just a question.</p>}
         {messages.map(({ id, by, text, createdAt, files }) => {
           const mine = by.startsWith("person:");
           return (

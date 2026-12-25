@@ -5,6 +5,7 @@ import { Backups } from "./Backups";
 import { Bar } from "./Bar";
 import { Building } from "./Building";
 import { Group, Kept, Row, useKeep } from "./fields";
+import { ModelsLine } from "./Models";
 import { Notify } from "./Notify";
 import { Do, money, when } from "./parts";
 import { themes } from "./themes";
@@ -19,6 +20,7 @@ export function Settings({ me, renew, at }: Screen & { at: string }) {
       <Limits me={me} renew={renew} />
       <Note me={me} renew={renew} />
       <Building me={me} renew={renew} />
+      <ModelsLine />
       <Group title="Add-ons">
         {!me.addOns.length && <Row title="None yet" about="Ask for something new in the chat, and Evoker builds it." />}
         {me.addOns.map((addOn) => <AddOnRow key={addOn.name} me={me} addOn={addOn} renew={renew} />)}

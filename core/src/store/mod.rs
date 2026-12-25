@@ -4,6 +4,7 @@ mod add_ons;
 mod back;
 mod connectors;
 mod files;
+mod formal;
 mod held;
 mod notify;
 mod remotes;
@@ -15,6 +16,7 @@ use std::path::Path;
 
 pub use add_ons::{Installed, Rule};
 pub use files::Given;
+pub use formal::ToCheck;
 pub use held::{Held, Needs, SEND_AGAIN, own_line};
 pub use notify::{Note, Push};
 pub use remotes::Remote;
@@ -36,7 +38,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 9] = [
+const MIGRATIONS: [&str; 10] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -46,6 +48,7 @@ const MIGRATIONS: [&str; 9] = [
     include_str!("../files.sql"),
     include_str!("../landing.sql"),
     include_str!("../connectors.sql"),
+    include_str!("../formal.sql"),
 ];
 
 pub struct Store {
@@ -107,6 +110,12 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
             "json_object('work', work, 'claim', claim, 'how', how,
               'held', json(CASE held WHEN 1 THEN 'true' WHEN 0 THEN 'false' ELSE 'null' END),
               'evidence', evidence, 'createdAt', created_at)",
+        ),
+        "FormalModel" => (
+            "formal_models",
+            "json_object('name', name, 'rule', rule, 'repository', repository, 'work', work, 'state', state,
+              'inPlace', json(iif(place LIKE 'work:%', 'false', 'true')), 'states', states,
+              'seconds', seconds, 'found', found, 'checkedAt', checked_at)",
         ),
         "Artifact" => (
             "artifacts",
@@ -379,6 +388,14 @@ impl Store {
         })
     }
 
+    pub fn all_repositories(&self) -> Result<Vec<i64>> {
+        let mut all = self
+            .conn
+            .prepare_cached("SELECT id FROM repositories ORDER BY id")?;
+        let all = all.query_map([], |row| row.get(0))?;
+        Ok(all.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn repository_named(&self, name: &str) -> Result<Option<i64>> {
         Ok(self
             .conn
@@ -444,7 +461,9 @@ fn sight(caller: &Caller, shape: &Shape) -> Result<Sight> {
     if caller.may(&Permission::WorkStart) {
         match shape.name.as_str() {
             "Work" => return Ok(Sight::Own(caller.key())),
-            "Question" | "Proof" | "Artifact" => return Ok(Sight::OfOwn(caller.key())),
+            "Question" | "Proof" | "Artifact" | "FormalModel" => {
+                return Ok(Sight::OfOwn(caller.key()));
+            }
             "Repository" => return Ok(Sight::Worked(caller.key())),
             _ => {}
         }

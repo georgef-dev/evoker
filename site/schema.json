@@ -508,6 +508,166 @@
   "fields": null
  },
  {
+  "kind": "OBJECT",
+  "name": "FormalModel",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "name",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "rule",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "repository",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Repository",
+     "ofType": null
+    }
+   },
+   {
+    "name": "work",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Work",
+     "ofType": null
+    }
+   },
+   {
+    "name": "inPlace",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "state",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "ENUM",
+      "name": "ModelState",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "states",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
+    "name": "seconds",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
+    "name": "found",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "checkedAt",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Time",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "FormalModelPage",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "nodes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "LIST",
+      "name": null,
+      "ofType": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "OBJECT",
+        "name": "FormalModel"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "next",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
   "kind": "SCALAR",
   "name": "ID",
   "enumValues": null,
@@ -657,6 +817,29 @@
     }
    }
   ]
+ },
+ {
+  "kind": "ENUM",
+  "name": "ModelState",
+  "enumValues": [
+   {
+    "name": "WAITING"
+   },
+   {
+    "name": "CHECKING"
+   },
+   {
+    "name": "HOLDS"
+   },
+   {
+    "name": "FAILS"
+   },
+   {
+    "name": "UNABLE"
+   }
+  ],
+  "inputFields": null,
+  "fields": null
  },
  {
   "kind": "OBJECT",
@@ -954,6 +1137,56 @@
      "ofType": {
       "kind": "SCALAR",
       "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "putOnGithub",
+    "args": [
+     {
+      "name": "repository",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     },
+     {
+      "name": "owner",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "String",
+        "ofType": null
+       }
+      }
+     },
+     {
+      "name": "name",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "String",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
       "ofType": null
      }
     }
@@ -1333,6 +1566,54 @@
     "type": {
      "kind": "OBJECT",
      "name": "FilePage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "formalModel",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "FormalModel",
+     "ofType": null
+    }
+   },
+   {
+    "name": "formalModels",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "FormalModelPage",
      "ofType": null
     }
    },

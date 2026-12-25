@@ -439,4 +439,42 @@ fn an_add_on_makes_a_repository_under_the_owner_that_was_chosen() {
     let id = place.ask_as(caller(&without), here)["newRepository"].clone();
     let made = place.ask(&format!("{{ repository(id: {id}) {{ url }} }}"));
     assert_eq!(made["repository"]["url"], Value::Null);
+
+    // To put it there as well it asks the person, who alone says yes.
+    let put = |owner: &str| {
+        format!(r#"mutation {{ putOnGithub(repository: {id}, owner: "{owner}", name: "map.js") }}"#)
+    };
+    assert!(fails(caller(&without), &put("you")).contains("repositories.make"));
+    assert!(fails(caller(&all), &put("a b")).contains("no name"));
+    let open = "{ questions { nodes { id text needsYes answer } } }";
+    place.ask_as(caller(&all), &put("you"));
+    place.ask_as(caller(&all), &put("a-company"));
+    let asked = place.ask(open)["questions"]["nodes"].clone();
+    let asked: Vec<_> = asked
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|one| one["answer"].is_null())
+        .collect();
+    assert_eq!(asked.len(), 1, "the later one replaces the first");
+    assert_eq!(asked[0]["needsYes"], true);
+    assert!(
+        asked[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("**here** on GitHub, as **a-company/map.js**")
+    );
+    let question = asked[0]["id"].as_str().unwrap().parse().unwrap();
+    let does = place.host.api.store().to_put(question).unwrap();
+    let (repository, owner, name) = does.expect("a yes puts it there");
+    let there = Some((owner.as_str(), name.as_str()));
+    let not_person = evoker::owners::put(&place.host, &caller(&all), repository, there);
+    assert!(not_person.is_err());
+    evoker::owners::put(&place.host, &PERSON, repository, there).unwrap();
+    let made = place.ask(&format!("{{ repository(id: {id}) {{ url }} }}"));
+    assert_eq!(
+        made["repository"]["url"],
+        "https://github.com/a-company/map.js"
+    );
+    assert!(fails(caller(&all), &put("you")).contains("elsewhere already"));
 }

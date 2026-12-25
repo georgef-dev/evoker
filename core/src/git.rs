@@ -152,6 +152,17 @@ pub fn read(data: &Path, id: i64, commit: &str, file: &str) -> Result<String> {
 }
 
 /// Puts the files of a version in a new folder.
+/// The files right in a folder of a version.
+pub fn list(data: &Path, id: i64, commit: &str, folder: &str) -> Result<Vec<String>> {
+    let tree = format!("{commit}:{folder}");
+    let path = path(data, id);
+    if git(&path, &["rev-parse", "-q", "--verify", &tree]).is_err() {
+        return Ok(Vec::new());
+    }
+    let names = git(&path, &["ls-tree", "--name-only", &tree])?;
+    Ok(names.lines().map(str::to_owned).collect())
+}
+
 pub fn unpack(data: &Path, id: i64, commit: &str, to: &Path) -> Result<()> {
     crate::private::create_dir_all(to)?;
     let to = std::path::absolute(to)?;
