@@ -416,6 +416,7 @@ impl Host {
             runs: None,
             program: self.data.join("bin").join("evoker"),
             workspace: folder.clone(),
+            mail: None,
             repository: None,
             state: own.join("state"),
             ours: self

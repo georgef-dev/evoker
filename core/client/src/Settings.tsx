@@ -50,9 +50,9 @@ function Version({ me, renew }: Screen) {
           <Do what={() => own({ do: "lookForUpdate" }).then(renew).then(() => setLooked(true))}>Look for a new version</Do>
         </Row>
       )}
-      <Row title="Look each day" about="It asks GitHub which version is the newest, and tells it nothing about you. When there is one, you are asked.">
+      <Row title="Look each hour" about="It asks GitHub which version is the newest, and tells it nothing about you. When there is one, you are asked.">
         {said}
-        <label class="switch"><input type="checkbox" role="switch" aria-label="Look for a new version each day" checked={looks}
+        <label class="switch"><input type="checkbox" role="switch" aria-label="Look for a new version each hour" checked={looks}
           onChange={() => void keep(own({ do: "set", name: "update.look", value: looks ? "0" : "1" }).then(renew))} /><span /></label>
       </Row>
     </Group>

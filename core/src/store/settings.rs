@@ -23,7 +23,7 @@ const NUMBERS: [(&str, i64, i64, Option<i64>); 9] = [
     ("backup.hours", 0, 30 * 24, Some(24)),
     // Whether to make one before an add-on is installed or switched on.
     ("backup.addOns", 0, 1, Some(1)),
-    // Whether to look for a newer version of Evoker each day.
+    // Whether to look for a newer version of Evoker each hour.
     ("update.look", 0, 1, Some(1)),
     // The agent that reviews every change nobody else has reviewed.
     ("review.agent", 1, i64::MAX, None),

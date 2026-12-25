@@ -246,6 +246,7 @@ fn in_sandbox(runtime: Runtime) -> Option<String> {
         }),
         program,
         workspace: folder.path().join("work"),
+        mail: None,
         repository: None,
         state: folder.path().join("state"),
         ours: folder.path().join("ours"),

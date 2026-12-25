@@ -20,6 +20,8 @@ const GITHUB: &str = "https://github.com/";
 /// The settings that say how to sign in there: a token, or that the computer's own is good.
 const TOKEN: &str = "github.token";
 const COMPUTER: &str = "github.computer";
+/// The address GitHub has for the person's commits, which tells nobody their own.
+const MAIL: &str = "github.mail";
 
 pub fn start(host: Arc<Host>) {
     let syncing = host.clone();
@@ -33,7 +35,15 @@ pub fn start(host: Arc<Host>) {
     });
     // It may take long, and holds nothing else up.
     std::thread::spawn(move || {
+        let mut looked = false;
         loop {
+            // Whoever signed in with an earlier version has none yet.
+            if !looked {
+                looked = true;
+                if let Err(error) = learn_mail(&syncing) {
+                    eprintln!("evoker: {error}");
+                }
+            }
             let due = syncing.api.store().remotes_older(SYNC_EVERY);
             for remote in due.unwrap_or_default() {
                 let _ = sync(&syncing, &remote);
@@ -372,21 +382,53 @@ pub fn sign_in(host: &Host, by: &Caller, how: &str, token: &str) -> Result<()> {
     let token = token.trim();
     match how {
         "token" if !token.is_empty() && token.chars().all(|c| c.is_ascii_graphic()) => {
-            check_token(token)?;
-            host.api.store().change_login(&[(TOKEN, token)])
+            let mail = check_token(token)?;
+            host.api
+                .store()
+                .change_login(&[(TOKEN, token), (MAIL, &mail)])
         }
         "computer" => {
-            check_token(&computers_token()?)?;
-            host.api.store().change_login(&[(COMPUTER, "yes")])
+            let mail = check_token(&computers_token()?)?;
+            host.api
+                .store()
+                .change_login(&[(COMPUTER, "yes"), (MAIL, &mail)])
         }
         "out" => host.api.store().change_login(&[]),
         _ => refused("that is not a token"),
     }
 }
 
-fn check_token(token: &str) -> Result<()> {
+/// Under what address agents commit while the person is signed in. Many keep their own private there, and
+/// GitHub then takes no commit that carries it.
+pub fn mail(store: &crate::store::Store) -> Result<Option<String>> {
+    store.setting(MAIL)
+}
+
+fn learn_mail(host: &Host) -> Result<()> {
+    {
+        let store = host.api.store();
+        if signed_in(&store)?.is_none() || mail(&store)?.is_some() {
+            return Ok(());
+        }
+    }
+    let Some(token) = login(host, GITHUB)? else {
+        return Ok(());
+    };
+    let found = check_token(&token)?;
+    host.api.store().keep(MAIL, &found)
+}
+
+fn private_mail(me: &Value) -> Result<String> {
+    match (me["id"].as_u64(), me["login"].as_str()) {
+        (Some(id), Some(name)) => Ok(format!("{id}+{name}@users.noreply.github.com")),
+        _ => refused("GitHub did not say who you are"),
+    }
+}
+
+/// Whether GitHub takes it, and the address it has for the person's commits.
+fn check_token(token: &str) -> Result<String> {
     match ask_github("GET", "/user", token, None)? {
-        (200, _) => Ok(()),
+        (200, me) => private_mail(&me),
         (_, said) => refused(format!("GitHub does not take it: {}", words(&said))),
     }
 }
@@ -460,7 +502,14 @@ fn pull_request(host: &Host, remote: &Remote, held: &Held, tip: &str) -> Result<
 
 #[cfg(test)]
 mod tests {
-    use super::address;
+    use super::{address, private_mail};
+
+    #[test]
+    fn the_address_for_commits_is_the_one_github_gives() {
+        let me = serde_json::json!({ "id": 7, "login": "ann", "email": "ann@home.example" });
+        assert_eq!(private_mail(&me).unwrap(), "7+ann@users.noreply.github.com");
+        assert!(private_mail(&serde_json::json!({ "message": "?" })).is_err());
+    }
 
     #[test]
     fn an_address_is_read_however_it_is_written() {

@@ -159,6 +159,8 @@ pub struct Sandbox {
     /// Evoker's own program, as [`keep_program`] kept it.
     pub program: PathBuf,
     pub workspace: PathBuf,
+    /// The address on the agent's commits. None takes the one this computer has.
+    pub mail: Option<String>,
     /// The repository the workspace borrows objects from, which the agent only reads.
     pub repository: Option<PathBuf>,
     /// The agent keeps its own things here, from turn to turn.
@@ -194,7 +196,10 @@ impl Sandbox {
         ] {
             crate::private::create_dir_all(dir)?;
         }
-        crate::private::write(&self.ours.join("gitconfig"), git_settings())?;
+        crate::private::write(
+            &self.ours.join("gitconfig"),
+            git_settings(self.mail.as_deref()),
+        )?;
         if let Some(runs) = &self.runs {
             let runtime = runs.connector.runtime;
             let host = host_home().join(runtime.login().0);
@@ -519,7 +524,7 @@ fn host_home() -> PathBuf {
 }
 
 /// Git's settings in the sandbox: whose name is on commits, and nothing that holds a credential.
-fn git_settings() -> String {
+fn git_settings(mail: Option<&str>) -> String {
     let mut settings = String::from("[safe]\n\tdirectory = *\n[user]\n");
     for (name, otherwise) in [("name", "Evoker agent"), ("email", "agent@evoker.invalid")] {
         let value = Command::new("git")
@@ -527,7 +532,11 @@ fn git_settings() -> String {
             .output()
             .ok()
             .filter(|output| output.status.success())
-            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
+        let value = mail
+            .filter(|_| name == "email")
+            .map(ToOwned::to_owned)
+            .or(value)
             .filter(|value| !value.is_empty() && !value.contains(['"', '\\', '\n']))
             .unwrap_or_else(|| otherwise.into());
         settings.push_str(&format!("\t{name} = \"{value}\"\n"));
@@ -538,6 +547,13 @@ fn git_settings() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn commits_carry_the_address_that_is_given() {
+        let settings = git_settings(Some("7+ann@users.noreply.github.com"));
+        assert!(settings.contains("\temail = \"7+ann@users.noreply.github.com\"\n"));
+        assert!(!git_settings(Some("a\"\nb")).contains("a\"\nb"));
+    }
 
     #[test]
     fn only_the_program_is_shown_of_a_home() {

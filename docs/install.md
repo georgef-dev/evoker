@@ -45,7 +45,7 @@ both, run `tailscale serve --bg 7778`, open the address it gives, and add your p
 
 ## Update, or take it off
 
-- **Update:** Evoker looks once a day for a new version, and asks you when there is one. On your yes it gets it, tries it
+- **Update:** Evoker looks once an hour for a new version, and asks you when there is one. On your yes it gets it, tries it
   on a copy of what it keeps, makes a backup and starts again. The settings have a switch for it. By hand, or with a
   version before 0.1.3: run the install line again, then `evoker service`.
 - **Take it off:** `evoker service --remove`, then remove `~/.local/bin/evoker` and `~/.local/share/evoker`. The

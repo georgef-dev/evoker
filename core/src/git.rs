@@ -393,8 +393,15 @@ pub fn fetch(
 }
 
 pub fn push(data: &Path, id: i64, url: &str, what: &str, login: Option<&str>) -> Result<()> {
-    run_as(&path(data, id), &["push", "-q", "--", url, what], login)?;
-    Ok(())
+    match run_as(&path(data, id), &["push", "-q", "--", url, what], login) {
+        Ok(_) => Ok(()),
+        Err(error) if error.to_string().contains("GH007") => refused(
+            "it has commits with your own email address, which you keep private on GitHub, so GitHub does not take \
+             them. New work carries the address GitHub has for this. To let these through once, switch off \
+             \"Block command line pushes that expose my email\" on https://github.com/settings/emails",
+        ),
+        Err(error) => Err(error),
+    }
 }
 
 /// Notes that the newest version is elsewhere as well.

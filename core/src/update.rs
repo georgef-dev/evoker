@@ -21,7 +21,7 @@ use crate::store::{Store, person};
 
 const HERE: &str = env!("CARGO_PKG_VERSION");
 const RELEASES: &str = "https://github.com/georgef-dev/evoker/releases";
-const EVERY: i64 = 24 * 60 * 60;
+const EVERY: i64 = 60 * 60;
 const MOST: u64 = 300 * 1024 * 1024;
 const TRY_TIME: Duration = Duration::from_secs(120);
 /// What lies beside the program, in `share/evoker`.
@@ -99,7 +99,7 @@ fn newest(from: &str) -> Result<String> {
         .ok_or_else(|| did_not(format!("it answered {}", answer.status())))
 }
 
-/// Looks once a day, unless the person does not want that.
+/// Looks once an hour, unless the person does not want that.
 pub fn look_if_due(host: &Host) -> Result<()> {
     let now = jiff::Timestamp::now().as_second();
     {
