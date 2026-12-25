@@ -13,4 +13,4 @@ Plain files, no packages. `node build.mjs` writes the pages into `public/`, whic
 - `example/`: the add-on in "Your first add-on". `evoker try example` runs it.
 - `public/themes.css` is made from Evoker's own themes.
 
-A push to `main` that changes `public/` puts it on evoker.run, with GitHub Pages (`.github/workflows/site.yml`).
+`./put-up.sh` puts what is committed in `public/` on evoker.run, with GitHub Pages from the branch `pages`.
