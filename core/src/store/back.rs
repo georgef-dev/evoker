@@ -12,6 +12,8 @@ pub struct Stays {
     people: Vec<Row>,
     sign_ins: Vec<Row>,
     pushes: Vec<Row>,
+    passwords: Vec<Row>,
+    passkeys: Vec<Row>,
     last: Vec<Row>,
 }
 
@@ -30,6 +32,8 @@ impl Store {
             people: all("SELECT id, name FROM people")?,
             sign_ins: all("SELECT hash, person, once, until, device, seen_at FROM sign_ins")?,
             pushes: all("SELECT sign_in, endpoint, key, auth, kinds FROM pushes")?,
+            passwords: all("SELECT person, salt, hash, rounds FROM passwords")?,
+            passkeys: all("SELECT id, person, key, alg, origin, title, made_at FROM passkeys")?,
             last: all("SELECT name, seq FROM sqlite_sequence")?,
         })
     }
@@ -50,6 +54,20 @@ impl Store {
                     "INSERT INTO sign_ins (hash, person, once, until, device, seen_at)
                      SELECT ?1, id, ?3, ?4, ?5, ?6 FROM people WHERE id = ?2",
                     params_from_iter(sign_in),
+                )?;
+            }
+            // A passkey that was removed since does not work again.
+            tx.execute_batch("DELETE FROM passwords; DELETE FROM passkeys;")?;
+            for password in &stays.passwords {
+                tx.execute(
+                    "INSERT INTO passwords SELECT ?1, ?2, ?3, ?4 FROM people WHERE id = ?1",
+                    params_from_iter(password),
+                )?;
+            }
+            for passkey in &stays.passkeys {
+                tx.execute(
+                    "INSERT INTO passkeys SELECT ?1, id, ?3, ?4, ?5, ?6, ?7 FROM people WHERE id = ?2",
+                    params_from_iter(passkey),
                 )?;
             }
             for push in &stays.pushes {

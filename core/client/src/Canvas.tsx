@@ -2,6 +2,7 @@
 import { Component, type ComponentChildren, type TargetedPointerEvent } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { type Me, own } from "./api";
+import { ways } from "./align";
 import { Bar } from "./Bar";
 import { allCards } from "./cards";
 import { bottom, type Card, freeSpot, inOrder, NARROW, ROW, settle, WIDE, within } from "./layout";
@@ -76,7 +77,12 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
   }, []);
   const [past, setPast] = useState<Card[][]>([]);
   const [why, setWhy] = useState("");
-  useEffect(() => setPast([]), [device]);
+  // While Evoker aligns the cards, which of the good ways it is at. A new page begins like that.
+  const [way, setWay] = useState<number | undefined>(() => (editing ? 0 : undefined));
+  useEffect(() => {
+    setPast([]);
+    if (!editing || !page) setWay(undefined);
+  }, [device]);
   const put = (shown: Card[]) => {
     const next = [...shown, ...away];
     setDrafts({ ...drafts, [device]: next });
@@ -90,6 +96,20 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
     setPast([...past, cards]);
     put(next);
   };
+
+  /** The same cards, lined up to fill the screen. */
+  const align = (these: Card[], at: number) => {
+    const rows = Math.max(30, Math.floor((innerHeight - 64) / ROW));
+    const wishes = these.map(({ piece }) => {
+      const [w, h] = piece === "chat" ? [9, rows] : kinds[piece]!.size ?? [8, 24];
+      return { piece, w, h: Math.min(h, rows) };
+    });
+    const all = ways(wishes, { columns, rows, least: Math.ceil((280 / room) * columns) });
+    setWay(all.length ? at % all.length : 0);
+    change(all[at % all.length] ?? these);
+  };
+  /** Adds or takes away. */
+  const choose = (these: Card[]) => (way === undefined ? change(these) : align(these, 0));
 
   // What is held, and where it would land.
   const [held, setHeld] = useState<{ card: Card; left: number; top: number }>();
@@ -117,7 +137,10 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
     const end = (at: PointerEvent) => {
       target.removeEventListener("pointermove", move);
       setHeld(undefined);
-      if (at.type === "pointerup" && JSON.stringify(landed) !== JSON.stringify(card)) change(settle(cards, landed));
+      if (at.type === "pointerup" && JSON.stringify(landed) !== JSON.stringify(card)) {
+        setWay(undefined);
+        change(settle(cards, landed));
+      }
     };
     target.addEventListener("pointermove", move);
     target.addEventListener("pointerup", end, { once: true });
@@ -129,6 +152,7 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
     event.preventDefault();
     const [x, y] = step as [number, number];
     const next = within(sizes ? { ...card, w: card.w + x, h: card.h + y } : { ...card, x: card.x + x, y: card.y + y }, columns, least);
+    setWay(undefined);
     change(settle(cards, { ...next, piece: card.piece }));
   };
 
@@ -143,7 +167,9 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
           {why && <span class="wrong" role="alert">{why}</span>}
           <span class="space" />
           <button type="button" class="button" onClick={editPages}>Pages</button>
+          <button type="button" class="button" disabled={!cards.length} onClick={() => align(cards, way === undefined ? 0 : way + 1)}>{way === undefined ? "Align" : "Shuffle"}</button>
           <button type="button" class="button" disabled={!past.length} onClick={() => {
+            setWay(undefined);
             put(past.at(-1)!);
             setPast(past.slice(0, -1));
           }}>Undo</button>
@@ -164,14 +190,15 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
           {others.map(([name, { title, size }]) => (
             <button key={name} type="button" class="button" onClick={() => {
               const [w, h] = [columns === NARROW ? 12 : Math.min(size?.[0] ?? 8, WIDE), size?.[1] ?? 24];
-              change([...cards, { piece: name, ...freeSpot(cards, w, h, columns), w, h }]);
+              choose([...cards, { piece: name, ...freeSpot(cards, w, h, columns), w, h }]);
             }}>+ {title}</button>
           ))}
         </div>
       )}
       <div class="canvas" ref={place} style={{ height: `${bottom(shown) * ROW + (editing ? 400 : 0)}px` }}>
         {!cards.length && !editing && <p class="lede">This {page ? "page" : "screen"} is blank. The pencil lets you put things on it.</p>}
-        {inOrder(shown).map((card) => {
+        {/* Moved in the page, what is of an add-on would load anew each time. */}
+        {(editing ? shown : inOrder(shown)).map((card) => {
           const { piece, x, y, w, h } = card;
           const now = cards.find((one) => one.piece === piece)!;
           return (
@@ -184,7 +211,7 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
                 <button type="button" class="grip" aria-label={`Move ${kinds[piece]!.title}`} onPointerDown={hold(now, false)} onKeyDown={keys(now, false)}>
                   <span>{kinds[piece]!.title}</span>
                 </button>
-                <button type="button" class="remove" aria-label={`Remove ${kinds[piece]!.title}`} onClick={() => change(cards.filter((one) => one !== now))}>
+                <button type="button" class="remove" aria-label={`Remove ${kinds[piece]!.title}`} onClick={() => choose(cards.filter((one) => one !== now))}>
                   <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
                 </button>
                 <button type="button" class="size" aria-label={`Resize ${kinds[piece]!.title}`} onPointerDown={hold(now, true)} onKeyDown={keys(now, true)}>

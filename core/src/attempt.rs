@@ -99,7 +99,7 @@ pub fn run(folder: &Path, port: u16, agent: Option<String>, web: Option<String>)
         let tried = axum::Router::new()
             .route("/try/{tool}", post(ability))
             .with_state(host.clone())
-            .merge(crate::web::router(host, true));
+            .merge(crate::web::router(host, true)?);
         Ok(axum::serve(listener, tried).await?)
     })
 }

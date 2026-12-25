@@ -200,6 +200,7 @@ fn run(cli: Cli) -> Result<()> {
             evoker::landing::start(host.clone());
             evoker::checking::start(host.clone());
             evoker::owners::connect(&host);
+            let router = evoker::web::router(host.clone(), false)?;
             let again = tokio::runtime::Runtime::new()?.block_on(async {
                 let listener = tokio::net::TcpListener::bind(&listen).await?;
                 eprintln!("evoker: on http://{listen}");
@@ -214,7 +215,7 @@ fn run(cli: Cli) -> Result<()> {
                 let mut ended =
                     tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
                 tokio::select! {
-                    served = axum::serve(listener, evoker::web::router(host.clone(), false)) => served.map(|()| false),
+                    served = axum::serve(listener, router) => served.map(|()| false),
                     () = host.again.notified() => Ok(true),
                     _ = ended.recv() => Ok(false),
                     _ = tokio::signal::ctrl_c() => Ok(false),

@@ -157,3 +157,143 @@ impl Store {
         Ok(())
     }
 }
+
+/// What is kept of a password.
+pub struct Password {
+    pub salt: String,
+    pub hash: String,
+    pub rounds: u32,
+}
+
+/// What is kept of a passkey. All but the numbers and the title is base64url.
+pub struct Passkey {
+    pub id: String,
+    pub key: String,
+    pub alg: i64,
+    pub origin: String,
+    pub title: String,
+}
+
+fn whose(by: &Caller) -> Result<i64> {
+    match by {
+        Caller::Person(id) => Ok(*id),
+        _ => refused("sign in first"),
+    }
+}
+
+impl Store {
+    /// Signs in somebody who showed who they are, and gives the secret the browser keeps.
+    pub fn sign_in_as(&mut self, person: i64) -> Result<String> {
+        let kept = secret()?;
+        self.conn.execute(
+            "INSERT INTO sign_ins (hash, person, once, until) VALUES (?, ?, 0, unixepoch() + ?)",
+            params![hash(&kept), person, SIGNED_IN_SECONDS],
+        )?;
+        Ok(kept)
+    }
+
+    pub fn set_password(&mut self, by: &Caller, password: Option<&Password>) -> Result<()> {
+        let person = whose(by)?;
+        match password {
+            Some(Password { salt, hash, rounds }) => self.conn.execute(
+                "INSERT OR REPLACE INTO passwords (person, salt, hash, rounds) VALUES (?, ?, ?, ?)",
+                params![person, salt, hash, rounds],
+            )?,
+            None => self
+                .conn
+                .execute("DELETE FROM passwords WHERE person = ?", [person])?,
+        };
+        Ok(())
+    }
+
+    /// The password of somebody, or, without a name, of the only one who has one.
+    pub fn password_of(&self, name: &str) -> Result<Option<(i64, Password)>> {
+        let mut statement = self.conn.prepare(
+            "SELECT person, salt, hash, rounds FROM passwords JOIN people ON people.id = person
+              WHERE ?1 = '' OR name = ?1 COLLATE NOCASE LIMIT 2",
+        )?;
+        let mut found = statement
+            .query_map([name], |row| {
+                let password = Password {
+                    salt: row.get(1)?,
+                    hash: row.get(2)?,
+                    rounds: row.get(3)?,
+                };
+                Ok((row.get(0)?, password))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(if found.len() == 1 { found.pop() } else { None })
+    }
+
+    pub fn add_passkey(&mut self, by: &Caller, new: &Passkey) -> Result<()> {
+        let person = whose(by)?;
+        self.conn.execute(
+            "INSERT INTO passkeys (id, person, key, alg, origin, title, made_at)
+             VALUES (?, ?, ?, ?, ?, ?, unixepoch())",
+            params![new.id, person, new.key, new.alg, new.origin, new.title],
+        )?;
+        Ok(())
+    }
+
+    pub fn passkey(&self, id: &str) -> Result<Option<(i64, Passkey)>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT person, id, key, alg, origin, title FROM passkeys WHERE id = ?",
+                [id],
+                |row| {
+                    let passkey = Passkey {
+                        id: row.get(1)?,
+                        key: row.get(2)?,
+                        alg: row.get(3)?,
+                        origin: row.get(4)?,
+                        title: row.get(5)?,
+                    };
+                    Ok((row.get(0)?, passkey))
+                },
+            )
+            .optional()?)
+    }
+
+    pub fn remove_passkey(&mut self, by: &Caller, id: &str) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM passkeys WHERE person = ? AND id = ?",
+            params![whose(by)?, id],
+        )?;
+        Ok(())
+    }
+
+    /// How a person can sign in, for their own settings.
+    pub fn own_ways(&self, by: &Caller) -> Result<Value> {
+        let Caller::Person(person) = by else {
+            return Ok(Value::Null);
+        };
+        let password: bool = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM passwords WHERE person = ?)",
+            [person],
+            |row| row.get(0),
+        )?;
+        let passkeys = self
+            .conn
+            .prepare("SELECT id, title, origin, made_at FROM passkeys WHERE person = ? ORDER BY made_at, id")?
+            .query_map([person], |row| {
+                Ok(json!({ "id": row.get::<_, String>(0)?, "title": row.get::<_, String>(1)?,
+                    "origin": row.get::<_, String>(2)?, "madeAt": row.get::<_, i64>(3)? }))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(json!({ "person": person, "password": password, "passkeys": passkeys }))
+    }
+
+    /// What anyone sees who is not signed in: which ways there are at an address, and no names.
+    pub fn ways(&self, origin: &str) -> Result<Value> {
+        let passwords: i64 = self
+            .conn
+            .query_row("SELECT count(*) FROM passwords", [], |row| row.get(0))?;
+        let passkey: bool = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM passkeys WHERE origin = ?)",
+            [origin],
+            |row| row.get(0),
+        )?;
+        Ok(json!({ "password": passwords > 0, "names": passwords > 1, "passkey": passkey }))
+    }
+}

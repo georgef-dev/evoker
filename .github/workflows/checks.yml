@@ -22,6 +22,6 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: The screens
-        run: nix develop --command sh -c 'cd core/client && npm ci && npx tsc && npx vite build'
+        run: nix develop --command sh -c 'cd core/client && npm ci && npx tsc && npm test && npx vite build'
       - name: The program
         run: nix develop --command sh -c 'cd core && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --no-fail-fast'

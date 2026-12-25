@@ -21,6 +21,7 @@ pub use held::{Held, Needs, SEND_AGAIN, own_line};
 pub use notify::{Note, Push};
 pub use remotes::Remote;
 pub use settings::Waits;
+pub use sign_in::{Passkey, Password};
 pub(crate) use work::person;
 pub use work::{Agent, Due, Outcome, Turn};
 
@@ -38,7 +39,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 11] = [
+const MIGRATIONS: [&str; 12] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -50,6 +51,7 @@ const MIGRATIONS: [&str; 11] = [
     include_str!("../connectors.sql"),
     include_str!("../formal.sql"),
     include_str!("../repositories.sql"),
+    include_str!("../signing.sql"),
 ];
 
 pub struct Store {

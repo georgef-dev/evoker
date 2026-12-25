@@ -5,7 +5,7 @@ const headers = { "content-type": "application/json", "x-evoker": "1" };
 
 export class SignedOut extends Error {}
 
-async function post(path: string, body: unknown, more?: RequestInit): Promise<Response> {
+export async function post(path: string, body: unknown, more?: RequestInit): Promise<Response> {
   const answer = await fetch(path, { method: "POST", headers, body: JSON.stringify(body), ...more });
   if (answer.status === 401) throw new SignedOut("Sign in first");
   return answer;
@@ -102,6 +102,8 @@ export interface Me {
   devices: { id: string; name: string | null; seenAt: number | null; here: boolean; kinds: string[] | null }[];
   /** What of an add-on stands in for screens of the core. */
   screens: Record<string, string>;
+  /** How the person can sign in, beside a link. */
+  ways: { person: number; password: boolean; passkeys: { id: string; title: string; origin: string; madeAt: number }[] } | null;
   pushKey: string;
   github: "token" | "computer" | null;
   /** A newer version than this one, and whether Evoker can get it by itself. */

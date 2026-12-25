@@ -36,7 +36,8 @@ again after you install another program for agents, so that Evoker finds it. `ev
 `evoker` alone runs it in the window you are in, until you close that.
 
 It listens on `http://127.0.0.1:7778`, which only your own computer reaches. When you have no link any more,
-`evoker invite your-name` makes a new one.
+`evoker invite your-name` makes a new one. Under **Settings, Signing in** you can add a passkey or a password, so that
+you need no link next time.
 
 ## From your phone
 

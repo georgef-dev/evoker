@@ -16,7 +16,7 @@ header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: f
 .add-cards { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1); }
 .editing .canvas { background: radial-gradient(circle at 1px 1px, var(--line-strong) 1px, transparent 1.5px) 0 0 / calc(100% / 24) 32px; }
 .editing .card { overflow: clip; opacity: 0.55; user-select: none; -webkit-user-select: none; }
-.editing .place:not(.held) { transition: top var(--motion), left var(--motion); }
+.editing .place:not(.held) { transition: top var(--slide), left var(--slide), width var(--slide), height var(--slide); --slide: 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .held { z-index: 2; }
 .held .card { border-color: var(--live); opacity: 0.85; }
 .grip, .remove, .size { position: absolute; border: 0; background: transparent; color: var(--ink); font: 600 var(--text-m) var(--font); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -150,3 +150,22 @@ body:has(.corner) main:not(.whole) { padding-bottom: 24rem; }
   .corner { right: var(--space-2); bottom: calc(var(--space-2) + env(safe-area-inset-bottom)); left: var(--space-2); width: auto; max-height: 65dvh; }
 }
 .canvas > .lede { padding: var(--space-4); }
+
+.out .logo { margin-bottom: var(--space-7); }
+.out form { display: grid; gap: var(--space-4); margin-top: var(--space-5); }
+.out label { display: grid; gap: var(--space-1); font-weight: 600; }
+.out form .button { justify-self: start; }
+.out .buttons { margin-top: var(--space-5); }
+.out details { margin-top: var(--space-6); color: var(--ink-soft); }
+.new-password { display: flex; gap: var(--space-2); flex-wrap: wrap; width: 100%; }
+.new-password input { min-width: 12rem; }
+.new-password .wrong { order: 1; width: 100%; }
+.wrong::first-letter { text-transform: uppercase; }
+.item-end > .button { flex: none; }
+.out h1 + p { margin-top: var(--space-4); }
+.editing > header .button { flex: none; white-space: nowrap; }
+@media (max-width: 560px) {
+  .editing > header { justify-content: flex-end; }
+  .editing > header .button { padding-inline: 11px; }
+  .editing > header .space { min-width: 0; }
+}

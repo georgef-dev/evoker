@@ -6,11 +6,11 @@ import { Agents } from "./Agents";
 import { Bar } from "./Bar";
 import { Frame, pageOf } from "./Frame";
 import { type Stands, standsIn } from "./Instead";
-import { Logo } from "./Logo";
 import { ModelsPage } from "./Models";
 import { EditPages, PagesDialog } from "./Pages";
 import { AskingAround, QuestionsPage } from "./Questions";
 import { Settings } from "./Settings";
+import { SignIn } from "./SignIn";
 import { wear } from "./themes";
 import "./tokens.css";
 import "./base.css";
@@ -63,8 +63,7 @@ function App() {
     };
   }, [!me]);
   if (out) {
-    return <main class="out"><p class="logo"><Logo /></p>
-      <p>You are not signed in on this device. On the computer Evoker runs on, make a link with <code>evoker invite your-name</code> and open it here.</p></main>;
+    return <SignIn />;
   }
   if (!me) return null;
   return (

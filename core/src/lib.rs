@@ -23,6 +23,7 @@ pub mod runtime;
 pub mod sandbox;
 pub mod setup;
 pub mod shape;
+pub mod signing;
 pub mod store;
 pub mod tools;
 pub mod update;

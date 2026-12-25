@@ -19,6 +19,7 @@ use crate::caller::Caller;
 use crate::error::{Error, Result};
 use crate::host::Host;
 use crate::pages;
+use crate::signing::{self, Door};
 use crate::store::Store;
 
 const COOKIE: &str = "evoker";
@@ -34,16 +35,19 @@ struct Server {
     host: Arc<Host>,
     /// Where an add-on is only tried, whoever opens it is the person.
     open: bool,
+    door: Arc<Door>,
 }
 
-pub fn router(host: Arc<Host>, open: bool) -> Router {
-    Router::new()
+pub fn router(host: Arc<Host>, open: bool) -> Result<Router> {
+    let door = Arc::new(Door::new()?);
+    let router = Router::new()
         .route("/graphql", post(graphql))
         .route("/own", post(own))
         .route("/me", get(me))
         .route("/connectors", get(connectors))
         .route("/connectors/{id}/models", get(models))
         .route("/invite", post(invite))
+        .route("/ways", get(ways).post(use_way))
         .route(
             "/backups",
             get(backups)
@@ -62,7 +66,9 @@ pub fn router(host: Arc<Host>, open: bool) -> Router {
             api: host.api.clone(),
             host,
             open,
-        })
+            door,
+        });
+    Ok(router)
 }
 
 fn secret(headers: &HeaderMap) -> Option<&str> {
@@ -297,6 +303,14 @@ enum Own {
         name: String,
         value: String,
     },
+    SetPassword {
+        password: String,
+    },
+    RemovePassword,
+    AddPasskey(signing::NewPasskey),
+    RemovePasskey {
+        id: String,
+    },
     SignOut,
 }
 
@@ -371,6 +385,17 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
                 update(&host, &by, &version)
             })
             .await;
+        }
+        Own::SetPassword { password } => {
+            let (api, password) = (server.api.clone(), password.clone());
+            return slowly(move || signing::set_password(&api, &by, &password)).await;
+        }
+        Own::AddPasskey(new) => {
+            let mut store = server.api.store();
+            let done = server
+                .door
+                .add_passkey(&mut store, &by, new, &device(&headers));
+            return answer(done);
         }
         Own::MakeBackup => {
             let host = server.host.clone();
@@ -452,6 +477,8 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         Own::SwitchAddOn { .. }
         | Own::RemoveAddOn { .. }
         | Own::MakeBackup
+        | Own::SetPassword { .. }
+        | Own::AddPasskey(..)
         | Own::LookForUpdate
         | Own::Update
         | Own::BringIn { .. }
@@ -550,6 +577,8 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         Own::RenamePage { id, title } => pages::rename(&mut store, &by, &id, &title),
         Own::RemovePage { id } => pages::remove(&mut store, &by, &id),
         Own::OrderPages { menu } => pages::order(&mut store, &by, &menu),
+        Own::RemovePassword => store.set_password(&by, None),
+        Own::RemovePasskey { id } => store.remove_passkey(&by, &id),
         Own::SignOut => store.sign_out(secret(&headers).unwrap_or_default()),
     };
     answer(done)
@@ -848,6 +877,7 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "spent": { "day": store.spent_lately()?.0, "week": store.spent_lately()?.1 },
             "waits": store.waits()?.map(crate::store::Waits::name),
             "devices": store.devices(&by, secret(&headers).unwrap_or_default())?,
+            "ways": store.own_ways(&by)?,
             "pushKey": push_key,
             "github": crate::landing::signed_in(&store)?,
             "version": env!("CARGO_PKG_VERSION"),
@@ -1168,12 +1198,89 @@ async fn sign_in(
         Ok(secret) => secret,
         Err(error) => return (StatusCode::FORBIDDEN, error.to_string()).into_response(),
     };
+    (
+        [(header::SET_COOKIE, cookie(&headers, &secret))],
+        Redirect::to("/"),
+    )
+        .into_response()
+}
+
+/// What the browser keeps from then on.
+fn cookie(headers: &HeaderMap, secret: &str) -> String {
     let secure = headers
         .get("x-forwarded-proto")
         .is_some_and(|proto| proto == "https");
-    let cookie = format!(
+    format!(
         "{COOKIE}={secret}; Path=/; HttpOnly; SameSite=Lax; Max-Age=5184000{}",
         if secure { "; Secure" } else { "" }
-    );
-    ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response()
+    )
+}
+
+/// Only a page of Evoker asks these, though nobody has to be signed in for them.
+fn from_a_page(headers: &HeaderMap) -> std::result::Result<(), Response> {
+    if headers.contains_key(HEADER) {
+        return Ok(());
+    }
+    Err((StatusCode::FORBIDDEN, "not from a page of Evoker").into_response())
+}
+
+/// The ways to sign in there are, and something for a passkey to sign.
+async fn ways(
+    State(server): State<Server>,
+    headers: HeaderMap,
+    axum::extract::Query(asked): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    if let Err(refused) = from_a_page(&headers) {
+        return refused;
+    }
+    let read = || -> Result<serde_json::Value> {
+        let origin = asked.get("at").map(String::as_str).unwrap_or_default();
+        let mut ways = server.api.store().ways(origin)?;
+        ways["challenge"] = server.door.challenge()?.into();
+        Ok(ways)
+    };
+    match read() {
+        Ok(ways) => Json(ways).into_response(),
+        Err(error) => answer(Err(error)),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Way {
+    Passkey(signing::Used),
+    Password {
+        #[serde(default)]
+        name: String,
+        password: String,
+    },
+}
+
+async fn use_way(
+    State(server): State<Server>,
+    headers: HeaderMap,
+    Json(way): Json<Way>,
+) -> Response {
+    if let Err(refused) = from_a_page(&headers) {
+        return refused;
+    }
+    let done = tokio::task::spawn_blocking(move || {
+        let person = match way {
+            Way::Passkey(used) => server.door.with_passkey(&server.api.store(), &used)?,
+            Way::Password { name, password } => {
+                server.door.with_password(&server.api, &name, &password)?
+            }
+        };
+        server.api.store().sign_in_as(person)
+    })
+    .await;
+    match done {
+        Ok(Ok(secret)) => (
+            [(header::SET_COOKIE, cookie(&headers, &secret))],
+            Json(json!({})),
+        )
+            .into_response(),
+        Ok(Err(error)) => answer(Err(error)),
+        Err(error) => answer(Err(Error::Refused(error.to_string()))),
+    }
 }

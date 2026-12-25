@@ -9,6 +9,7 @@ import { ModelsLine } from "./Models";
 import { Notify } from "./Notify";
 import { EditPages, entries } from "./Pages";
 import { Do, money, when } from "./parts";
+import { Signing } from "./SignIn";
 import { themes } from "./themes";
 
 type Screen = { me: Me; renew: () => Promise<void> };
@@ -29,6 +30,7 @@ export function Settings({ me, renew, at }: Screen & { at: string }) {
       <Notify me={me} renew={renew} />
       <Look me={me} renew={renew} />
       <PagesGroup me={me} />
+      <Signing me={me} renew={renew} />
       <Devices me={me} renew={renew} />
       <Backups me={me} renew={renew} />
       <Version me={me} renew={renew} />
