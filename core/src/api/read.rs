@@ -7,7 +7,9 @@ use async_graphql::{Error as GraphError, PathSegment, ServerError, Value};
 
 use super::{Asking, Core, given, root_name, type_ref};
 use crate::add_on::{many, one};
+use crate::caller::Permission;
 use crate::error::{Error, Result, refused};
+use crate::owners::Owner;
 use crate::shape::{self, Shape, THING, TypeOf};
 use crate::store::Row;
 
@@ -90,6 +92,39 @@ pub fn roots(query: Object, core: &Core, shape: &Shape) -> Object {
         .field(paged(root_name(shape, many), &shape.name, move |ctx| {
             page(&core_of_many, ctx, &of_many, None)
         }))
+}
+
+pub fn owner() -> Object {
+    let one = |ctx: &ResolverContext| -> std::result::Result<Owner, GraphError> {
+        Ok(ctx.parent_value.try_downcast_ref::<Owner>()?.clone())
+    };
+    Object::new("Owner")
+        .field(Field::new(
+            "name",
+            TypeRef::named_nn(TypeRef::STRING),
+            move |ctx| FieldFuture::new(async move { Ok(Some(Value::from(one(&ctx)?.name))) }),
+        ))
+        .field(Field::new(
+            "own",
+            TypeRef::named_nn(TypeRef::BOOLEAN),
+            move |ctx| FieldFuture::new(async move { Ok(Some(Value::from(one(&ctx)?.own))) }),
+        ))
+}
+
+/// Under whom a repository can be made on GitHub.
+pub fn owners(core: &Core) -> Field {
+    let core = core.clone();
+    Field::new("owners", TypeRef::named_nn_list("Owner"), move |ctx| {
+        let core = core.clone();
+        FieldFuture::new(async move {
+            let all = match asking(&ctx)?.caller.check(&Permission::RepositoriesMake) {
+                Ok(()) => core.elsewhere(|there| there.owners()).await,
+                Err(error) => Err(error),
+            };
+            let all = or_empty(&ctx, all.map_err(GraphError::from))?;
+            Ok(all.map(|all| FieldValue::list(all.into_iter().map(FieldValue::owned_any))))
+        })
+    })
 }
 
 fn leading(core: &Core, name: &str, of: &'static str, field: &'static str) -> Field {

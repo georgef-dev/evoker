@@ -14,6 +14,8 @@ pub enum Permission {
     WorkStart,
     WorkSteer,
     RepositoriesRead,
+    /// Make new ones on GitHub, under the person's accounts there.
+    RepositoriesMake,
     AgentsRead,
     RulesSet,
     /// Reach the sites its manifest names.
@@ -26,13 +28,14 @@ pub enum Permission {
     Stored(String),
 }
 
-const FIXED: [(&str, Permission); 11] = [
+const FIXED: [(&str, Permission); 12] = [
     ("chat.read", Permission::ChatRead),
     ("chat.speak", Permission::ChatSpeak),
     ("work.read", Permission::WorkRead),
     ("work.start", Permission::WorkStart),
     ("work.steer", Permission::WorkSteer),
     ("repositories.read", Permission::RepositoriesRead),
+    ("repositories.make", Permission::RepositoriesMake),
     ("agents.read", Permission::AgentsRead),
     ("rules.set", Permission::RulesSet),
     ("network", Permission::Network),

@@ -4,6 +4,7 @@
 export const types = {
   Work: ["Something being done: what was asked, how it stands, what it may cost and did cost. Work can have parts.", "work.read"],
   Repository: ["Something lasting that agents build or change: an app, a script, an add-on.", "repositories.read"],
+  Owner: ["Under whom a repository can be made on GitHub: the person’s own account, or an organisation.", "repositories.make"],
   Message: ["Something said in the chat, by a person, the lead, an add-on or Evoker itself.", "chat.read"],
   File: ["A file or picture somebody gave with a message.", "chat.read"],
   Agent: ["Somebody with a name who uses a model.", "agents.read"],
@@ -35,6 +36,7 @@ export const fields = {
     url: "Where else it is, such as GitHub.", sends: "How changes go there: as a pull request (PULL_REQUEST), right away (PUSH), or not at all (HERE).",
     problem: "Why it could not be reached, last time.", work: "All work in it.",
   },
+  Owner: { name: "Its name on GitHub. Give this as “owner” to newRepository.", own: "Whether it is the person’s own account." },
   Message: { id: "", by: "Who said it.", text: "In Markdown.", files: "What was given with it.", createdAt: "" },
   File: { id: "", message: "The message it came with.", name: "", bytes: "", createdAt: "" },
   Agent: {
@@ -75,6 +77,11 @@ export const reads = {
   agent: "agents", question: "questions", proof: "allProof", artifact: "artifacts",
 };
 
+/** Reads that are not of a thing by its id, nor of a page. */
+export const others = {
+  owners: ["Owner", "Lists under whom a repository can be made on GitHub: the person’s own account first, then their organisations.", "Empty when the person did not sign in to GitHub, which they do in Evoker’s Settings. An organisation can be missing when their sign-in may not list it."],
+};
+
 /** What each change does, what it needs, and an example that is right for the schema. */
 export const changes = {
   startWork: ["Starts work. An agent takes it as soon as one is free.", "work.start",
@@ -87,7 +94,13 @@ export const changes = {
   }) { id state limitCents }
 }`],
   stopWork: ["Stops work.", "work.steer, or nothing for work you started", `mutation { stopWork(id: 7) { state } }`],
-  newRepository: ["Makes an empty repository for agents to build in.", "work.start with CHANGE", `mutation { newRepository(name: "trail-map", about: "Walks near home") }`],
+  newRepository: ["Makes an empty repository for agents to build in: only in Evoker or, with an owner, on GitHub too. There it is private, and what agents finish goes to it by itself.", "work.start with CHANGE, and repositories.make to give an owner", `mutation {
+  newRepository(
+    name: "trail-map"
+    about: "Walks near home"
+    owner: "a-company"   # leave it out to keep it in Evoker
+  )
+}`],
   setRule: ["Sets how all work about one of your things is managed. Say the whole rule each time.", "rules.set",
     `mutation {
   setRule(
@@ -109,7 +122,8 @@ export const changes = {
 export const permissions = {
   "chat.read": "Read the chat", "chat.speak": "Say things in the chat", "work.read": "See all work. What you started you always see",
   "work.start": "Start work that may READ, or also CHANGE", "work.steer": "Stop work you did not start",
-  "repositories.read": "See the repositories", "agents.read": "See the agents, and choose who does your work",
+  "repositories.read": "See the repositories", "repositories.make": "Make new private repositories on the person’s GitHub, under the owner they chose",
+  "agents.read": "See the agents, and choose who does your work",
   "rules.set": "Set rules for work about your things", notify: "Send notifications", network: "Reach the sites you name, from your program",
   replace: "Stand in for one of Evoker’s own screens", "<add-on>.read": "Read what another add-on stores",
 };
@@ -125,7 +139,7 @@ export const events = {
 export const args = {
   startWork: { input: "What to do, and how." },
   stopWork: { id: "The work." },
-  newRepository: { name: "Small letters, digits and hyphens.", about: "One line about it." },
+  newRepository: { name: "Small letters, digits and hyphens.", about: "One line about it.", owner: "Under whom it is made on GitHub: one of owners, or a name the person typed. Ask them first." },
   setRule: {
     about: "The thing of yours that the work is about.", limitCents: "What all work about it may cost.",
     atOnce: "How many agents may do it at a time. The rest waits.", reviewers: "Agents that look at each change. All must let it pass.",

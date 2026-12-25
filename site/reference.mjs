@@ -1,6 +1,6 @@
 // Makes the pages of the reference: one for each query, mutation, object, input and enum in the schema.
 import * as words from "./words.mjs";
-import { asks, results, world } from "./samples.mjs";
+import { asks, others, results, world } from "./samples.mjs";
 
 const usual = { id: "Its id.", name: "Its name.", createdAt: "When it was made.", startedAt: "When an agent began.", endedAt: "When it ended.", at: "When.", bytes: "How large it is, in bytes.", work: "The work it belongs to.", text: "What it says.", model: "The model it uses." };
 const paging = { first: "How many: 20 unless you say otherwise, and at most 100.", after: "The “next” of the page before." };
@@ -35,7 +35,7 @@ export const reference = ({ schema, safe, stop, listing, tabs }) => {
   const needs = (need) => {
     if (!need) return "";
     if (need === "nothing") return '<p class="needs">Needs no permission.</p>';
-    return `<p class="needs">Requires ${safe(need).replace(/^[a-z]+\.[a-z]+|^notify$/, (p) => `<a href="permissions.html#all-permissions">${code(p)}</a>`)}.</p>`;
+    return `<p class="needs">Requires ${safe(need).replace(/^[a-z]+\.[a-z]+|^notify$/, (p) => `<a href="permissions.html#all-permissions">${code(p)}</a>`).replace(/ (repositories\.make)/, (_, p) => ` <a href="permissions.html#all-permissions">${code(p)}</a>`)}.</p>`;
   };
   const top = (name, kind, text, need) => `<h1>${name} <small>${kind}</small></h1>\n${needs(need)}<p class="lede">${safe(text)}</p>\n`;
 
@@ -53,7 +53,7 @@ export const reference = ({ schema, safe, stop, listing, tabs }) => {
         const arg = (key) => (args.includes(key) ? args[args.indexOf(key) + 2] : null);
         const one = about(field.type), page = inside(field.type) !== one;
         let value = thing[field.name] ?? null;
-        if (name === "Query") value = page ? Object.keys(world[one]).sort((a, b) => b - a) : arg("id");
+        if (name === "Query") value = others[field.name] ?? (page ? Object.keys(world[one]).sort((a, b) => b - a) : arg("id"));
         if (name === "Mutation") value = results[field.name];
         if (bits[i] !== "{") { out[field.name] = value; continue; }
         const from = i;
@@ -94,13 +94,14 @@ export const reference = ({ schema, safe, stop, listing, tabs }) => {
   };
   const readMany = (name, many) => `{\n  ${many}(first: 2) {\n    nodes { ${asks[name][1]} }\n    next\n  }\n}`;
 
-  const entry = (group, field, text, told) => `<div class="field"><p class="sig"><b><a href="${group}/${field.name}.html">${field.name}</a></b><span class="must">${group === "queries" ? "query" : "mutation"}</span></p><p>${safe(text)}</p>${more("Arguments", given(field.args, told))}</div>`;
+  const entry = (group, field, text, told) => `<div class="field"><p class="sig"><b><a href="${group}/${field.name}.html">${field.name}</a></b><span class="must">${group === "queries" ? "query" : "mutation"}</span></p><p>${safe(text)}</p>${field.args.length ? more("Arguments", given(field.args, told)) : ""}</div>`;
   const card = (title, links) => (links.length ? `<section class="map"><h2>${title}</h2><ul>${links.map(([href, name]) => `<li><a href="${href}">${code(name)}</a></li>`).join("")}</ul></section>` : "");
 
   const queries = Object.entries(words.reads).flatMap(([one, many]) => [one, many].map((name) => {
     const field = root("Query").find((f) => f.name === name), of = about(field.type), page = name === many;
     return { field, name, of, page, text: page ? `Gives ${one === "work" ? "all work" : one === "proof" ? "all proof" : name} in pages, with the newest first.` : `Gives one ${of.toLowerCase() === "work" ? "piece of work" : one} by its id.`, told: page ? paging : { id: `The id of the ${one}.` } };
   }));
+  for (const [name, [of, text, more]] of Object.entries(words.others)) queries.push({ field: root("Query").find((f) => f.name === name), name, of, text, more, told: {} });
   const mutations = Object.entries(words.changes).map(([name, [text, need, query]]) => {
     const field = root("Mutation").find((f) => f.name === name);
     return { field, name, text, need, query, of: words.gives[name]?.[0] ?? (about(field.type) === "Work" ? "Work" : null), told: words.args[name] };
@@ -119,7 +120,12 @@ export const reference = ({ schema, safe, stop, listing, tabs }) => {
 
   const pages = [];
   const page = (group, name, body, aside) => pages.push({ file: `${group}/${name}`, title: name, group, body, aside });
-  for (const { field, name, of, page: many, text, told } of queries) {
+  for (const { field, name, of, page: many, text, told, more: note } of queries) {
+    if (note) {
+      const gives = `<div class="field"><p class="sig"><b>${of}</b>${typed(field.type)}</p><p>${safe(note)}</p>${more("Show fields", fields(of), true)}</div>`;
+      page("queries", name, top(name, "query", text, words.types[of][1]) + `<h2>Returns</h2>${gives}`, example(`{ ${name} { ${type(of).fields.map((f) => f.name).join(" ")} } }`, "Example"));
+      continue;
+    }
     const back = many
       ? `<div class="field"><p class="sig"><b>nodes</b><a class="type" href="${at(of)}">${code(`[${of}!]!`)}</a><span class="must">non-null</span></p><p>What is on this page.</p>${more("Show fields", fields(of))}</div>`
         + row({ name: "next", type: { kind: "SCALAR", name: "ID" }, text: "Give this as “after” to get the following page. Empty when there is no more." })
@@ -147,8 +153,9 @@ export const reference = ({ schema, safe, stop, listing, tabs }) => {
       if (reads.length) body += `<h2>Queries</h2>${reads.map((q) => entry("queries", q.field, q.text, q.told)).join("")}`;
       if (changes.length) body += `<h2>Mutations</h2>${changes.map((m) => entry("mutations", m.field, m.text, m.told)).join("")}`;
       if (asks[name]) aside += example(readOne(name), "Example");
+      const thing = name === "Event" || asks[name];
       aside += card("Fields with this object", uses(name)) + card("Queried by", reads.map(link("queries"))) + card("Mutated by", changes.map(link("mutations")))
-        + (name === "Event" ? card("Heard with", [["subscriptions/events.html", "events"]]) : card("Part of", [["thing.html", "Thing"]]));
+        + (name === "Event" ? card("Heard with", [["subscriptions/events.html", "events"]]) : thing ? card("Part of", [["thing.html", "Thing"]]) : "");
     } else if (kind === "ENUM") {
       body += `<h2>Values</h2>${values(name)}`;
       aside += card("Fields with this enum", uses(name)) + card("Taken by", taking(name).map(link("mutations")));

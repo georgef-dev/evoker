@@ -28,6 +28,9 @@ export const asks = {
   Artifact: ["name bytes createdAt\n    work { title }", "id name"],
 };
 
+/** What the reads give that are not of things. */
+export const others = { owners: [{ name: "ann", own: true }, { name: "a-company", own: false }] };
+
 /** What the examples of changing give: the work as it then is, or a plain value. */
 export const results = {
   startWork: { id: "15", state: "WAITING", limitCents: 2500 }, stopWork: { state: "STOPPED" }, release: { state: "DONE" }, sendBack: { state: "WAITING" },

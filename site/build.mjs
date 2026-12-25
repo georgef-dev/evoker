@@ -44,7 +44,7 @@ for (const [name, told] of Object.entries(words.values)) same(name, type(name).e
 same("changes", type("Mutation").fields.map((f) => f.name), Object.keys(words.changes));
 for (const [name, told] of Object.entries(words.args)) same(name, type("Mutation").fields.find((f) => f.name === name).args.map((a) => a.name), Object.keys(told));
 same("arguments", Object.keys(words.changes), Object.keys(words.args));
-same("reads", type("Query").fields.map((f) => f.name), Object.entries(words.reads).flat());
+same("reads", type("Query").fields.map((f) => f.name), [...Object.entries(words.reads).flat(), ...Object.keys(words.others)]);
 
 // Code, coloured. The first pattern that fits at a place wins.
 const LANGS = {
@@ -120,7 +120,7 @@ rmSync(join(here, "public/api"), { recursive: true, force: true });
 // The docs: what is in the side bar, in this order.
 const DOCS = {
   "Get started": [["index", "Introduction"], ["first-add-on", "Your first add-on"]],
-  "Guides": [["evoker-json", "evoker.json"], ["screens", "Cards and pages"], ["requests", "Making requests"], ["storing", "Storing data"], ["programs", "Programs"], ["internet", "The internet"], ["permissions", "Permissions"]],
+  "Guides": [["evoker-json", "evoker.json"], ["screens", "Cards and pages"], ["requests", "Making requests"], ["storing", "Storing data"], ["repositories", "Repositories"], ["programs", "Programs"], ["internet", "The internet"], ["permissions", "Permissions"]],
   "API reference": [["reference", "Overview"], ["events", "Events"], ["scalars", "Scalars"], ["thing", "Thing"]],
 };
 const GROUPS = { queries: "Queries", mutations: "Mutations", subscriptions: "Subscriptions", objects: "Objects", inputs: "Inputs", enums: "Enums" };

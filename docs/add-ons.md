@@ -64,6 +64,7 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
 | `replace` | Stand in for a screen of Evoker, once the person switches that on |
 | `work.steer` | Stop work it did not start |
 | `repositories.read` | See the repositories, and link to them |
+| `repositories.make` | Make new private repositories on the person's GitHub, under an owner they chose. Also needs `work.start` with `CHANGE` |
 | `agents.read` | See the agents, and choose who does work it starts |
 | `rules.set` | Set limits for all work about one of its things |
 | `network` | Reach the `sites` it names, from its program. See "The internet" |
@@ -103,7 +104,7 @@ startWork(input: {
   once: "note-3"                  # the same name again starts nothing, and gives the same work
 }): Work!
 stopWork(id: ID!): Work!
-newRepository(name: "small-letters", about: "One line"): ID!
+newRepository(name: "small-letters", about: "One line", owner: "a-company"): ID!   # the owner is optional
 setRule(about: { type: "notes_Note", id: 3 }, limitCents: 5000, atOnce: 2,
         reviewers: [4], needs: [TESTS], hold: true): Boolean!
 release(id: ID!): Work!
@@ -141,6 +142,23 @@ notify(title: "Rain at five", text: "Take a coat", open: "/today"): Boolean!
   to hand it in with, such as `notes_keep`, and tell it in `ask` to use that. Check what it gives: the
   program may refuse with a reason, and the agent tries again.
 
+### Repositories on GitHub
+
+Evoker holds the person's sign-in to GitHub, so never ask for a key of your own for this. With
+`repositories.make`:
+
+- `{ owners { name own } }` lists under whom one can be made: the person's own account first, then their
+  organisations. It is null when they did not sign in to GitHub, which they do in Evoker's Settings. An
+  organisation can be missing, so also let the person type a name.
+- `newRepository(name:, about:, owner:)` makes a private one there and here, connected: what agents finish
+  goes to GitHub by itself. **Ask the person for the owner first, each time you do not know it.**
+- It throws an error to show when it cannot: the name is taken, or the owner does not let them. Ask again with
+  the same name if there was no clear answer: you do not get two.
+- Without `owner` the repository is only in Evoker. The person can put it on GitHub later.
+- `Repository.url` is where it is, and empty when it is only in Evoker.
+
+In `evoker try` GitHub only pretends: the owners are `you`, `a-company` and `refuses`, which never lets you.
+
 ## Pages and cards
 
 ```html
@@ -166,6 +184,8 @@ by relative addresses, and the two of Evoker's above. They give:
 - `evoker.live(query, variables, show, failed)`: the same, and `show` again whenever the data is
   different. It gives back a function that stops it. Do not write over a field somebody is typing in.
 - `evoker.open("/project/12")`: opens one of your pages. A plain link to another page does not work.
+- A plain link to a site, `<a href="https://…">`, opens in a new tab. The first time, Evoker shows the person
+  the address and asks. `evoker.visit(url)` does the same from a button.
 - `evoker.path`: where the person is within the add-on.
 
 Text from people and agents goes in with `textContent`, never as HTML. An agent's text is Markdown.

@@ -159,6 +159,7 @@ fn run(cli: Cli) -> Result<()> {
             evoker::chores::start(host.clone());
             evoker::push::start(host.clone());
             evoker::landing::start(host.clone());
+            evoker::owners::connect(&host);
             tokio::runtime::Runtime::new()?.block_on(async {
                 let listener = tokio::net::TcpListener::bind(&listen).await?;
                 eprintln!("evoker: on http://{listen}");

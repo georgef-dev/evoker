@@ -62,8 +62,17 @@
     },
     /** Opens one of the add-on's own pages. */
     open: (path) => parent.postMessage({ open: String(path) }, "*"),
+    /** Opens an address on the internet in a new tab. A plain link to one does the same. */
+    visit: (url) => parent.postMessage({ visit: String(url) }, "*"),
   };
   window.evoker = evoker;
+
+  addEventListener("click", (event) => {
+    const link = event.target.closest?.("a[href]");
+    if (!link || event.defaultPrevented || !/^https?:$/.test(link.protocol) || link.host === location.host) return;
+    event.preventDefault();
+    evoker.visit(link.href);
+  });
 
   // The page around it shows Evoker's own again when what stands in for it breaks.
   addEventListener("error", ({ message }) => parent.postMessage({ broke: message || "It has an error." }, "*"));

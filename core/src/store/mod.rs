@@ -293,6 +293,12 @@ impl Store {
 
     /// Names a repository. Its files are made when somebody first works in it.
     pub fn new_repository(&mut self, by: &Caller, name: &str, about: &str) -> Result<i64> {
+        self.may_make(by, name)?;
+        self.add_repository(by, name, about)
+    }
+
+    /// Refuses when this caller cannot make one with this name.
+    pub fn may_make(&self, by: &Caller, name: &str) -> Result<()> {
         by.check(&Permission::WorkStart)?;
         if let Caller::AddOn { name, .. } = by {
             let change = self.add_on(name)?.and_then(|add_on| add_on.manifest.work());
@@ -303,7 +309,15 @@ impl Store {
         if !is_repository_name(name) {
             return refused("a name has small letters, digits and - only");
         }
-        self.add_repository(by, name, about)
+        let taken: bool = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM repositories WHERE name = ?)",
+            [name],
+            |row| row.get(0),
+        )?;
+        if taken {
+            return refused(format!("there is a repository called {name} already"));
+        }
+        Ok(())
     }
 
     pub fn start_work(&mut self, by: &Caller, work: &StartWork) -> Result<i64> {

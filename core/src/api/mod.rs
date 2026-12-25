@@ -7,7 +7,7 @@ mod write;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use async_graphql::dynamic::{Enum, Object, Scalar, Schema, TypeRef, Union, ValueAccessor};
@@ -17,6 +17,7 @@ use async_graphql::{Request, Response};
 use crate::add_on::Manifest;
 use crate::caller::Caller;
 use crate::error::{Error, Result, refused};
+use crate::owners::Owner;
 use crate::shape::{self, ENUMS, Shape, THING, TypeOf};
 use crate::store::Store;
 
@@ -26,6 +27,15 @@ const MAX_FIELDS: usize = 400;
 const MAX_THINGS: usize = 2000;
 const MAX_TIME: Duration = Duration::from_secs(5);
 
+/// What is outside of what is stored: GitHub, with the person's sign-in.
+pub trait Elsewhere: Send + Sync {
+    /// Under whom repositories can be made there. None when the person did not sign in.
+    fn owners(&self) -> Result<Option<Vec<Owner>>>;
+    /// Makes one there and here, and gives its id here.
+    fn make(&self, by: &Caller, owner: &str, name: &str, about: &str) -> Result<i64>;
+}
+
+type Reach = Arc<OnceLock<Box<dyn Elsewhere>>>;
 type Shapes = Arc<BTreeMap<String, Shape>>;
 
 /// What every resolver works with.
@@ -33,9 +43,24 @@ type Shapes = Arc<BTreeMap<String, Shape>>;
 struct Core {
     store: Arc<Mutex<Store>>,
     shapes: Shapes,
+    reach: Reach,
 }
 
 impl Core {
+    /// Does something elsewhere, which can take long, without holding others up.
+    async fn elsewhere<T: Send + 'static>(
+        &self,
+        does: impl FnOnce(&dyn Elsewhere) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let reach = self.reach.clone();
+        tokio::task::spawn_blocking(move || match reach.get() {
+            Some(there) => does(there.as_ref()),
+            None => refused("GitHub is only within reach while Evoker runs"),
+        })
+        .await
+        .unwrap_or_else(|_| refused("something went wrong"))
+    }
+
     fn store(&self) -> MutexGuard<'_, Store> {
         // A write that panicked was rolled back.
         self.store.lock().unwrap_or_else(PoisonError::into_inner)
@@ -101,14 +126,21 @@ impl Asking {
 
 pub struct Api {
     store: Arc<Mutex<Store>>,
+    reach: Reach,
     made: RwLock<(Schema, Core)>,
 }
 
 impl Api {
     pub fn new(store: Store, add_ons: &[Manifest]) -> Result<Api> {
         let store = Arc::new(Mutex::new(store));
-        let made = RwLock::new(build(&store, add_ons)?);
-        Ok(Api { store, made })
+        let reach = Reach::default();
+        let made = RwLock::new(build(&store, &reach, add_ons)?);
+        Ok(Api { store, reach, made })
+    }
+
+    /// Says how to reach GitHub. Only the first counts.
+    pub fn reach(&self, there: Box<dyn Elsewhere>) {
+        let _ = self.reach.set(there);
     }
 
     pub fn store(&self) -> MutexGuard<'_, Store> {
@@ -128,7 +160,7 @@ impl Api {
 
     /// Makes the schema again, for the add-ons there are now. If it cannot, the old one stays.
     pub fn renew(&self, add_ons: &[Manifest]) -> Result<()> {
-        let made = build(&self.store, add_ons)?;
+        let made = build(&self.store, &self.reach, add_ons)?;
         *self.made.write().unwrap_or_else(PoisonError::into_inner) = made;
         Ok(())
     }
@@ -143,7 +175,7 @@ impl Api {
 
     /// Whether these fit together.
     pub fn check(&self, add_ons: &[Manifest]) -> Result<()> {
-        build(&self.store, add_ons).map(drop)
+        build(&self.store, &self.reach, add_ons).map(drop)
     }
 
     pub fn may_see(&self, caller: &Caller, event: &crate::store::Event) -> bool {
@@ -173,7 +205,7 @@ impl Api {
     }
 }
 
-fn build(store: &Arc<Mutex<Store>>, add_ons: &[Manifest]) -> Result<(Schema, Core)> {
+fn build(store: &Arc<Mutex<Store>>, reach: &Reach, add_ons: &[Manifest]) -> Result<(Schema, Core)> {
     let mut shapes = BTreeMap::new();
     let mut all = shape::core();
     for add_on in add_ons {
@@ -187,6 +219,7 @@ fn build(store: &Arc<Mutex<Store>>, add_ons: &[Manifest]) -> Result<(Schema, Cor
     let core = Core {
         store: store.clone(),
         shapes: Arc::new(shapes),
+        reach: reach.clone(),
     };
 
     let mut query = Object::new("Query");
@@ -216,9 +249,10 @@ fn build(store: &Arc<Mutex<Store>>, add_ons: &[Manifest]) -> Result<(Schema, Cor
     }
     builder
         .register(thing)
+        .register(read::owner())
         .register(listen::event())
         .register(listen::subscription(&core))
-        .register(query)
+        .register(query.field(read::owners(&core)))
         .register(write::core(mutation, &core))
         .finish()
         .map(|schema| (schema, core))

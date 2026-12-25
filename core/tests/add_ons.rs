@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use evoker::api::Api;
-use evoker::caller::Caller;
+use evoker::caller::{Caller, Permission};
 use evoker::git;
 use evoker::host::Host;
 use evoker::store::{Outcome, Store};
@@ -377,4 +377,66 @@ fn an_add_on_can_stand_in_for_a_screen_of_the_core() {
     };
     assert_eq!(say(false), "add-on:talk");
     assert_eq!(say(true), "person:1");
+}
+
+#[test]
+fn an_add_on_makes_a_repository_under_the_owner_that_was_chosen() {
+    let data = tempfile::tempdir().unwrap();
+    let mut store = Store::in_memory().unwrap();
+    let text = r#"{ "name": "maps", "api": 0, "wants": [
+        { "permission": "work.start", "may": "CHANGE", "why": "x" },
+        { "permission": "repositories.make", "why": "x" }] }"#;
+    let from = store.add_repository(&PERSON, "maps", "Maps").unwrap();
+    store.install(&PERSON, text, from, "first").unwrap();
+    let api = Arc::new(Api::new(store, &[]).unwrap());
+    // Where one is only tried, GitHub pretends.
+    let host = Host::new(api, data.path(), Some(data.path().into())).unwrap();
+    let host = Arc::new(host);
+    evoker::owners::connect(&host);
+    let place = Place { host, data };
+    let caller = |allowed: &[Permission]| Caller::AddOn {
+        name: "maps".into(),
+        allowed: allowed.iter().cloned().collect(),
+        program: false,
+    };
+    let fails = |caller: Caller, query: &str| {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let answer = runtime.block_on(place.host.api.ask(caller, query));
+        answer.errors.first().expect(query).message.clone()
+    };
+    let all = [
+        Permission::WorkStart,
+        Permission::RepositoriesMake,
+        Permission::RepositoriesRead,
+    ];
+    let without = [Permission::WorkStart, Permission::RepositoriesRead];
+
+    let there = place.ask_as(caller(&all), "{ owners { name own } }");
+    assert_eq!(there["owners"][0], json!({ "name": "you", "own": true }));
+    assert_eq!(there["owners"][1]["name"], "a-company");
+
+    let make = r#"mutation { newRepository(name: "walks", about: "x", owner: "a-company") }"#;
+    assert!(fails(caller(&without), "{ owners { name } }").contains("repositories.make"));
+    assert!(fails(caller(&without), make).contains("repositories.make"));
+    let id = place.ask_as(caller(&all), make)["newRepository"].clone();
+    let made = place.ask(&format!("{{ repository(id: {id}) {{ name url }} }}"));
+    assert_eq!(
+        made["repository"]["url"],
+        "https://github.com/a-company/walks"
+    );
+
+    // Nothing is left behind by one that could not be made.
+    assert!(fails(caller(&all), make).contains("already"));
+    let refused = r#"mutation { newRepository(name: "roads", about: "x", owner: "refuses") }"#;
+    assert!(fails(caller(&all), refused).contains("does not let you"));
+    let odd = r#"mutation { newRepository(name: "roads", about: "x", owner: "../you") }"#;
+    assert!(fails(caller(&all), odd).contains("no name"));
+    let kept = place.ask("{ repositories { nodes { name } } }").to_string();
+    assert!(!kept.contains("roads"), "{kept}");
+
+    // Without an owner it is only here, as before.
+    let here = r#"mutation { newRepository(name: "here", about: "x") }"#;
+    let id = place.ask_as(caller(&without), here)["newRepository"].clone();
+    let made = place.ask(&format!("{{ repository(id: {id}) {{ url }} }}"));
+    assert_eq!(made["repository"]["url"], Value::Null);
 }

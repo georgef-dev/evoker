@@ -938,6 +938,14 @@
         "ofType": null
        }
       }
+     },
+     {
+      "name": "owner",
+      "type": {
+       "kind": "SCALAR",
+       "name": "String",
+       "ofType": null
+      }
      }
     ],
     "type": {
@@ -1014,6 +1022,40 @@
      "ofType": {
       "kind": "OBJECT",
       "name": "Work",
+      "ofType": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "Owner",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "name",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "own",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
       "ofType": null
      }
     }
@@ -1532,6 +1574,23 @@
      "kind": "OBJECT",
      "name": "WorkPage",
      "ofType": null
+    }
+   },
+   {
+    "name": "owners",
+    "args": [],
+    "type": {
+     "kind": "LIST",
+     "name": null,
+     "ofType": {
+      "kind": "NON_NULL",
+      "name": null,
+      "ofType": {
+       "kind": "OBJECT",
+       "name": "Owner",
+       "ofType": null
+      }
+     }
     }
    }
   ]

@@ -4,7 +4,7 @@ use rusqlite::{OptionalExtension, params};
 
 use super::work::person;
 use super::{NOW, Store, record};
-use crate::caller::Caller;
+use crate::caller::{Caller, Permission};
 use crate::error::{Error, Result, refused};
 
 pub const SENDS: [&str; 3] = ["PULL_REQUEST", "PUSH", "HERE"];
@@ -94,6 +94,34 @@ impl Store {
         sends: &str,
     ) -> Result<()> {
         person(by)?;
+        self.connected(by, repository, url, branch, sends)
+    }
+
+    /// Says where one is that was just made there.
+    pub fn connect(&mut self, by: &Caller, repository: i64, url: &str, sends: &str) -> Result<()> {
+        by.check(&Permission::RepositoriesMake)?;
+        if self.remote(repository)?.is_some() {
+            return refused("it is elsewhere already");
+        }
+        self.connected(by, repository, url, crate::git::MAIN, sends)
+    }
+
+    pub fn is_connected(&self, url: &str) -> Result<bool> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM remotes WHERE url = ? COLLATE NOCASE)",
+            [url],
+            |row| row.get(0),
+        )?)
+    }
+
+    fn connected(
+        &mut self,
+        by: &Caller,
+        repository: i64,
+        url: &str,
+        branch: &str,
+        sends: &str,
+    ) -> Result<()> {
         check_sends(sends)?;
         self.write(|tx| {
             tx.execute(

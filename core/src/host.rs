@@ -86,6 +86,11 @@ impl Host {
         })
     }
 
+    /// Whether this is only to try one add-on.
+    pub fn is_trying(&self) -> bool {
+        self.trying.is_some()
+    }
+
     pub fn is_resting(&self) -> bool {
         self.resting.load(Ordering::Relaxed)
     }
@@ -502,6 +507,10 @@ pub fn in_words(want: &crate::add_on::Want) -> String {
         "work.start" => "have agents look into things".into(),
         "work.steer" => "stop work it did not start".into(),
         "repositories.read" => "see everything you have made".into(),
+        "repositories.make" => {
+            "make new private repositories on your GitHub, under your account or an organisation"
+                .into()
+        }
         "agents.read" => "see your agents".into(),
         "notify" => "send you notifications".into(),
         "replace" => {

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repositories – Evoker docs</title>
+<meta name="description" content="Make a repository for what agents build, in Evoker or on the person’s GitHub too.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../themes.css">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Docs"><details open><summary>Repositories</summary><div><p>Get started</p><a href="index.html">Introduction</a><a href="first-add-on.html">Your first add-on</a><p>Guides</p><a href="evoker-json.html">evoker.json</a><a href="screens.html">Cards and pages</a><a href="requests.html">Making requests</a><a href="storing.html">Storing data</a><a href="repositories.html" aria-current="page">Repositories</a><a href="programs.html">Programs</a><a href="internet.html">The internet</a><a href="permissions.html">Permissions</a><p>API reference</p><a href="reference.html">Overview</a><a href="events.html">Events</a><a href="scalars.html">Scalars</a><a href="thing.html">Thing</a><details><summary>Queries</summary><a href="queries/work.html">work</a><a href="queries/allWork.html">allWork</a><a href="queries/repository.html">repository</a><a href="queries/repositories.html">repositories</a><a href="queries/message.html">message</a><a href="queries/messages.html">messages</a><a href="queries/file.html">file</a><a href="queries/files.html">files</a><a href="queries/agent.html">agent</a><a href="queries/agents.html">agents</a><a href="queries/question.html">question</a><a href="queries/questions.html">questions</a><a href="queries/proof.html">proof</a><a href="queries/allProof.html">allProof</a><a href="queries/artifact.html">artifact</a><a href="queries/artifacts.html">artifacts</a><a href="queries/owners.html">owners</a></details><details><summary>Mutations</summary><a href="mutations/startWork.html">startWork</a><a href="mutations/stopWork.html">stopWork</a><a href="mutations/newRepository.html">newRepository</a><a href="mutations/setRule.html">setRule</a><a href="mutations/release.html">release</a><a href="mutations/sendBack.html">sendBack</a><a href="mutations/wakeAt.html">wakeAt</a><a href="mutations/say.html">say</a><a href="mutations/notify.html">notify</a></details><details><summary>Subscriptions</summary><a href="subscriptions/events.html">events</a></details><details><summary>Objects</summary><a href="objects/Work.html">Work</a><a href="objects/Repository.html">Repository</a><a href="objects/Owner.html">Owner</a><a href="objects/Message.html">Message</a><a href="objects/File.html">File</a><a href="objects/Agent.html">Agent</a><a href="objects/Question.html">Question</a><a href="objects/Proof.html">Proof</a><a href="objects/Artifact.html">Artifact</a><a href="objects/Event.html">Event</a></details><details><summary>Inputs</summary><a href="inputs/StartWork.html">StartWork</a><a href="inputs/ThingInput.html">ThingInput</a></details><details><summary>Enums</summary><a href="enums/WorkState.html">WorkState</a><a href="enums/May.html">May</a><a href="enums/Check.html">Check</a></details></div></details></nav>
+<main id="content">
+<article><h1>Repositories</h1>
+<p class="lede">Make a repository for what agents build, in Evoker or on the person’s GitHub too.</p>
+<p>Evoker holds the person’s sign-in to GitHub, so an add-on never needs a key of its own for this. It asks for the permission <a href="permissions.html"><code>repositories.make</code></a>, and for <code>work.start</code> with <code>CHANGE</code>.</p>
+<h2 id="ask-for-the-owner">Ask for the owner<a class="here" href="#ask-for-the-owner" aria-label="Link to Ask for the owner">#</a></h2>
+<p><a href="queries/owners.html"><code>owners</code></a> lists under whom a repository can be made. Let the person choose before you make anything.</p>
+<figure class="code"><figcaption>Card or page<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">const</i> { owners } = <i class="word">await</i> evoker.ask(<i class="text">&quot;{ owners { name own } }&quot;</i>);
+<i class="word">if</i> (!owners) {
+  <i class="note">// They did not sign in to GitHub yet. That is in Evoker's Settings.</i>
+}</code></pre></figure>
+<p>An organisation can be missing when the sign-in may not list it, so also let them type a name.</p>
+<h2 id="make-it">Make it<a class="here" href="#make-it" aria-label="Link to Make it">#</a></h2>
+<figure class="code"><figcaption>Card or page<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">const</i> { newRepository: id } = <i class="word">await</i> evoker.ask(<i class="text">`
+  mutation ($name: String!, $owner: String) {
+    newRepository(name: $name, about: &quot;Walks near home&quot;, owner: $owner)
+  }
+`</i>, { name: <i class="text">&quot;trail-map&quot;</i>, owner: <i class="text">&quot;a-company&quot;</i> });</code></pre></figure>
+<p>It is private on GitHub, and connected: what agents finish goes there by itself. Leave the owner out, and the repository is only in Evoker. See <a href="mutations/newRepository.html"><code>newRepository</code></a>.</p>
+<h2 id="when-it-cannot-be-made">When it cannot be made<a class="here" href="#when-it-cannot-be-made" aria-label="Link to When it cannot be made">#</a></h2>
+<p>It throws an error to show the person, such as a name that is taken or an owner that does not let them. When there was no clear answer from GitHub, ask again with the same name: an empty one that was made by the first try is used, so there are never two.</p>
+<h2 id="show-where-it-is">Show where it is<a class="here" href="#show-where-it-is" aria-label="Link to Show where it is">#</a></h2>
+<p><a href="objects/Repository.html#url"><code>Repository.url</code></a> is the address on GitHub. It is empty when the repository is only in Evoker, so say that instead of showing a link.</p>
+<h2 id="trying-it">Trying it<a class="here" href="#trying-it" aria-label="Link to Trying it">#</a></h2>
+<p>In <code>evoker try</code>, GitHub only pretends. The owners are <code>you</code>, <code>a-company</code> and <code>refuses</code>, which never lets you make one.</p>
+</article>
+<nav class="steps" aria-label="Previous and next"><a href="storing.html"><span>Previous</span>Storing data</a><a href="programs.html"><span>Next</span>Programs</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#ask-for-the-owner">Ask for the owner</a><a href="#make-it">Make it</a><a href="#when-it-cannot-be-made">When it cannot be made</a><a href="#show-where-it-is">Show where it is</a><a href="#trying-it">Trying it</a></nav>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../index.html">Home</a>
+  <a href="../api/index.html">Docs</a>
+</footer>
+<script src="../docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<h1>Repositories</h1>
+<p class="lede">Make a repository for what agents build, in Evoker or on the person’s GitHub too.</p>
+<p>Evoker holds the person’s sign-in to GitHub, so an add-on never needs a key of its own for this. It asks for the permission <a href="permissions.html"><code>repositories.make</code></a>, and for <code>work.start</code> with <code>CHANGE</code>.</p>
+<h2>Ask for the owner</h2>
+<p><a href="queries/owners.html"><code>owners</code></a> lists under whom a repository can be made. Let the person choose before you make anything.</p>
+<pre data-lang="js" data-title="Card or page">const { owners } = await evoker.ask("{ owners { name own } }");
+if (!owners) {
+  // They did not sign in to GitHub yet. That is in Evoker's Settings.
+}</pre>
+<p>An organisation can be missing when the sign-in may not list it, so also let them type a name.</p>
+<h2>Make it</h2>
+<pre data-lang="js" data-title="Card or page">const { newRepository: id } = await evoker.ask(`
+  mutation ($name: String!, $owner: String) {
+    newRepository(name: $name, about: "Walks near home", owner: $owner)
+  }
+`, { name: "trail-map", owner: "a-company" });</pre>
+<p>It is private on GitHub, and connected: what agents finish goes there by itself. Leave the owner out, and the repository is only in Evoker. See <a href="mutations/newRepository.html"><code>newRepository</code></a>.</p>
+<h2>When it cannot be made</h2>
+<p>It throws an error to show the person, such as a name that is taken or an owner that does not let them. When there was no clear answer from GitHub, ask again with the same name: an empty one that was made by the first try is used, so there are never two.</p>
+<h2>Show where it is</h2>
+<p><a href="objects/Repository.html#url"><code>Repository.url</code></a> is the address on GitHub. It is empty when the repository is only in Evoker, so say that instead of showing a link.</p>
+<h2>Trying it</h2>
+<p>In <code>evoker try</code>, GitHub only pretends. The owners are <code>you</code>, <code>a-company</code> and <code>refuses</code>, which never lets you make one.</p>

@@ -35,6 +35,7 @@ pub fn run(folder: &Path, port: u16, agent: Option<String>, web: Option<String>)
     let mut host = Host::new(api.clone(), data.path(), Some(folder.clone()))?;
     host.pretend_web = web;
     let host = Arc::new(host);
+    crate::owners::connect(&host);
     let manifest = host.check(&text, |file| folder.join(file).is_file())?;
     api.store().install(&person, &text, repository, "tried")?;
     api.reload()?;

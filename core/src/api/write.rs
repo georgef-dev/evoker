@@ -373,15 +373,25 @@ fn managing(mutation: Object, core: &Core) -> Object {
                     let core = of_new.clone();
                     FieldFuture::new(async move {
                         let (name, about) = (ctx.args.try_get("name")?, ctx.args.try_get("about")?);
-                        let caller = &asking(&ctx)?.caller;
-                        let id =
-                            core.store()
-                                .new_repository(caller, name.string()?, about.string()?)?;
+                        let caller = asking(&ctx)?.caller.clone();
+                        let (name, about) = (name.string()?, about.string()?);
+                        let id = match ctx.args.get("owner").filter(|v| !v.is_null()) {
+                            None => core.store().new_repository(&caller, name, about)?,
+                            Some(owner) => {
+                                let owner = owner.string()?.to_owned();
+                                let (name, about) = (name.to_owned(), about.to_owned());
+                                core.elsewhere(move |there| {
+                                    there.make(&caller, &owner, &name, &about)
+                                })
+                                .await?
+                            }
+                        };
                         Ok(Some(Value::from(id.to_string())))
                     })
                 },
             )
             .argument(InputValue::new("name", TypeRef::named_nn(TypeRef::STRING)))
-            .argument(InputValue::new("about", TypeRef::named_nn(TypeRef::STRING))),
+            .argument(InputValue::new("about", TypeRef::named_nn(TypeRef::STRING)))
+            .argument(InputValue::new("owner", TypeRef::named(TypeRef::STRING))),
         )
 }

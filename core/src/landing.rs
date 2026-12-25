@@ -413,11 +413,16 @@ fn check_token(token: &str) -> Result<()> {
     }
 }
 
-fn github(host: &Host, method: &str, path: &str, body: &Value) -> Result<Value> {
+/// Asks GitHub as the person, and gives the status with what it said.
+pub fn hub(host: &Host, method: &str, path: &str, body: &Value) -> Result<(u16, Value)> {
     let Some(token) = login(host, GITHUB)? else {
         return refused("sign in to GitHub first");
     };
-    match ask_github(method, path, &token, Some(body))? {
+    ask_github(method, path, &token, Some(body))
+}
+
+fn github(host: &Host, method: &str, path: &str, body: &Value) -> Result<Value> {
+    match hub(host, method, path, body)? {
         (200..300, said) => Ok(said),
         (_, said) => refused(format!("GitHub says: {}", words(&said))),
     }
@@ -437,7 +442,7 @@ fn ask_github(method: &str, path: &str, token: &str, body: Option<&Value>) -> Re
     )
 }
 
-fn words(said: &Value) -> String {
+pub fn words(said: &Value) -> String {
     let more = said["errors"][0]["message"].as_str();
     let what = said["message"].as_str().unwrap_or("something went wrong");
     more.map_or_else(|| what.to_owned(), |more| format!("{what}: {more}"))

@@ -29,6 +29,9 @@
 <pre data-lang="js" data-title="Example">evoker.open("/project/12");           // opens one of your pages
 const id = evoker.path.split("/")[2]; // "12", on that page</pre>
 <p>A plain link to another page does not work in the frame.</p>
+<h2 id="visit">Links to the internet</h2>
+<p>A plain link to a site, <code>&lt;a href=&quot;https://…&quot;&gt;</code>, opens in a new tab. The first time, Evoker shows the person the whole address and asks. They can choose not to be asked again for that site.</p>
+<pre data-lang="js" data-title="Example">evoker.visit("https://example.com/walks"); // the same, from a button</pre>
 <h2>The look</h2>
 <p>A theme changes the values below. Name them instead of writing colours, and every theme works.</p>
 <table><thead><tr><th>Value</th><th>For</th></tr></thead><tbody>
