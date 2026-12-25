@@ -44,6 +44,8 @@ pub struct Rule {
     pub thing: i64,
     pub limit_cents: Option<i64>,
     pub at_once: Option<i64>,
+    /// What must be so before changes go in.
+    pub before: super::Needs,
 }
 
 impl Store {
@@ -427,11 +429,33 @@ impl Store {
         {
             return refused("a limit is not below 0");
         }
+        if rule
+            .before
+            .proof
+            .iter()
+            .any(|kind| kind != "TESTS" && kind != "MODEL")
+        {
+            return refused("needs are TESTS or MODEL. Name reviewers for a review");
+        }
+        if rule.before.reviewers.len() > 5 {
+            return refused("at most 5 agents review one change");
+        }
         self.write(|tx| {
             tx.execute(
-                "INSERT INTO rules (add_on, type, thing, limit_cents, at_once) VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT DO UPDATE SET limit_cents = ?4, at_once = ?5",
-                params![name, rule.of, rule.thing, rule.limit_cents, rule.at_once],
+                "INSERT INTO rules (add_on, type, thing, limit_cents, at_once, reviewers, needs, hold)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT DO UPDATE SET limit_cents = ?4, at_once = ?5, reviewers = ?6, needs = ?7,
+                                           hold = ?8",
+                params![
+                    name,
+                    rule.of,
+                    rule.thing,
+                    rule.limit_cents,
+                    rule.at_once,
+                    serde_json::to_string(&rule.before.reviewers)?,
+                    serde_json::to_string(&rule.before.proof)?,
+                    rule.before.hold
+                ],
             )?;
             Ok(())
         })

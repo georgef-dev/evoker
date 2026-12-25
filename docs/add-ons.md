@@ -100,14 +100,17 @@ startWork(input: {
 }): Work!
 stopWork(id: ID!): Work!
 newRepository(name: "small-letters", about: "One line"): ID!
-setRule(about: { type: "notes_Note", id: 3 }, limitCents: 5000, atOnce: 2): Boolean!
+setRule(about: { type: "notes_Note", id: 3 }, limitCents: 5000, atOnce: 2,
+        reviewers: [4], needs: [TESTS], hold: true): Boolean!
+release(id: ID!): Work!
+sendBack(id: ID!, why: "The title is gone"): Work!
 wakeAt(name: "every-morning", at: "2027-01-31T08:00:00Z"): Boolean!
 say(text: String!): ID!
 notify(title: "Rain at five", text: "Take a coat", open: "/today"): Boolean!
 ```
 
-- **Work** is `WAITING`, `WORKING`, `ASKING` (the person is asked something), `DONE`, `FAILED` or
-  `STOPPED`. Its `answer` is the text the agent ended with. Finished work of an add-on is not told in the
+- **Work** is `WAITING`, `WORKING`, `ASKING` (the person is asked something), `HELD` (done, but not in
+  yet), `DONE`, `FAILED` or `STOPPED`. Its `answer` is the text the agent ended with. Finished work of an add-on is not told in the
   chat: show it on your page.
 - **Money is the person's to limit.** They set in Settings what one piece of work may cost and what your
   add-on may spend in a day. Work that asks for more gets what they set, so read `limitCents` back. Make
@@ -116,6 +119,17 @@ notify(title: "Rain at five", text: "Take a coat", open: "/today"): Boolean!
   parts, may cost `limitCents` in all, and at most `atOnce` agents do it at a time. The rest waits. Work
   over the limit ends as `FAILED` and says so. Set the rule before you start the work. For something that
   runs again and again, store each run as a thing of its own, and set the rule on that.
+- **Before a change goes in**, a rule can want more. The core sees to it, whatever the agents say, and
+  sends the work back to its agent until it is so. After three times the person is asked.
+  - `needs`: proof of these kinds that held, `TESTS` or `MODEL`. What Evoker checked itself is `MODEL`.
+  - `reviewers`: ids of agents that look at the change. All must let it pass. Take one on another model.
+  - `hold`: it waits for you. You hear `work.held`, and `waitsFor` is `RELEASE`. Look at it, and call
+    `release`, or `sendBack` with what to do. While it is reviewed, `waitsFor` is `REVIEW`.
+
+  `setRule` sets the whole rule: say every part again that stays. The person can have every change
+  reviewed, also without a rule. A review is work of its own, a part of what it reviews.
+- **A repository may be elsewhere too**, such as on GitHub: then it has a `url`. Changes go there as the
+  person chose, once the work is done. Work with a pull request has a `link` to it.
 - **A notification** goes to the devices the person chose, and only while Evoker is not open in front of
   them. `open` is a path of one of your pages. It gives `false` when no device takes any. Send one only for
   what the person would want to be interrupted for: more than 20 an hour are refused.
@@ -199,7 +213,7 @@ It gets one of these:
 
 - `{ "wake": [{ "what": "work.done", "type": "Work", "id": "7", "at": "…" }] }`: what happened since
   last time, of what `wakesOn` names. There are `row.changed` (one of your things, changed by your pages),
-  `work.waiting`, `work.started`, `work.asking`, `work.done`, `work.failed`, `work.stopped`,
+  `work.waiting`, `work.started`, `work.asking`, `work.done`, `work.failed`, `work.stopped`, `work.held`,
   `question.asked`, `question.answered`, `message.said`, `repository.changed` and `agent.changed`. It hears
   only of what it may see, and never of what it did itself. So what an ability changes, act on right there.
 - In the same list, `{ "what": "time", "name": "every-morning", "at": "…" }` for a time set with `wakeAt`.

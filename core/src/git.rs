@@ -4,9 +4,14 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+
 use crate::error::{Result, refused};
 
 pub const MAIN: &str = "main";
+/// The newest version elsewhere, as it was last seen.
+pub const THERE: &str = "refs/there/main";
 
 pub fn path(data: &Path, id: i64) -> PathBuf {
     data.join("repositories").join(format!("{id}.git"))
@@ -26,7 +31,24 @@ pub fn zip(data: &Path, id: i64) -> Result<Vec<u8>> {
 }
 
 fn run(dir: &Path, args: &[&str]) -> Result<Vec<u8>> {
-    let output = Command::new("git")
+    run_as(dir, args, None)
+}
+
+/// Runs git, signed in with a token where that is needed. It is in no argument, which others on the
+/// computer could read.
+fn run_as(dir: &Path, args: &[&str], login: Option<&str>) -> Result<Vec<u8>> {
+    let mut command = Command::new("git");
+    if let Some(token) = login {
+        let basic = STANDARD.encode(format!("x-access-token:{token}"));
+        command
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "http.https://github.com/.extraHeader")
+            .env(
+                "GIT_CONFIG_VALUE_0",
+                format!("Authorization: Basic {basic}"),
+            );
+    }
+    let output = command
         .arg("-C")
         .arg(dir)
         .args([
@@ -39,6 +61,13 @@ fn run(dir: &Path, args: &[&str]) -> Result<Vec<u8>> {
             "gc.auto=0",
             "-c",
             "maintenance.auto=false",
+            // Nothing but these ways, wherever a server leads it.
+            "-c",
+            "protocol.allow=never",
+            "-c",
+            "protocol.https.allow=always",
+            "-c",
+            "protocol.file.allow=always",
         ])
         .args([
             "-c",
@@ -133,19 +162,42 @@ pub fn unpack(data: &Path, id: i64, commit: &str, to: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn clone(data: &Path, id: i64, to: &Path) -> Result<()> {
+/// A copy to work in, of the newest version or of a line of work that is not in yet.
+pub fn clone(data: &Path, id: i64, line: Option<&str>, to: &Path) -> Result<()> {
     ensure(data, id)?;
+    let line = line.unwrap_or(MAIN);
+    if !has_line(data, id, line) {
+        let main = newest(data, id)?;
+        git(
+            &path(data, id),
+            &["update-ref", &format!("refs/heads/{line}"), &main],
+        )?;
+    }
     let from = path(data, id);
     let to = to.to_string_lossy();
     git(
         data,
-        &["clone", "-q", "--shared", &from.to_string_lossy(), &to],
+        &[
+            "clone",
+            "-q",
+            "--shared",
+            "--branch",
+            line,
+            &from.to_string_lossy(),
+            &to,
+        ],
+    )?;
+    // What it hands in goes on from there. Nobody else was in this folder yet.
+    git(
+        Path::new(to.as_ref()),
+        &["remote", "set-head", "origin", line],
     )?;
     Ok(())
 }
 
-/// Takes in what an agent submits, if it goes on from the newest version.
-pub fn submit(data: &Path, id: i64, bundle: &[u8]) -> Result<String> {
+/// Takes in what an agent submits, if it goes on from the newest version of its line.
+pub fn submit(data: &Path, id: i64, line: Option<&str>, bundle: &[u8]) -> Result<String> {
+    let line = line.unwrap_or(MAIN);
     let path = path(data, id);
     let mut file = tempfile::NamedTempFile::new()?;
     std::io::Write::write_all(&mut file, bundle)?;
@@ -155,7 +207,7 @@ pub fn submit(data: &Path, id: i64, bundle: &[u8]) -> Result<String> {
         &path,
         &["fetch", "-q", "--no-tags", &from, &format!("HEAD:{new}")],
     )?;
-    let main = format!("refs/heads/{MAIN}");
+    let main = format!("refs/heads/{line}");
     let old = git(&path, &["rev-parse", &main])?;
     let commit = git(&path, &["rev-parse", &format!("{new}^{{commit}}")])?;
     let follows = git(&path, &["merge-base", "--is-ancestor", &old, &commit]).is_ok();
@@ -164,11 +216,157 @@ pub fn submit(data: &Path, id: i64, bundle: &[u8]) -> Result<String> {
     git(&path, &["update-ref", "-d", &new])?;
     if !moved {
         return refused(format!(
-            "{MAIN} has moved on: run `git fetch && git rebase origin/{MAIN}`, check your work \
+            "{line} has moved on: run `git fetch && git rebase origin/{line}`, check your work \
              again, and submit again"
         ));
     }
     Ok(commit)
+}
+
+pub fn tip(data: &Path, id: i64, name: &str) -> Option<String> {
+    let name = format!("{name}^{{commit}}");
+    git(&path(data, id), &["rev-parse", "-q", "--verify", &name]).ok()
+}
+
+pub fn has_line(data: &Path, id: i64, line: &str) -> bool {
+    tip(data, id, &format!("refs/heads/{line}")).is_some()
+}
+
+/// Whether all of one line is in another.
+pub fn is_in(data: &Path, id: i64, line: &str, other: &str) -> Result<bool> {
+    let more = format!("{other}..{line}");
+    Ok(git(&path(data, id), &["rev-list", "--count", &more])? == "0")
+}
+
+pub fn drop_line(data: &Path, id: i64, line: &str) -> Result<()> {
+    git(
+        &path(data, id),
+        &["update-ref", "-d", &format!("refs/heads/{line}")],
+    )?;
+    Ok(())
+}
+
+pub fn move_main(data: &Path, id: i64, to: &str) -> Result<()> {
+    git(
+        &path(data, id),
+        &["update-ref", &format!("refs/heads/{MAIN}"), to],
+    )?;
+    Ok(())
+}
+
+pub enum Merged {
+    /// The version that has both.
+    As(String),
+    /// The files both changed in the same places.
+    Not(String),
+}
+
+/// Puts two lines together, without changing either.
+pub fn merge(data: &Path, id: i64, one: &str, other: &str, about: &str) -> Result<Merged> {
+    let path = path(data, id);
+    let git = |args: &[&str]| git(&path, args);
+    let commit = |name: &str| git(&["rev-parse", &format!("{name}^{{commit}}")]);
+    let (one, other) = (commit(one)?, commit(other)?);
+    if git(&["merge-base", "--is-ancestor", &one, &other]).is_ok() {
+        return Ok(Merged::As(other));
+    }
+    if git(&["merge-base", "--is-ancestor", &other, &one]).is_ok() {
+        return Ok(Merged::As(one));
+    }
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(&path)
+        .args(["merge-tree", "--write-tree", "--name-only", "--no-messages"])
+        .args([&one, &other])
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()?;
+    let said = String::from_utf8_lossy(&output.stdout);
+    let mut lines = said.lines();
+    let tree = lines.next().unwrap_or_default();
+    match output.status.code() {
+        Some(0) => Ok(Merged::As(git(&[
+            "commit-tree",
+            tree,
+            "-p",
+            &one,
+            "-p",
+            &other,
+            "-m",
+            about,
+        ])?)),
+        Some(1) => Ok(Merged::Not(lines.take(10).collect::<Vec<_>>().join(", "))),
+        _ => refused(format!(
+            "git: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )),
+    }
+}
+
+/// Makes the folder of a repository whose content comes from elsewhere.
+pub fn begin(data: &Path, id: i64) -> Result<()> {
+    let path = path(data, id);
+    if !path.join("HEAD").exists() {
+        crate::private::create_dir_all(&path)?;
+        git(&path, &["init", "-q", "--bare", "-b", MAIN])?;
+    }
+    Ok(())
+}
+
+/// The branch that is the main one elsewhere.
+pub fn branch_there(url: &str, login: Option<&str>) -> Result<String> {
+    let said = run_as(
+        Path::new("/"),
+        &["ls-remote", "--symref", "--", url, "HEAD"],
+        login,
+    )?;
+    let said = String::from_utf8_lossy(&said);
+    let name = said
+        .lines()
+        .find_map(|line| line.strip_prefix("ref: refs/heads/")?.split('\t').next());
+    Ok(name.unwrap_or(MAIN).to_owned())
+}
+
+/// Gets the newest version from elsewhere. None if there is nothing yet.
+pub fn fetch(
+    data: &Path,
+    id: i64,
+    url: &str,
+    branch: &str,
+    login: Option<&str>,
+) -> Result<Option<String>> {
+    let path = path(data, id);
+    let what = format!("+refs/heads/{branch}:{THERE}");
+    match run_as(
+        &path,
+        &[
+            // What others wrote long ago may have small faults.
+            "-c",
+            "fetch.fsckObjects=false",
+            "fetch",
+            "-q",
+            "--no-tags",
+            "--",
+            url,
+            &what,
+        ],
+        login,
+    ) {
+        Ok(_) => Ok(tip(data, id, THERE)),
+        Err(error) if error.to_string().contains("couldn't find remote ref") => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+pub fn push(data: &Path, id: i64, url: &str, what: &str, login: Option<&str>) -> Result<()> {
+    run_as(&path(data, id), &["push", "-q", "--", url, what], login)?;
+    Ok(())
+}
+
+/// Notes that the newest version is elsewhere as well.
+pub fn note_there(data: &Path, id: i64) -> Result<()> {
+    git(&path(data, id), &["update-ref", THERE, MAIN])?;
+    Ok(())
 }
 
 fn rand() -> u128 {

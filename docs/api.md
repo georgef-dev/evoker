@@ -180,28 +180,23 @@ reason you read when installing:
 
 ## Rules
 
-Built so far: `setRule`, with a limit for all work about a thing and how many agents may do it at once.
-The rest of this is still to come.
-
 ```graphql
-input RuleInput {
-  name: String!
-  covers: ThingInput!
-  limitCents: Int
-  agentsAtOnce: Int
-  builders: [ID!]
-  reviewers: [ID!]
-  needs: [Check!]
-  askBefore: [Step!]
-  holdBefore: [Step!]
-  tellTheLead: String
-}
+setRule(
+  about: ThingInput!     # all work about this thing, with its parts
+  limitCents: Int        # what it may cost in all
+  atOnce: Int            # how many agents may do it at a time
+  reviewers: [ID!]       # agents that must let every change pass
+  needs: [Check!]        # proof a change needs: TESTS or MODEL
+  hold: Boolean          # a change waits until the add-on says `release`, or `sendBack`
+): Boolean!
 ```
 
-- The core enforces every line but the last, which is advice the lead reads.
-- When two rules cover the same work, the stricter one holds. No rule loosens what always holds.
-- `holdBefore` is for everything we did not think of. The work stops there, and the add-on answers
-  "go on" or "not yet, because…". If it does not answer in time, you are asked.
+- The core enforces all of it, without relying on an agent to behave.
+- No rule loosens what always holds, or what the person set.
+- Work that has a rule for its changes, or whose repository is elsewhere too, is done on a line of its
+  own. It goes into the newest version only when everything is so.
+- Still to come: who builds, asking before a step, and a time after which the person is asked instead
+  of the add-on.
 
 ## What is not in it
 

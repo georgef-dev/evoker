@@ -3,6 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { type AddOn, invite, type Me, own } from "./api";
 import { Backups } from "./Backups";
 import { Bar } from "./Bar";
+import { Building } from "./Building";
 import { Group, Kept, Row, useKeep } from "./fields";
 import { Notify } from "./Notify";
 import { Do, money, when } from "./parts";
@@ -17,6 +18,7 @@ export function Settings({ me, renew, at }: Screen & { at: string }) {
       <div class="title"><h1>Settings</h1></div>
       <Limits me={me} renew={renew} />
       <Note me={me} renew={renew} />
+      <Building me={me} renew={renew} />
       <Group title="Add-ons">
         {!me.addOns.length && <Row title="None yet" about="Ask for something new in the chat, and Evoker builds it." />}
         {me.addOns.map((addOn) => <AddOnRow key={addOn.name} addOn={addOn} renew={renew} />)}
@@ -82,7 +84,7 @@ function AddOnRow({ addOn, renew }: { addOn: AddOn; renew: () => Promise<void> }
         <label class="switch"><input type="checkbox" role="switch" aria-label={`${addOn.title} is on`} checked={addOn.on}
           onChange={() => void keep(act({ do: "switchAddOn", name: addOn.name, on: !addOn.on }))} /><span /></label>
       </Row>
-      {addOn.why && <p class="wrong">Its program failed: {addOn.why}</p>}
+      {addOn.why && <p class="wrong">{addOn.why.charAt(0).toUpperCase()}{addOn.why.slice(1)}</p>}
       {addOn.startsWork && (
         <Row title="The most it may spend in 24 hours" about={addOn.dayCents !== null && addOn.spentDayCents >= addOn.dayCents
           ? <span class="wrong">Reached. Its new work waits.</span> : `${money(addOn.spentDayCents)} so far. Leave it empty for no limit.`}>

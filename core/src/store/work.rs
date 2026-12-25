@@ -12,7 +12,7 @@ use crate::error::{Error, Result, refused};
 
 /// After this many turns in a row that broke, work has failed.
 const MAX_BROKE: i64 = 3;
-const OPEN: &str = "('WAITING', 'WORKING', 'ASKING', 'HELD')";
+pub(super) const OPEN: &str = "('WAITING', 'WORKING', 'ASKING', 'HELD')";
 
 #[derive(Debug, Clone)]
 pub struct Agent {
@@ -43,6 +43,8 @@ pub struct Turn {
     pub left_cents: i64,
     pub change: bool,
     pub repository: Option<i64>,
+    /// The branch it is on. None is the newest version.
+    pub line: Option<String>,
     /// What the person gave for it.
     pub files: Vec<Given>,
 }
@@ -189,6 +191,7 @@ impl Store {
                         left_cents: limit,
                         change: false,
                         repository: None,
+                        line: None,
                         files: given(tx, None)?,
                     }
                 }
@@ -201,6 +204,7 @@ impl Store {
                         )?;
                     let session: Option<String> = session;
                     let prompt = work_prompt(tx, id, &ask, &note, session.is_some(), on_parts)?;
+                    tx.execute("UPDATE work SET back = NULL WHERE id = ?", [id])?;
                     tx.execute(
                         &format!(
                             "INSERT INTO turns (work, agent, session, started_at)
@@ -226,6 +230,7 @@ impl Store {
                         left_cents: left(tx, id)?,
                         change: may == "CHANGE",
                         repository,
+                        line: super::held::line(tx, id)?,
                         files: given(tx, Some(id))?,
                     }
                 }
@@ -428,6 +433,9 @@ impl Store {
             )?;
             record(tx, by, "question.answered", "Question", id)?;
             let Some(work) = work else { return Ok(()) };
+            if let Some(does @ ("review" | "send")) = does.as_deref() {
+                return super::held::answered(tx, by, work, does, answer);
+            }
             // What a yes to installing does is done by then.
             if does.as_deref() == Some("limit") {
                 if answer != "Yes" {
@@ -572,7 +580,7 @@ pub(super) fn message(tx: &Transaction, by: &str, text: &str) -> Result<()> {
     record(tx, &Caller::Agent(None), "message.said", "Message", id)
 }
 
-fn add_question(
+pub(super) fn add_question(
     tx: &Transaction,
     work: Option<i64>,
     text: &str,
@@ -593,7 +601,7 @@ fn add_question(
 }
 
 /// Stops work with all its parts. Turns that run for it end when they see it.
-fn stop(tx: &Transaction, by: &Caller, id: i64) -> Result<()> {
+pub(super) fn stop(tx: &Transaction, by: &Caller, id: i64) -> Result<()> {
     tx.execute(
         &format!(
             "WITH RECURSIVE down(id) AS (VALUES (?) UNION
@@ -691,25 +699,11 @@ fn settle(
             )?;
             set("ASKING")
         }
-        Outcome::Broke(why) => {
-            let broke: i64 = tx.query_row(
-                "UPDATE work SET broke = broke + 1 WHERE id = ? RETURNING broke",
-                [work],
-                |row| row.get(0),
-            )?;
-            if broke < MAX_BROKE {
-                return set("WAITING");
-            }
-            tx.execute(
-                "UPDATE work SET answer = ? WHERE id = ?",
-                params![why, work],
-            )?;
-            set("FAILED")?;
-            tell(tx, work, &format!("It failed: {why}"))
-        }
+        Outcome::Broke(why) => settle_broke(tx, work, why, &set),
         Outcome::Said(text) => {
             tx.execute(
-                "UPDATE work SET answer = ?, broke = 0 WHERE id = ?",
+                "UPDATE work SET answer = iif(passes IS NOT NULL AND answer <> '', answer, ?), broke = 0
+                  WHERE id = ?",
                 params![text, work],
             )?;
             let has = |sql: &str| -> Result<bool> { Ok(tx.prepare(sql)?.exists([work])?) };
@@ -723,11 +717,36 @@ fn settle(
                 |r| r.get(0),
             )?;
             let news = format!(
-                "SELECT 1 FROM work WHERE part_of = ?1 AND (state IN {OPEN} OR ended_at > '{started}')"
+                "SELECT 1 FROM work WHERE part_of = ?1 AND reviews IS NULL AND (state IN {OPEN} OR ended_at > '{started}')"
             );
             if has(&news)? {
                 tx.execute("UPDATE work SET on_parts = 1 WHERE id = ?", [work])?;
                 return set("WAITING");
+            }
+            if has("SELECT 1 FROM work WHERE id = ? AND reviews IS NOT NULL AND passes IS NULL")? {
+                tx.execute(
+                    "UPDATE work SET back = 'You ended without `judge`. Decide, and call it.' WHERE id = ?",
+                    [work],
+                )?;
+                let why = "it ended without a result".to_owned();
+                return settle_broke(tx, work, &why, &set);
+            }
+            // Its changes are on a line of their own, and go in from there.
+            if has(
+                "SELECT 1 FROM work WHERE id = ? AND line = 'evoker/work-' || id AND reviews IS NULL",
+            )? {
+                tx.execute("UPDATE work SET stage = 'CHECK' WHERE id = ?", [work])?;
+                tx.execute(
+                    "UPDATE work SET state = 'HELD', session = coalesce(?, session) WHERE id = ?",
+                    params![session, work],
+                )?;
+                return record(
+                    tx,
+                    &Caller::Agent(Some(work)),
+                    "work.checking",
+                    "Work",
+                    work,
+                );
             }
             set("DONE")?;
             tell(tx, work, text)
@@ -735,8 +754,31 @@ fn settle(
     }
 }
 
+/// Work whose agent broke off tries again, but not forever.
+fn settle_broke(
+    tx: &Transaction,
+    work: i64,
+    why: &str,
+    set: &dyn Fn(&str) -> Result<()>,
+) -> Result<()> {
+    let broke: i64 = tx.query_row(
+        "UPDATE work SET broke = broke + 1 WHERE id = ? RETURNING broke",
+        [work],
+        |row| row.get(0),
+    )?;
+    if broke < MAX_BROKE {
+        return set("WAITING");
+    }
+    tx.execute(
+        "UPDATE work SET answer = ? WHERE id = ?",
+        params![why, work],
+    )?;
+    set("FAILED")?;
+    tell(tx, work, &format!("It failed: {why}"))
+}
+
 /// Says in the chat how work ended that was asked for there. A part tells whom it is a part of.
-fn tell(tx: &Transaction, work: i64, text: &str) -> Result<()> {
+pub(super) fn tell(tx: &Transaction, work: i64, text: &str) -> Result<()> {
     let whole: bool = tx.query_row(
         "SELECT part_of IS NULL FROM work WHERE id = ?",
         [work],
@@ -791,7 +833,8 @@ fn work_prompt(
         }
     }
     let mut said = tx.prepare(
-        "SELECT text, answer FROM questions WHERE work = ? AND answer IS NOT NULL ORDER BY id",
+        "SELECT text, answer FROM questions WHERE work = ? AND answer IS NOT NULL
+            AND does IS NULL ORDER BY id",
     )?;
     for row in said.query_map([id], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
@@ -801,7 +844,8 @@ fn work_prompt(
     }
     if on_parts || !goes_on {
         let mut parts = tx.prepare(
-            "SELECT id, ask, state, coalesce(answer, '') FROM work WHERE part_of = ? ORDER BY id",
+            "SELECT id, ask, state, coalesce(answer, '') FROM work WHERE part_of = ?
+                AND reviews IS NULL ORDER BY id",
         )?;
         let rows = parts.query_map([id], |r| {
             Ok(format!(
@@ -815,6 +859,11 @@ fn work_prompt(
         for part in rows {
             prompt += &part?;
         }
+    }
+    let back: Option<String> =
+        tx.query_row("SELECT back FROM work WHERE id = ?", [id], |row| row.get(0))?;
+    if let Some(back) = back {
+        prompt += &format!("\n{back}\n");
     }
     if goes_on {
         prompt += "\nGo on from here.\n";

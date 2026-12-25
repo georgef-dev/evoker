@@ -3,7 +3,9 @@
 mod add_ons;
 mod back;
 mod files;
+mod held;
 mod notify;
+mod remotes;
 mod settings;
 mod sign_in;
 mod work;
@@ -12,7 +14,9 @@ use std::path::Path;
 
 pub use add_ons::{Installed, Rule};
 pub use files::Given;
+pub use held::{Held, Needs, SEND_AGAIN, own_line};
 pub use notify::{Note, Push};
+pub use remotes::Remote;
 pub use settings::Waits;
 pub(crate) use work::person;
 pub use work::{Agent, Due, Outcome, Turn};
@@ -31,7 +35,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 7] = [
+const MIGRATIONS: [&str; 8] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -39,6 +43,7 @@ const MIGRATIONS: [&str; 7] = [
     include_str!("../spending.sql"),
     include_str!("../notify.sql"),
     include_str!("../files.sql"),
+    include_str!("../landing.sql"),
 ];
 
 pub struct Store {
@@ -70,11 +75,15 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
                 ELSE json_object('type', about_type, 'id', about) END,
               'partOf', part_of, 'limitCents', limit_cents, 'spentCents', spent_cents,
               'answer', answer, 'createdAt', created_at, 'startedAt', started_at,
-              'endedAt', ended_at)",
+              'endedAt', ended_at, 'link', link, 'reviews', reviews,
+              'waitsFor', iif(state = 'HELD', CASE stage WHEN 'REVIEW' THEN 'REVIEW' WHEN 'HOLD' THEN 'RELEASE' END, NULL))",
         ),
         "Repository" => (
             "repositories",
-            "json_object('name', name, 'about', about, 'createdAt', created_at)",
+            "json_object('name', name, 'about', about, 'createdAt', created_at,
+              'url', (SELECT url FROM remotes WHERE repository = repositories.id),
+              'sends', (SELECT sends FROM remotes WHERE repository = repositories.id),
+              'problem', (SELECT error FROM remotes WHERE repository = repositories.id))",
         ),
         "Agent" => (
             "agents",

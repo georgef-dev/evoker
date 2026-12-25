@@ -6,16 +6,20 @@ import { Files, type Given, Going, Made, useFiles } from "./Files";
 import { Frame } from "./Frame";
 import { Markdown } from "./Markdown";
 import { Do, money, when } from "./parts";
+import { Repositories } from "./Repositories";
 
 interface Question { id: string; text: string; choices: string[]; answer: string | null; work: { id: string } | null }
 interface Work {
   id: string; title: string; ask: string; state: string; spentCents: number; limitCents: number; createdAt: string;
   answer: string | null; agent: { name: string } | null; repository: { id: string; name: string } | null; partOf: { id: string } | null;
+  waitsFor: string | null; link: string | null;
 }
-const WORK = "id title ask state spentCents limitCents createdAt answer agent { name } repository { id name } partOf { id }";
+const WORK = "id title ask state spentCents limitCents createdAt answer agent { name } repository { id name } partOf { id } waitsFor link";
+/** How it stands, in words. */
+const state = (work: Work) => (work.waitsFor === "REVIEW" ? "Being reviewed" : work.waitsFor === "RELEASE" ? "Waits for a word" : states[work.state]);
 const OPEN = ["WAITING", "WORKING", "ASKING", "HELD"];
 const states: Record<string, string> = {
-  WAITING: "Waiting", WORKING: "Working", ASKING: "Asks you", HELD: "Held", DONE: "Done", FAILED: "Failed", STOPPED: "Stopped",
+  WAITING: "Waiting", WORKING: "Working", ASKING: "Asks you", HELD: "Going in", DONE: "Done", FAILED: "Failed", STOPPED: "Stopped",
 };
 
 function Questions() {
@@ -118,7 +122,7 @@ function Chat({ me }: { me: Me }) {
         })}
         {running.map((work) => (
           <p key={work.id} class="meta going"><span class={work.state === "WORKING" ? "dot live" : "dot"} />
-            {states[work.state]}: {work.title} · {money(work.spentCents)}</p>
+            {state(work)}: {work.title} · {money(work.spentCents)}</p>
         ))}
         {me.waits && running.some(({ state }) => state === "WAITING") && (
           <p class="meta going"><span class="dot need" />Work waits, as you set it: {me.waits === "day" ? <>{money(me.settings["limit.day"] as number)} in 24 hours is reached. <a href="#/settings">Change that</a></>
@@ -178,7 +182,7 @@ function WorkRow({ work }: { work: Work }) {
       <button type="button" class="row" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span class={work.state === "WORKING" ? "dot live" : work.state === "ASKING" ? "dot need" : "dot"} />
         <span class="row-text">{work.title}</span>
-        <span class="meta">{states[work.state]} · {money(work.spentCents)}</span>
+        <span class="meta">{state(work)} · {money(work.spentCents)}</span>
       </button>
       {open && <WorkDetail id={work.id} />}
     </li>
@@ -199,7 +203,9 @@ function WorkDetail({ id }: { id: string }) {
     <div class="detail">
       <p class="meta">{[work.agent?.name, work.repository?.name, `${money(work.spentCents)} of ${money(work.limitCents)}`, when(work.createdAt)].filter(Boolean).join(" · ")}</p>
       {OPEN.includes(work.state) && <Do what={() => own({ do: "stopWork", id: Number(id) }).then(changed)}>Stop</Do>}
+      {work.waitsFor === "RELEASE" && <Do solid what={() => ask(`mutation { release(id: ${id}) { id } }`).then(changed)}>Let it go in</Do>}
       {work.answer && <Markdown text={work.answer} under={2} />}
+      {work.link && <p><a href={work.link} target="_blank" rel="noopener">See the pull request</a></p>}
       {!!work.parts.nodes.length && <><h3>Parts</h3>
         <ul class="rows" role="list">{[...work.parts.nodes].reverse().map((part) => <WorkRow key={part.id} work={part} />)}</ul></>}
       {!!work.proof.nodes.length && <><h3>What was checked</h3>
@@ -213,31 +219,11 @@ function WorkDetail({ id }: { id: string }) {
   );
 }
 
-function Repositories() {
-  const data = useAsk<{ repositories: { nodes: { id: string; name: string; about: string; work: { nodes: Work[] } }[] } }>(
-    `{ repositories(first: 50) { nodes { id name about work(first: 1) { nodes { ${WORK} } } } } }`);
-  return (
-    <>
-      <h2>What you’ve made</h2>
-      {data && !data.repositories.nodes.length && <p class="meta">Nothing yet.</p>}
-      <ul class="rows" role="list">
-        {data?.repositories.nodes.map(({ id, name, about, work }) => (
-          <li key={id} class="made">
-            <h3>{name}</h3>
-            <p>{about}</p>
-            <p class="meta">{work.nodes[0] && `${states[work.nodes[0].state]} · ${when(work.nodes[0].createdAt)} · `}<a href={`/repositories/${id}`} download={`${name}.zip`}>Download</a></p>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
 export interface CardKind { title: string; about: string; size?: [number, number] | null; show: (me: Me, renew: () => Promise<void>) => ComponentChildren }
 export const cards: Record<string, CardKind> = {
   chat: { title: "Chat", about: "Say what you want", show: (me) => <Chat me={me} /> },
   work: { title: "Work", about: "What agents do and did", show: () => <WorkCard /> },
-  repositories: { title: "What you’ve made", about: "Your apps and everything else that was built", show: () => <Repositories /> },
+  repositories: { title: "What you’ve made", about: "Your apps and everything else that was built", show: (me) => <Repositories me={me} /> },
 };
 
 /** Every card there is now: the core's, and those of add-ons that are on. */

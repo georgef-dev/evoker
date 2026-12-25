@@ -40,10 +40,22 @@ pub struct Host {
     resting: AtomicBool,
     /// How many turns of agents run.
     pub running: AtomicUsize,
+    /// Held while something changes a repository from outside an agent's folder.
+    /// Some share one.
+    repositories: [Mutex<()>; 16],
     /// Why the last backup was not made.
     pub no_backup: Mutex<Option<String>>,
     /// Which devices have a page of Evoker in front of a person, and since when that is known.
     pub(crate) there: Mutex<HashMap<String, Instant>>,
+}
+
+/// Something that must end before a person goes back to a backup.
+pub struct Busy<'a>(&'a Host);
+
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        self.0.running.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 /// While it lives, nothing runs.
@@ -68,6 +80,7 @@ impl Host {
             turns: Mutex::default(),
             resting: AtomicBool::new(false),
             running: AtomicUsize::new(0),
+            repositories: Default::default(),
             no_backup: Mutex::default(),
             there: Mutex::default(),
         })
@@ -75,6 +88,21 @@ impl Host {
 
     pub fn is_resting(&self) -> bool {
         self.resting.load(Ordering::Relaxed)
+    }
+
+    /// While it lives, nobody else changes this repository.
+    pub fn repository(&self, id: i64) -> std::sync::MutexGuard<'_, ()> {
+        let place = usize::try_from(id).unwrap_or_default() % self.repositories.len();
+        self.repositories[place]
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// None while a person goes back to a backup.
+    pub fn busy(&self) -> Option<Busy<'_>> {
+        self.running.fetch_add(1, Ordering::Relaxed);
+        let busy = Busy(self);
+        (!self.is_resting()).then_some(busy)
     }
 
     /// Lets everything that runs end, and nothing begin.
@@ -104,8 +132,10 @@ impl Host {
     }
 
     /// Checks the newest version of a repository as an add-on, and asks the person about it.
-    pub fn offer(&self, work: Option<i64>, repository: i64) -> Result<String> {
-        let commit = crate::git::newest(&self.data, repository)?;
+    pub fn offer(&self, work: Option<i64>, repository: i64, line: Option<&str>) -> Result<String> {
+        let commit = line
+            .and_then(|line| crate::git::tip(&self.data, repository, line))
+            .map_or_else(|| crate::git::newest(&self.data, repository), Ok)?;
         let manifest = self.read(repository, &commit)?;
         let mut text = format!("Install the add-on **{}**?", title(&manifest));
         if manifest.wants.is_empty() {

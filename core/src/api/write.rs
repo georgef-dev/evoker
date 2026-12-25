@@ -9,7 +9,7 @@ use super::read::{asking, load};
 use super::{Asking, Core, given, number, own_name, root_name, type_ref};
 use crate::error::{Error, Result, refused};
 use crate::shape::{self, Shape};
-use crate::store::{Row, Rule, StartWork};
+use crate::store::{Needs, Row, Rule, StartWork};
 
 /// What `putIdea` takes. A link is given as an id.
 pub fn input(shape: &Shape) -> Result<InputObject> {
@@ -222,6 +222,7 @@ fn managing(mutation: Object, core: &Core) -> Object {
     let (of_stop, of_rule, of_wake, of_new) =
         (core.clone(), core.clone(), core.clone(), core.clone());
     let of_notify = core.clone();
+    let (of_release, of_back) = (core.clone(), core.clone());
     mutation
         .field(
             Field::new("notify", TypeRef::named_nn(TypeRef::BOOLEAN), move |ctx| {
@@ -268,19 +269,82 @@ fn managing(mutation: Object, core: &Core) -> Object {
                         Some(number) => number.i64().map(Some),
                         None => Ok(None),
                     };
+                    let list =
+                        |name: &str| -> std::result::Result<Vec<String>, async_graphql::Error> {
+                            let Some(all) = ctx.args.get(name).filter(|v| !v.is_null()) else {
+                                return Ok(Vec::new());
+                            };
+                            all.list()?
+                                .iter()
+                                .map(|one| match one.as_value() {
+                                    Value::Enum(name) => Ok(name.to_string()),
+                                    Value::Number(number) => Ok(number.to_string()),
+                                    _ => Ok(one.string()?.to_owned()),
+                                })
+                                .collect()
+                        };
                     let rule = Rule {
                         of: about.try_get("type")?.string()?.into(),
                         thing: given(&about.try_get("id")?)?,
                         limit_cents: number("limitCents")?,
                         at_once: number("atOnce")?,
+                        before: Needs {
+                            reviewers: list("reviewers")?
+                                .iter()
+                                .map(|id| super::number(id))
+                                .collect::<Result<_>>()?,
+                            proof: list("needs")?,
+                            hold: match ctx.args.get("hold").filter(|v| !v.is_null()) {
+                                Some(hold) => hold.boolean()?,
+                                None => false,
+                            },
+                        },
                     };
+                    for id in &rule.before.reviewers {
+                        if load(&core, asking(&ctx)?, "Agent", *id)?.is_none() {
+                            return Err(Error::Missing(format!("Agent {id}")).into());
+                        }
+                    }
                     core.store().set_rule(&asking(&ctx)?.caller, &rule)?;
                     Ok(Some(Value::from(true)))
                 })
             })
             .argument(InputValue::new("about", TypeRef::named_nn("ThingInput")))
             .argument(InputValue::new("limitCents", TypeRef::named(TypeRef::INT)))
-            .argument(InputValue::new("atOnce", TypeRef::named(TypeRef::INT))),
+            .argument(InputValue::new("atOnce", TypeRef::named(TypeRef::INT)))
+            .argument(InputValue::new(
+                "reviewers",
+                TypeRef::named_nn_list(TypeRef::ID),
+            ))
+            .argument(InputValue::new("needs", TypeRef::named_nn_list("Check")))
+            .argument(InputValue::new("hold", TypeRef::named(TypeRef::BOOLEAN))),
+        )
+        .field(
+            Field::new("release", TypeRef::named_nn("Work"), move |ctx| {
+                let core = of_release.clone();
+                FieldFuture::new(async move {
+                    let asking = asking(&ctx)?;
+                    let id = given(&ctx.args.try_get("id")?)?;
+                    core.store().release(&asking.caller, id)?;
+                    Ok(load(&core, asking, "Work", id)?.map(FieldValue::owned_any))
+                })
+            })
+            .argument(InputValue::new("id", TypeRef::named_nn(TypeRef::ID))),
+        )
+        .field(
+            Field::new("sendBack", TypeRef::named_nn("Work"), move |ctx| {
+                let core = of_back.clone();
+                FieldFuture::new(async move {
+                    let asking = asking(&ctx)?;
+                    let id = given(&ctx.args.try_get("id")?)?;
+                    let why = ctx.args.try_get("why")?;
+                    core.store()
+                        .send_back_by(&asking.caller, id, why.string()?)?;
+                    Ok(load(&core, asking, "Work", id)?.map(FieldValue::owned_any))
+                })
+            })
+            .argument(InputValue::new("id", TypeRef::named_nn(TypeRef::ID)))
+            .argument(InputValue::new("why", TypeRef::named_nn(TypeRef::STRING))),
         )
         .field(
             Field::new("wakeAt", TypeRef::named_nn(TypeRef::BOOLEAN), move |ctx| {

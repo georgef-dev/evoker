@@ -131,6 +131,9 @@ pub fn core() -> Vec<Shape> {
                 ("createdAt", kept("Time!")),
                 ("startedAt", kept("Time")),
                 ("endedAt", kept("Time")),
+                ("link", kept("String")),
+                ("reviews", kept("Work")),
+                ("waitsFor", kept("String")),
             ],
         ),
         shape(
@@ -140,6 +143,9 @@ pub fn core() -> Vec<Shape> {
                 ("name", kept("String!")),
                 ("about", kept("String!")),
                 ("createdAt", kept("Time!")),
+                ("url", kept("String")),
+                ("sends", kept("String")),
+                ("problem", kept("String")),
                 (
                     "work",
                     Field::Leading {

@@ -110,7 +110,10 @@ impl Engine {
             .map(|id| crate::git::path(&self.host.data, id));
         if !workspace.exists() {
             match turn.repository {
-                Some(id) => crate::git::clone(&self.host.data, id, &workspace)?,
+                Some(id) => {
+                    crate::landing::ready(&self.host, id)?;
+                    crate::git::clone(&self.host.data, id, turn.line.as_deref(), &workspace)?;
+                }
                 None => crate::private::create_dir_all(&workspace)?,
             }
         }
@@ -137,6 +140,7 @@ impl Engine {
             work: turn.work,
             repository: turn.repository,
             change: turn.change,
+            line: turn.line.clone(),
         };
         let _serving = sandbox.serve(move |stream| answer(&desk, stream))?;
         let run = command(

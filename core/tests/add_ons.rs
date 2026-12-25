@@ -49,7 +49,7 @@ impl Place {
     fn version(&self, change: &str) {
         let folder = tempfile::tempdir().unwrap();
         let to = folder.path().join("notes");
-        git::clone(self.data.path(), 1, &to).unwrap();
+        git::clone(self.data.path(), 1, None, &to).unwrap();
         let example = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/add-on");
         sh(&to, &format!("cp -r {example}/. ."));
         sh(&to, change);
@@ -112,7 +112,7 @@ impl Place {
 fn an_add_on_is_offered_installed_and_does_its_work() {
     let place = place();
     place.version("true");
-    place.host.offer(None, 1).unwrap();
+    place.host.offer(None, 1, None).unwrap();
     let asked = place.ask("{ questions { nodes { text } } }").to_string();
     assert!(asked.contains("have agents look into things ("), "{asked}");
     assert!(
@@ -186,10 +186,10 @@ fn an_add_on_is_offered_installed_and_does_its_work() {
 fn a_new_version_keeps_what_is_stored_and_a_broken_program_is_told() {
     let place = place();
     place.version("true");
-    place.host.offer(None, 1).unwrap();
+    place.host.offer(None, 1, None).unwrap();
     place.say_yes();
     place.version(r#"sed -i 's/"done": "Boolean!"/"done": "Int!"/' evoker.json"#);
-    let why = place.host.offer(None, 1).unwrap_err().to_string();
+    let why = place.host.offer(None, 1, None).unwrap_err().to_string();
     assert!(
         why.contains("Note.done was Boolean! and cannot become Int!"),
         "{why}"
@@ -197,7 +197,7 @@ fn a_new_version_keeps_what_is_stored_and_a_broken_program_is_told() {
 
     // It cannot reach the network or change its folder, and says so.
     place.version("printf '%s' 'import { writeFileSync } from \"node:fs\"; writeFileSync(\"x\", \"y\");' > program.mjs");
-    place.host.offer(None, 1).unwrap();
+    place.host.offer(None, 1, None).unwrap();
     place.say_yes();
     let until = Instant::now() + Duration::from_secs(20);
     loop {
@@ -216,7 +216,7 @@ fn a_new_version_keeps_what_is_stored_and_a_broken_program_is_told() {
 fn an_add_on_wakes_at_a_time_and_only_itself() {
     let place = place();
     place.version("true");
-    place.host.offer(None, 1).unwrap();
+    place.host.offer(None, 1, None).unwrap();
     place.say_yes();
     let program = place
         .host
@@ -261,7 +261,7 @@ E
 "#;
     let said = "{ notes_notes { nodes { text } } }";
     place.version(program);
-    place.host.offer(None, 1).unwrap();
+    place.host.offer(None, 1, None).unwrap();
     place.say_yes();
     let not_allowed = "the add-on notes needs the permission network";
     place.until(
@@ -272,7 +272,7 @@ E
 
     place.version(&format!(r#"{program}
 sed -i 's/"wants": \[/"keys": [{{ "name": "token", "title": "Key", "site": "api.example.com" }}], "wants": [ {{ "permission": "network", "sites": ["api.example.com"], "why": "To look" }},/' evoker.json"#));
-    place.host.offer(None, 1).unwrap();
+    place.host.offer(None, 1, None).unwrap();
     let asked = place
         .ask("{ questions(first: 1) { nodes { text } } }")
         .to_string();

@@ -126,6 +126,41 @@ pub fn post(url: &str, headers: &[(&str, String)], body: &[u8]) -> Result<(u16, 
     ))
 }
 
+/// Asks another service something in JSON.
+pub fn json(
+    method: &str,
+    url: &str,
+    headers: &[(&str, String)],
+    body: Option<&Value>,
+) -> Result<(u16, Value)> {
+    let host = host_of(url)?;
+    let mut request = Request::builder().method(method).uri(url);
+    for (name, value) in headers {
+        request = request.header(*name, value);
+    }
+    let wrong = |error: ureq::http::Error| Error::Refused(format!("the request: {error}"));
+    let answer = match body.filter(|body| !body.is_null()) {
+        Some(body) => agent().run(
+            request
+                .header("Content-Type", "application/json")
+                .body(body.to_string())
+                .map_err(wrong)?,
+        ),
+        None => agent().run(request.body(()).map_err(wrong)?),
+    };
+    let mut answer = answer.map_err(|error| Error::Refused(format!("{host}: {error}")))?;
+    let mut said = Vec::new();
+    answer
+        .body_mut()
+        .as_reader()
+        .take(MAX_ANSWER)
+        .read_to_end(&mut said)?;
+    Ok((
+        answer.status().as_u16(),
+        serde_json::from_slice(&said).unwrap_or_default(),
+    ))
+}
+
 pub fn fetch(asked: &Fetch, sites: &[String], keys: &[Key]) -> Result<Value> {
     let agent = agent();
     let mut method = asked
@@ -207,7 +242,7 @@ pub fn fetch(asked: &Fetch, sites: &[String], keys: &[Key]) -> Result<Value> {
     refused("it leads from one address to another without end")
 }
 
-fn host_of(url: &str) -> Result<String> {
+pub(crate) fn host_of(url: &str) -> Result<String> {
     let url = Url::parse(url).map_err(|_| Error::Refused("that is not an address".into()))?;
     let plain = url.scheme() == "https" && url.username().is_empty() && url.password().is_none();
     let usual = url.port().is_none();

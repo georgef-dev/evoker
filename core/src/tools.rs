@@ -47,6 +47,8 @@ pub struct Desk {
     pub work: Option<i64>,
     pub repository: Option<i64>,
     pub change: bool,
+    /// The branch it is on. None is the newest version.
+    pub line: Option<String>,
 }
 
 fn list() -> Value {
@@ -107,6 +109,19 @@ fn list() -> Value {
                 "held": { "type": "boolean", "description": "Whether it turned out true. Leave it out when not checked" },
                 "evidence": text("What you ran or read, and what came out") }),
             &["claim", "how"]
+        ),
+        tool(
+            "judge",
+            "Only for a review: says whether the change may go in, and what must be put right first.",
+            json!({ "passes": { "type": "boolean" },
+                "findings": text("What is wrong, where, and how it shows. Leave it out when nothing is") }),
+            &["passes"]
+        ),
+        tool(
+            "bring_in",
+            "Asks the person to bring in a repository that is elsewhere, such as on GitHub, so that work can go on in it.",
+            json!({ "url": text("Its address") }),
+            &["url"]
         ),
         tool(
             "attach",
@@ -222,10 +237,10 @@ fn bundle() -> Result<Vec<u8>> {
     if !git(&["status", "--porcelain"])?.is_empty() {
         return refused("there are changes you did not commit: commit them, or leave them out");
     }
-    if git(&["rev-list", "--count", "origin/main..HEAD"])?.starts_with(b"0") {
+    if git(&["rev-list", "--count", "origin/HEAD..HEAD"])?.starts_with(b"0") {
         return refused("there is nothing new to submit");
     }
-    git(&["bundle", "create", "-q", "-", "HEAD", "^origin/main"])
+    git(&["bundle", "create", "-q", "-", "HEAD", "^origin/HEAD"])
 }
 
 /// Answers one call from the sandbox.
@@ -341,7 +356,15 @@ impl Desk {
                 if self.host.api.store().is_stopped(Some(work))? {
                     return refused("this work was stopped");
                 }
-                let commit = crate::git::submit(&self.host.data, repository, &file()?)?;
+                let commit = {
+                    let _lock = self.host.repository(repository);
+                    crate::git::submit(&self.host.data, repository, self.line.as_deref(), &file()?)?
+                };
+                if self.line.is_some() {
+                    return Ok(format!(
+                        "Submitted as {commit}. It goes in when your work is done and checked."
+                    ));
+                }
                 self.host
                     .api
                     .store()
@@ -363,6 +386,22 @@ impl Desk {
                 )?;
                 Ok("Noted.".into())
             }
+            "judge" => {
+                let Some(passes) = call.with["passes"].as_bool() else {
+                    return refused("say whether it passes");
+                };
+                self.host.api.store().judge(
+                    self.mine()?,
+                    passes,
+                    text("findings").unwrap_or_default(),
+                )?;
+                Ok("Noted. Say in a sentence or two what you found, and end.".into())
+            }
+            "bring_in" => {
+                let url = crate::landing::address(needed("url")?)?;
+                self.host.api.store().ask_to_bring_in(self.work, &url)?;
+                Ok("Asked. End your turn now.".into())
+            }
             "attach" => {
                 let content = file()?;
                 let name = Path::new(needed("path")?)
@@ -382,6 +421,8 @@ impl Desk {
             LIST => {
                 let mut all = list();
                 if let Value::Array(all) = &mut all {
+                    let review = self.host.api.store().is_review(self.work)?;
+                    all.retain(|tool| review || tool["name"] != "judge");
                     all.extend(self.host.tools(self.work)?);
                 }
                 Ok(all.to_string())
@@ -396,7 +437,7 @@ impl Desk {
                 };
                 let repository = repository
                     .ok_or_else(|| Error::Refused("say which repository it is in".into()))?;
-                self.host.offer(self.work, repository)
+                self.host.offer(self.work, repository, self.line.as_deref())
             }
             other => self.host.use_ability(self.work, other, &call.with),
         }

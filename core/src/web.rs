@@ -196,6 +196,26 @@ enum Own {
     There {
         there: bool,
     },
+    /// Brings in a repository that is elsewhere.
+    BringIn {
+        url: String,
+        sends: Option<String>,
+    },
+    ChangeRemote {
+        repository: i64,
+        sends: String,
+    },
+    LookAgain {
+        repository: i64,
+    },
+    PutOnGithub {
+        repository: i64,
+    },
+    Github {
+        how: String,
+        #[serde(default)]
+        token: String,
+    },
     MakeBackup,
     RemoveBackup {
         id: String,
@@ -246,6 +266,33 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
             })
             .await;
         }
+        Own::BringIn { url, sends } => {
+            let (host, url, sends) = (server.host.clone(), url.clone(), sends.clone());
+            return slowly(move || {
+                crate::landing::bring_in(&host, &by, &url, sends.as_deref()).map(drop)
+            })
+            .await;
+        }
+        Own::ChangeRemote { repository, sends } => {
+            let (host, repository, sends) = (server.host.clone(), *repository, sends.clone());
+            return slowly(move || crate::landing::change(&host, &by, repository, &sends)).await;
+        }
+        Own::LookAgain { repository } => {
+            let (host, repository) = (server.host.clone(), *repository);
+            return slowly(move || {
+                let remote = host.api.store().remote(repository)?;
+                remote.map_or(Ok(()), |remote| crate::landing::sync(&host, &remote))
+            })
+            .await;
+        }
+        Own::PutOnGithub { repository } => {
+            let (host, repository) = (server.host.clone(), *repository);
+            return slowly(move || crate::landing::put_on_github(&host, &by, repository)).await;
+        }
+        Own::Github { how, token } => {
+            let (host, how, token) = (server.host.clone(), how.clone(), token.clone());
+            return slowly(move || crate::landing::sign_in(&host, &by, &how, &token)).await;
+        }
         Own::MakeBackup => {
             let host = server.host.clone();
             return slowly(move || {
@@ -276,6 +323,20 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
             if done.is_err() {
                 return answer(done);
             }
+            let url = server.api.store().to_bring_in(*question);
+            match url {
+                Err(error) => return answer(Err(error)),
+                Ok(None) => {}
+                Ok(Some(url)) => {
+                    let (host, question) = (server.host.clone(), *question);
+                    return slowly(move || {
+                        let id = crate::landing::bring_in(&host, &by, &url, None)?;
+                        let said = format!("Yes. It is repository {id}.");
+                        host.api.store().answer(&by, question, &said)
+                    })
+                    .await;
+                }
+            }
         }
         _ => {}
     }
@@ -289,6 +350,11 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         Own::SwitchAddOn { .. }
         | Own::RemoveAddOn { .. }
         | Own::MakeBackup
+        | Own::BringIn { .. }
+        | Own::ChangeRemote { .. }
+        | Own::LookAgain { .. }
+        | Own::PutOnGithub { .. }
+        | Own::Github { .. }
         | Own::TryNotify
         | Own::There { .. }
         | Own::RemoveBackup { .. }
@@ -607,6 +673,7 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "waits": store.waits()?.map(crate::store::Waits::name),
             "devices": store.devices(&by, secret(&headers).unwrap_or_default())?,
             "pushKey": push_key,
+            "github": crate::landing::signed_in(&store)?,
             "version": env!("CARGO_PKG_VERSION"),
             "canvas": { "phone": cards("phone")?, "wide": cards("wide")? },
         }))

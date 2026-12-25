@@ -102,6 +102,7 @@ export interface Me {
   allowance: { hours: Window | null; week: Window | null } | null;
   devices: { id: string; name: string | null; seenAt: number | null; here: boolean; kinds: string[] | null }[];
   pushKey: string;
+  github: "token" | "computer" | null;
   version: string; addOns: AddOn[]; name: string; theme: string; canvas: Record<string, unknown> }
 export async function me(): Promise<Me> {
   const answer = await fetch("/me", { headers });

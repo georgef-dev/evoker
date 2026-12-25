@@ -24,7 +24,7 @@ chooses which agents and how many.
 | **Chat** | The one place to say anything, with files and pictures, and where answers and questions come back |
 | **Agents** | One entry for each model: its account, its effort, and how many may work at once |
 | **Building** | Agents work in a sandbox, each on a copy of its own. What they make lives in a repository of its own |
-| **What you've made** | A plain list of your repositories: open one, change it, or remove it |
+| **What you've made** | A plain list of your repositories. Bring in one you have on GitHub: changes go back as pull requests, right away, or not at all |
 | **Proof** | Checks, a review by another agent, and formal models |
 | **Canvas** | A blank screen. Any card goes anywhere, at any size, arranged for each person and device |
 | **Themes** | How everything looks. Pick one, or make your own |
@@ -37,6 +37,7 @@ Proof works on anything the core builds.
 
 - For your own things, the lead decides what is worth proving, and you can ask for more.
 - The lead always says what was checked, and what was not.
+- You can have another agent review every change, in Settings. An add-on can ask for it with a rule.
 - A change to Evoker itself always passes its checks and a review by an agent on another model. A
   change to a limit also needs its formal model to hold.
 

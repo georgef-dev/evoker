@@ -21,7 +21,7 @@ fn host(data: &Path) -> Host {
 fn version(data: &Path, id: i64, file: &str, content: &str) -> String {
     let folder = tempfile::tempdir().unwrap();
     let to = folder.path().join("folder");
-    evoker::git::clone(data, id, &to).unwrap();
+    evoker::git::clone(data, id, None, &to).unwrap();
     std::fs::write(to.join(file), content).unwrap();
     let git = |args: &[&str]| {
         let done = Command::new("git")
@@ -43,8 +43,8 @@ fn version(data: &Path, id: i64, file: &str, content: &str) -> String {
         "-qm",
         "x",
     ]);
-    let bundle = git(&["bundle", "create", "-q", "-", "HEAD", "^origin/main"]);
-    evoker::git::submit(data, id, &bundle).unwrap()
+    let bundle = git(&["bundle", "create", "-q", "-", "HEAD", "^origin/HEAD"]);
+    evoker::git::submit(data, id, None, &bundle).unwrap()
 }
 
 #[test]

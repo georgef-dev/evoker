@@ -9,7 +9,7 @@ use crate::error::{Result, refused};
 use crate::runtime::Runtime;
 
 /// The numbers: a name, the least and most, and what holds when nothing is set.
-const NUMBERS: [(&str, i64, i64, Option<i64>); 7] = [
+const NUMBERS: [(&str, i64, i64, Option<i64>); 8] = [
     // The most one piece of work may cost before it asks, in cents.
     ("limit.work", 1, 10_000_000, Some(2500)),
     // The most one answer in the chat may cost.
@@ -24,6 +24,8 @@ const NUMBERS: [(&str, i64, i64, Option<i64>); 7] = [
     ("backup.hours", 0, 30 * 24, Some(24)),
     // Whether to make one before an add-on is installed or switched on.
     ("backup.addOns", 0, 1, Some(1)),
+    // The agent that reviews every change nobody else has reviewed.
+    ("review.agent", 1, i64::MAX, None),
 ];
 /// What every agent is told.
 const NOTE: &str = "note";
@@ -49,6 +51,16 @@ impl Store {
             "INSERT INTO settings VALUES (?1, ?2) ON CONFLICT DO UPDATE SET value = ?2",
             [name, value],
         )?;
+        Ok(())
+    }
+
+    /// Forgets how it signs in to GitHub, and keeps this instead.
+    pub fn change_login(&mut self, kept: &[(&str, &str)]) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM settings WHERE name LIKE 'github.%'", [])?;
+        for (name, value) in kept {
+            self.keep(name, value)?;
+        }
         Ok(())
     }
 

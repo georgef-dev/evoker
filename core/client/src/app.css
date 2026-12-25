@@ -68,7 +68,7 @@ summary { min-height: var(--tap); padding-block: var(--space-3); cursor: pointer
 main.whole { display: flex; flex-direction: column; max-width: none; height: calc(100dvh - env(safe-area-inset-top)); padding: 0; }
 .whole > .lede { padding-inline: var(--gutter); }
 
-.made { padding-block: var(--space-3); }
+.bring-in { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
 .icon[aria-current] { background: var(--raised); color: var(--ink); }
 .pages { display: flex; flex: 1; gap: var(--space-1); min-width: 0; margin-left: var(--space-2); overflow-x: auto; scrollbar-width: none; }
 .pages a { display: inline-flex; flex: none; align-items: center; min-height: var(--tap); padding-inline: var(--space-3); border-radius: var(--radius); color: var(--ink-soft); font-weight: 600; text-decoration: none; white-space: nowrap; }
