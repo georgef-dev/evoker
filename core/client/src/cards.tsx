@@ -55,9 +55,16 @@ function Chat() {
   const running = data?.allWork.nodes.filter(({ state, partOf }) => OPEN.includes(state) && !partOf) ?? [];
   const list = useRef<HTMLDivElement>(null);
   const low = useRef(true);
+  // Whatever comes at the end is seen, also a question, unless the person reads further up.
   useLayoutEffect(() => {
-    if (low.current) list.current!.scrollTop = list.current!.scrollHeight;
-  }, [last?.id, waits, running.length]);
+    const at = list.current!;
+    const observer = new ResizeObserver(() => {
+      if (low.current) at.scrollTop = at.scrollHeight;
+    });
+    observer.observe(at);
+    observer.observe(at.firstElementChild!);
+    return () => observer.disconnect();
+  }, []);
   const [text, setText] = useState(() => sessionStorage.getItem("draft") ?? "");
   const [why, setWhy] = useState("");
   useEffect(() => sessionStorage.setItem("draft", text), [text]);
@@ -77,6 +84,7 @@ function Chat() {
       <div class="chat-list" ref={list} tabIndex={0} role="log" aria-label="Chat" onScroll={({ currentTarget: at }) => {
         low.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40;
       }}>
+        <div>
         {data && !messages.length && <p class="lede">Say what you want made. An app, a change to something you have, or just a question.</p>}
         {messages.map(({ id, by, text, createdAt }) => {
           const mine = by.startsWith("person:");
@@ -93,6 +101,7 @@ function Chat() {
         ))}
         {waits && <p class="meta going"><span class="dot live" />Answering…</p>}
         <Questions />
+        </div>
       </div>
       {why && <p class="wrong" role="alert">{why}</p>}
       <form class="chat-box" onSubmit={(event) => {
