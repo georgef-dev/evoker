@@ -165,7 +165,7 @@ reason you read when installing:
 | `repositories.read` | See your repositories and their code |
 | `agents.read` | See your agents and what they cost |
 | `rules.set` | Set rules for how work is managed |
-| `network` | Reach the sites it names |
+| `network` | Reach the sites it names, through Evoker. Keys stay with Evoker and go only to their site |
 | `replace` | Take the place of the screen it names, such as the chat |
 | `<add-on>.read` | Read what another add-on stores |
 

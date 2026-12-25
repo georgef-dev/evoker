@@ -16,11 +16,13 @@ pub enum Permission {
     RepositoriesRead,
     AgentsRead,
     RulesSet,
+    /// Reach the sites its manifest names.
+    Network,
     /// Read what the add-on of this name stores.
     Stored(String),
 }
 
-const FIXED: [(&str, Permission); 8] = [
+const FIXED: [(&str, Permission); 9] = [
     ("chat.read", Permission::ChatRead),
     ("chat.speak", Permission::ChatSpeak),
     ("work.read", Permission::WorkRead),
@@ -29,6 +31,7 @@ const FIXED: [(&str, Permission); 8] = [
     ("repositories.read", Permission::RepositoriesRead),
     ("agents.read", Permission::AgentsRead),
     ("rules.set", Permission::RulesSet),
+    ("network", Permission::Network),
 ];
 /// What no add-on may be called: the first words of the permissions, and of what the core keeps.
 pub const TAKEN: [&str; 10] = [

@@ -168,6 +168,11 @@ enum Own {
         name: String,
         things: bool,
     },
+    SetKey {
+        add_on: String,
+        name: String,
+        value: String,
+    },
     SignOut,
 }
 
@@ -199,6 +204,11 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
     }
     let mut store = server.api.store();
     let done = match own {
+        Own::SetKey {
+            add_on,
+            name,
+            value,
+        } => store.set_key(&by, &add_on, &name, &value),
         Own::SwitchAddOn { .. } | Own::RemoveAddOn { .. } => Ok(()),
         Own::Answer { question, answer } => store.answer(&by, question, &answer),
         Own::StopWork { id } => store.stop_work(&by, id),
@@ -272,7 +282,17 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             .map(|add_on| {
                 let manifest = &add_on.manifest;
                 let wants: Vec<String> = manifest.wants.iter().map(crate::host::in_words).collect();
+                let given = store.keys(&manifest.name).unwrap_or_default();
+                let keys: Vec<serde_json::Value> = manifest
+                    .keys
+                    .iter()
+                    .map(|key| {
+                        let there = given.iter().any(|one| one.name == key.name && one.site == key.site);
+                        json!({ "name": key.name, "title": key.title, "site": key.site, "help": key.help, "given": there })
+                    })
+                    .collect();
                 json!({
+                    "keys": keys,
                     "name": manifest.name,
                     "title": if manifest.title.is_empty() { &manifest.name } else { &manifest.title },
                     "on": add_on.on,
@@ -337,7 +357,7 @@ async fn screen(uri: axum::http::Uri) -> Response {
 
 /// What a frame of an add-on may load: its own files, and Evoker's look. It reaches nothing else.
 const FRAME_POLICY: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; \
-    style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: IMAGES; font-src 'self' data:; \
     connect-src 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'self'; \
     sandbox allow-scripts allow-forms allow-modals";
 
@@ -365,12 +385,29 @@ async fn add_on_file(
     let Some(content) = read() else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    // Pictures of the sites it may reach anyway.
+    let images: Vec<String> = add_on
+        .manifest
+        .sites()
+        .iter()
+        .map(|site| {
+            if site == "*" {
+                "https:".into()
+            } else {
+                format!("https://{site}")
+            }
+        })
+        .collect();
+    let images = images.join(" ");
     let kind = mime_guess::from_path(&file).first_or_octet_stream();
     (
         [
             (header::CONTENT_TYPE, kind.to_string()),
             (header::CACHE_CONTROL, "no-cache".to_owned()),
-            (header::CONTENT_SECURITY_POLICY, FRAME_POLICY.to_owned()),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                FRAME_POLICY.replace("IMAGES", &images),
+            ),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
             (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".to_owned()),
         ],

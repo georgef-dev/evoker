@@ -249,3 +249,58 @@ fn an_add_on_wakes_at_a_time_and_only_itself() {
     store.told("notes", 0, &due, None).unwrap();
     assert!(store.due_timers("notes").unwrap().is_empty());
 }
+
+#[test]
+fn a_program_reaches_only_what_the_person_allowed() {
+    let place = place();
+    // It keeps what it was told as a note.
+    let program = r#"cat > program.mjs <<'E'
+import { execFileSync } from "node:child_process";
+const run = (what, input) => execFileSync("evoker", [what], { input: JSON.stringify(input) }).toString();
+const said = ["https://other.com/", "https://api.example.com/?k={{token}}"].map((url) => JSON.parse(run("fetch", { url })).error);
+const query = "mutation ($input: notes_NoteInput!) { notes_putNote(input: $input) { id } }";
+run("ask", { query, variables: { input: { text: said.join(" | "), done: true } } });
+E
+"#;
+    let said = "{ notes_notes { nodes { text } } }";
+    place.version(program);
+    place.host.offer(None, 1).unwrap();
+    place.say_yes();
+    let not_allowed = "the add-on notes needs the permission network";
+    place.until(
+        said,
+        "/notes_notes/nodes/0/text",
+        &json!(format!("{not_allowed} | {not_allowed}")),
+    );
+
+    place.version(&format!(r#"{program}
+sed -i 's/"wants": \[/"keys": [{{ "name": "token", "title": "Key", "site": "api.example.com" }}], "wants": [ {{ "permission": "network", "sites": ["api.example.com"], "why": "To look" }},/' evoker.json"#));
+    place.host.offer(None, 1).unwrap();
+    let asked = place
+        .ask("{ questions(first: 1) { nodes { text } } }")
+        .to_string();
+    assert!(
+        asked.contains("reach api.example.com, and send it what it knows"),
+        "{asked}"
+    );
+    place.say_yes();
+    place.until(said, "/notes_notes/nodes/0/text", &json!(
+        "it may not reach other.com: only api.example.com | the person has not given the key token yet, in Settings"));
+
+    let mut store = place.host.api.store();
+    let program = store
+        .add_on("notes")
+        .unwrap()
+        .unwrap()
+        .caller(true)
+        .unwrap();
+    assert!(
+        store.set_key(&program, "notes", "token", "x").is_err(),
+        "only a person gives one"
+    );
+    assert!(store.set_key(&PERSON, "notes", "other", "x").is_err());
+    store.set_key(&PERSON, "notes", "token", "s3cret").unwrap();
+    assert_eq!(store.keys("notes").unwrap()[0].site, "api.example.com");
+    store.uninstall(&PERSON, "notes", false).unwrap();
+    assert!(store.keys("notes").unwrap().is_empty());
+}

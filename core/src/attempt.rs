@@ -21,7 +21,7 @@ use crate::store::{Outcome, Store};
 /// What a pretend turn costs.
 const COST: i64 = 10;
 
-pub fn run(folder: &Path, port: u16, agent: Option<String>) -> Result<()> {
+pub fn run(folder: &Path, port: u16, agent: Option<String>, web: Option<String>) -> Result<()> {
     let folder = folder.canonicalize()?;
     let data = tempfile::tempdir()?;
     let mut store = Store::open(&data.path().join("evoker.db"))?;
@@ -32,7 +32,9 @@ pub fn run(folder: &Path, port: u16, agent: Option<String>) -> Result<()> {
     let text = std::fs::read_to_string(folder.join("evoker.json"))
         .map_err(|_| Error::Missing(format!("evoker.json in {}", folder.display())))?;
     let api = Arc::new(Api::new(store, &[])?);
-    let host = Arc::new(Host::new(api.clone(), data.path(), Some(folder.clone()))?);
+    let mut host = Host::new(api.clone(), data.path(), Some(folder.clone()))?;
+    host.pretend_web = web;
+    let host = Arc::new(host);
     let manifest = host.check(&text, |file| folder.join(file).is_file())?;
     api.store().install(&person, &text, repository, "tried")?;
     api.reload()?;
@@ -142,7 +144,7 @@ fn pretend(host: &Arc<Host>, agent: Option<&str>) -> Result<()> {
     }
 }
 
-fn play(command: &str, told: &Value) -> Result<String> {
+pub(crate) fn play(command: &str, told: &Value) -> Result<String> {
     let mut child = Command::new("sh")
         .args(["-c", command])
         .stdin(Stdio::piped())
@@ -153,7 +155,9 @@ fn play(command: &str, told: &Value) -> Result<String> {
     }
     let output = child.wait_with_output()?;
     if !output.status.success() {
-        return Err(Error::Refused("the pretend agent failed".into()));
+        return Err(Error::Refused(
+            "what plays the agent or the internet failed".into(),
+        ));
     }
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }

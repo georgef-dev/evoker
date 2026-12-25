@@ -63,7 +63,12 @@ enum Command {
         /// A command that plays the agent: it gets the work on its input, and prints its answer.
         #[arg(long)]
         agent: Option<String>,
+        /// A command that plays the internet: it gets the request, and prints { "status", "body" }.
+        #[arg(long)]
+        web: Option<String>,
     },
+    /// Reach a site, from the program of an add-on. Without an address, the request is read as JSON.
+    Fetch { url: Option<String> },
     /// Pass a request to the API, from the program of an add-on.
     Ask { query: Option<String> },
     /// An agent's tools, in its sandbox.
@@ -86,6 +91,10 @@ fn run(cli: Cli) -> Result<()> {
         let socket = std::env::var_os(evoker::sandbox::SOCKET).unwrap_or_default();
         return evoker::tools::relay(&PathBuf::from(socket));
     }
+    if let Command::Fetch { url } = cli.command {
+        let socket = std::env::var_os(evoker::sandbox::SOCKET).unwrap_or_default();
+        return evoker::host::fetch(&PathBuf::from(socket), url);
+    }
     if let Command::Ask { query } = cli.command {
         let socket = std::env::var_os(evoker::sandbox::SOCKET).unwrap_or_default();
         return evoker::host::pass_on(&PathBuf::from(socket), query);
@@ -94,16 +103,17 @@ fn run(cli: Cli) -> Result<()> {
         folder,
         port,
         agent,
+        web,
     } = cli.command
     {
-        return evoker::attempt::run(&folder, port, agent);
+        return evoker::attempt::run(&folder, port, agent, web);
     }
     evoker::private::create_dir_all(&cli.data)?;
     let mut store = Store::open(&cli.data.join("evoker.db"))?;
     // Whoever can run this has the host, and all of Evoker with it.
     let host = Caller::Person(0);
     match cli.command {
-        Command::Tools | Command::Ask { .. } | Command::Try { .. } => {}
+        Command::Tools | Command::Ask { .. } | Command::Fetch { .. } | Command::Try { .. } => {}
         Command::Invite { name, url } => {
             let code = store.invite(&name)?;
             println!("{}/sign-in/{code}", url.trim_end_matches('/'));

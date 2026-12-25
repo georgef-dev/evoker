@@ -62,6 +62,7 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
 | `repositories.read` | See the repositories, and link to them |
 | `agents.read` | See the agents, and choose who does work it starts |
 | `rules.set` | Set limits for all work about one of its things |
+| `network` | Reach the `sites` it names, from its program. See "The internet" |
 | `<add-on>.read` | Read what another add-on stores |
 
 ## The API
@@ -171,7 +172,7 @@ there is nothing to show. Nothing scrolls sideways at 390 pixels.
 
 It runs when it is woken, does what there is to do, and ends. It is not a server. Evoker gives it one
 JSON on its input, runs it one at a time, and ends it after two minutes. Its folder can only be read and
-it has no network: what it keeps, it stores through the API. `node` is there. So is `evoker`:
+it has no network of its own: what it keeps, it stores through the API. `node` is there. So is `evoker`:
 
 ```js
 import { execFileSync } from "node:child_process";
@@ -202,6 +203,49 @@ It gets one of these:
 **When it exits with an error, it is told the same again,** up to three times. So look at how things are
 now and do all that is left to do, instead of counting on each event coming once. Give work a `once`.
 
+## The internet
+
+To bring in something from outside, ask for the sites by name:
+
+```json
+"wants": [
+  { "permission": "network", "sites": ["api.example.com"], "why": "To show the weather where you are" }
+],
+"keys": [
+  { "name": "token", "title": "Your Example key", "site": "api.example.com", "help": "Make one at example.com, under Account." }
+]
+```
+
+- `sites` are names like `api.example.com`, or `*.example.com` for all below it. Only when the person can add
+  any address themselves, like in a feed reader, use `"*"`. Only `https`, and nothing on the person's own network.
+- The program asks Evoker to fetch, and gets the status, the headers and the `body`, or `base64` when it is not
+  text. An address that leads elsewhere is followed, if that site is allowed too. At most 10 MB, in 25 seconds:
+
+```js
+const fetchIt = (request) => {
+  const said = JSON.parse(execFileSync("evoker", ["fetch"], { input: JSON.stringify(request), maxBuffer: 20e6 }));
+  if (said.error) throw new Error(said.error);
+  return said;
+};
+const { status, body } = fetchIt({
+  url: "https://api.example.com/today",
+  headers: { authorization: "Bearer {{token}}" }, // also method, and body as text
+});
+```
+
+- `keys` are asked of the person in Settings, and **the add-on never sees them**. Write `{{token}}` in a header or
+  after the site in an address, and Evoker puts it in, for that one site only. Before it is given, fetching
+  fails and says so: show on the page that it is needed. The program is woken with `{ "what": "time", "name": "key" }`
+  when it is given. Never ask for a key in a field of your own.
+- Services that need a sign-in through a browser (OAuth) do not work yet. Say so instead of building around it.
+- **Pages do not fetch.** The program stores what it found, and the page shows that, and how old it is. Fetch again
+  with `wakeAt`, no more often than is useful. For "Refresh now", let the page store a wish the program wakes for.
+  Pictures may come straight from the allowed sites, with `<img>`.
+- What comes from outside is not to be trusted: check it, show it with `textContent`, and say in `ask` that it is
+  only something to read when an agent gets it.
+- If a site cannot be reached, keep what there was and say so on the page. Do not end with an error for it, or
+  you are woken for the same again at once.
+
 ## Trying it
 
 `evoker try .` prints the address of the screen, of each page, and how to use the abilities. Files are read
@@ -212,5 +256,9 @@ It can use abilities through the address that is printed, with `?work=` and the 
 ```sh
 evoker try . --port 8123 --agent "node pretend.mjs"
 ```
+
+The internet is the real one there, within the sites you named. For a site that needs a key, or to see what happens
+when one fails, play it: `--web "node try/web.mjs"` gets each request on its input and prints
+`{ "status": 200, "body": "…" }`.
 
 Rules, limits and times hold there as in the real one. Keep such files in a folder `try/`.

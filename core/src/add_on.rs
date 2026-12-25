@@ -38,6 +38,21 @@ pub struct Manifest {
     pub program: Option<Program>,
     #[serde(default)]
     pub wants: Vec<Want>,
+    #[serde(default)]
+    pub keys: Vec<KeyFor>,
+}
+
+/// A key for a service outside, which the person gives in the settings. The add-on never sees it.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeyFor {
+    pub name: String,
+    pub title: String,
+    /// The only site it goes to.
+    pub site: String,
+    /// Where the person gets one.
+    #[serde(default)]
+    pub help: String,
 }
 
 /// A piece for the canvas: a web page in the add-on's folder.
@@ -90,6 +105,8 @@ pub struct Want {
     pub may: Option<String>,
     #[serde(default)]
     pub limit_cents: Option<i64>,
+    #[serde(default)]
+    pub sites: Vec<String>,
 }
 
 /// Lowercase letters and digits, starting with a letter. With no `_` in it, no two add-ons can
@@ -173,11 +190,47 @@ impl Manifest {
             {
                 return refused("work.start needs limitCents, and may: READ or CHANGE");
             }
+            if (want.permission == "network") == want.sites.is_empty() {
+                return refused("network needs sites, and nothing else has them");
+            }
+            if let Some(site) = want
+                .sites
+                .iter()
+                .find(|site| !crate::outside::is_site(site))
+            {
+                return refused(format!(
+                    "{site:?} is not a site: write it like api.example.com"
+                ));
+            }
             if !starts && (want.limit_cents.is_some() || want.may.is_some()) {
                 return refused("only work.start has limitCents and may");
             }
         }
+        let sites = self.sites();
+        let mut names = BTreeSet::new();
+        for key in &self.keys {
+            if !is_word(&key.name, |c| c.is_ascii_lowercase()) || !names.insert(&key.name) {
+                return refused(format!(
+                    "{:?} cannot be the name of a key, or is there twice",
+                    key.name
+                ));
+            }
+            if key.site.contains('*') || !sites.contains(&key.site) {
+                return refused(format!(
+                    "the key {} is for one site, which network names",
+                    key.name
+                ));
+            }
+        }
         Ok(())
+    }
+
+    /// The sites it may reach.
+    pub fn sites(&self) -> Vec<String> {
+        self.wants
+            .iter()
+            .flat_map(|want| want.sites.clone())
+            .collect()
     }
 
     /// What a person allowed about starting work: the most one may cost, and whether to change.

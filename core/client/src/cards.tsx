@@ -264,6 +264,21 @@ function AddAgent({ done }: { done: () => void }) {
   );
 }
 
+/** A key for a service outside. What was given is never shown again. */
+function KeyField({ addOn, of, renew }: { addOn: string; of: AddOn["keys"][number]; renew: () => Promise<void> }) {
+  const [value, setValue] = useState("");
+  const save = (value: string) => own({ do: "setKey", addOn, name: of.name, value }).then(() => { setValue(""); return renew(); });
+  return (
+    <div class="fields key">
+      <label>{of.title}
+        <input type="password" autocomplete="off" value={value} placeholder={of.given ? "Given" : "Paste it here"} onInput={(event) => setValue(event.currentTarget.value)} />
+      </label>
+      {value.trim() ? <Do solid what={() => save(value)}>Save</Do> : of.given && <Do what={() => save("")}>Forget</Do>}
+      <p class="meta">Goes only to {of.site}. The add-on never sees it.{of.help && ` ${of.help}`}</p>
+    </div>
+  );
+}
+
 function AddOnRow({ addOn, renew }: { addOn: AddOn; renew: () => Promise<void> }) {
   const [removing, setRemoving] = useState(false);
   const act = (what: Parameters<typeof own>[0]) => own(what).then(renew);
@@ -272,6 +287,7 @@ function AddOnRow({ addOn, renew }: { addOn: AddOn; renew: () => Promise<void> }
     <li class="agent">
       <h3>{addOn.title}{!addOn.on && <span class="meta"> · off</span>}</h3>
       {!!addOn.wants.length && <p class="meta">May {addOn.wants.join(", ")}.</p>}
+      {addOn.keys.map((key) => <KeyField key={key.name} addOn={addOn.name} of={key} renew={renew} />)}
       {addOn.why && <p class="wrong">Its program failed: {addOn.why}</p>}
       {removing ? <>
         <p>Remove {addOn.title}, and what it stored?</p>

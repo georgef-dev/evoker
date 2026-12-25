@@ -14,8 +14,9 @@ use serde_json::{Value, json};
 
 use crate::add_on::Manifest;
 use crate::api::Api;
-use crate::caller::Caller;
+use crate::caller::{Caller, Permission};
 use crate::error::{Error, Result, refused};
+use crate::outside::Fetch;
 use crate::sandbox::Sandbox;
 use crate::store::Installed;
 
@@ -28,6 +29,8 @@ pub struct Host {
     pub data: PathBuf,
     /// The folder of the one add-on that is only being tried, in the sandbox of whoever tries it.
     trying: Option<PathBuf>,
+    /// Where one is tried, a command that plays the internet.
+    pub pretend_web: Option<String>,
     /// The add-ons whose programs were woken and have not ended.
     awake: Mutex<HashSet<String>>,
     /// One run at a time for each add-on.
@@ -42,6 +45,7 @@ impl Host {
             api,
             data,
             trying,
+            pretend_web: None,
             awake: Mutex::default(),
             turns: Mutex::default(),
         })
@@ -264,7 +268,10 @@ impl Host {
                 .join(format!("add-on-{}", add_on.manifest.name)),
         };
         let (api, caller) = (self.api.clone(), add_on.caller(true)?);
-        let _serving = sandbox.serve(move |stream| answer(&api, &caller, stream))?;
+        let (sites, pretend) = (add_on.manifest.sites(), self.pretend_web.clone());
+        let _serving = sandbox.serve(move |stream| {
+            answer(&api, &caller, &sites, pretend.as_deref(), stream);
+        })?;
         let mut command = Command::new(&program.run[0]);
         command.args(&program.run[1..]);
         let mut command = if self.trying.is_none() {
@@ -360,6 +367,10 @@ pub fn in_words(want: &crate::add_on::Want) -> String {
         "work.steer" => "stop work it did not start".into(),
         "repositories.read" => "see everything you have made".into(),
         "agents.read" => "see your agents".into(),
+        "network" if want.sites.iter().any(|site| site == "*") => {
+            "reach any site on the internet, and send it what it knows".into()
+        }
+        "network" => format!("reach {}, and send it what it knows", want.sites.join(", ")),
         "rules.set" => "set limits for the work it starts".into(),
         other => format!(
             "read what the add-on {} stores",
@@ -369,13 +380,44 @@ pub fn in_words(want: &crate::add_on::Want) -> String {
 }
 
 /// Answers a request to the API from a program in its sandbox.
-fn answer(api: &Api, caller: &Caller, mut stream: UnixStream) {
+fn answer(
+    api: &Api,
+    caller: &Caller,
+    sites: &[String],
+    pretend: Option<&str>,
+    mut stream: UnixStream,
+) {
     let mut asked = Vec::new();
     if (&mut stream)
         .take(4 * 1024 * 1024)
         .read_to_end(&mut asked)
         .is_err()
     {
+        return;
+    }
+    #[derive(serde::Deserialize)]
+    struct Out {
+        fetch: Fetch,
+    }
+    if let Ok(asked) = serde_json::from_slice::<Value>(&asked)
+        && asked.get("fetch").is_some()
+    {
+        let answer = serde_json::from_value::<Out>(asked.clone())
+            .map_err(Error::from)
+            .and_then(|out| {
+                caller.check(&Permission::Network)?;
+                if let Some(command) = pretend {
+                    let said = crate::attempt::play(command, &asked["fetch"])?;
+                    return Ok(serde_json::from_str(&said)?);
+                }
+                let Caller::AddOn { name, .. } = caller else {
+                    return refused("only an add-on");
+                };
+                let keys = api.store().keys(name)?;
+                crate::outside::fetch(&out.fetch, sites, &keys)
+            })
+            .unwrap_or_else(|error| json!({ "error": error.to_string() }));
+        let _ = stream.write_all(answer.to_string().as_bytes());
         return;
     }
     let answer = serde_json::from_slice::<async_graphql::Request>(&asked)
@@ -402,6 +444,19 @@ pub fn pass_on(socket: &Path, query: Option<String>) -> Result<()> {
         Some(query) => json!({ "query": query }).to_string(),
         None => std::io::read_to_string(std::io::stdin())?,
     };
+    send(socket, &asked)
+}
+
+/// Runs in a sandbox: has Evoker reach a site, and prints what it answered.
+pub fn fetch(socket: &Path, url: Option<String>) -> Result<()> {
+    let asked: Value = match url {
+        Some(url) => json!({ "url": url }),
+        None => serde_json::from_str(&std::io::read_to_string(std::io::stdin())?)?,
+    };
+    send(socket, &json!({ "fetch": asked }).to_string())
+}
+
+fn send(socket: &Path, asked: &str) -> Result<()> {
     let mut stream = UnixStream::connect(socket)?;
     stream.write_all(asked.as_bytes())?;
     stream.shutdown(std::net::Shutdown::Write)?;

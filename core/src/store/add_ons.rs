@@ -8,6 +8,7 @@ use super::{Event, NOW, Store, record};
 use crate::add_on::Manifest;
 use crate::caller::{Caller, Permission};
 use crate::error::{Error, Result, refused};
+use crate::outside::Key;
 
 /// After this many runs in a row that broke, a program is not told of the same things again.
 const MAX_BROKE: i64 = 3;
@@ -169,6 +170,9 @@ impl Store {
             if !manifest.cards.is_empty() {
                 text += " The pencil puts its cards on your screen.";
             }
+            if !manifest.keys.is_empty() {
+                text += " It needs a key from you, in Settings.";
+            }
             super::work::message(tx, "evoker", &text)?;
             record(tx, by, "add-on.changed", "AddOn", 0)
         })?;
@@ -191,6 +195,50 @@ impl Store {
         })
     }
 
+    /// Keeps a key for a service outside, or with nothing in it forgets the one there was.
+    pub fn set_key(&mut self, by: &Caller, add_on: &str, name: &str, value: &str) -> Result<()> {
+        super::work::person(by)?;
+        let found = self.add_on(add_on)?;
+        let key = found
+            .iter()
+            .flat_map(|found| &found.manifest.keys)
+            .find(|key| key.name == name)
+            .ok_or_else(|| Error::Missing(format!("key {name} of {add_on}")))?;
+        let value = value.trim();
+        self.write(|tx| {
+            tx.execute(
+                "DELETE FROM keys WHERE add_on = ? AND name = ?",
+                [add_on, name],
+            )?;
+            if !value.is_empty() {
+                tx.execute(
+                    "INSERT INTO keys VALUES (?, ?, ?, ?)",
+                    [add_on, name, &key.site, value],
+                )?;
+                // Its program was waiting for this.
+                tx.execute(
+                    &format!("INSERT INTO timers VALUES (?, 'key', {NOW}) ON CONFLICT DO NOTHING"),
+                    [add_on],
+                )?;
+            }
+            record(tx, by, "add-on.changed", "AddOn", 0)
+        })
+    }
+
+    pub fn keys(&self, add_on: &str) -> Result<Vec<Key>> {
+        Ok(self
+            .conn
+            .prepare_cached("SELECT name, site, value FROM keys WHERE add_on = ?")?
+            .query_map([add_on], |row| {
+                Ok(Key {
+                    name: row.get(0)?,
+                    site: row.get(1)?,
+                    value: row.get(2)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Takes an add-on away. What it stored goes only when the person says so.
     pub fn uninstall(&mut self, by: &Caller, name: &str, with_things: bool) -> Result<()> {
         super::work::person(by)?;
@@ -199,6 +247,7 @@ impl Store {
                 "DELETE FROM add_ons WHERE name = ?",
                 "DELETE FROM timers WHERE add_on = ?",
                 "DELETE FROM rules WHERE add_on = ?",
+                "DELETE FROM keys WHERE add_on = ?",
             ] {
                 tx.execute(sql, [name])?;
             }
