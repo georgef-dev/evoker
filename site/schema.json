@@ -1,0 +1,2385 @@
+[
+ {
+  "kind": "OBJECT",
+  "name": "Agent",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "name",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "runtime",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "connector",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "model",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "effort",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "atOnce",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Int",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "leads",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "retired",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "pausedUntil",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
+    "name": "spentWeekCents",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Int",
+      "ofType": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "AgentPage",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "nodes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "LIST",
+      "name": null,
+      "ofType": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "OBJECT",
+        "name": "Agent"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "next",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "Artifact",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "work",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Work",
+     "ofType": null
+    }
+   },
+   {
+    "name": "name",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "bytes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Int",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "createdAt",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Time",
+      "ofType": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "ArtifactPage",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "nodes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "LIST",
+      "name": null,
+      "ofType": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "OBJECT",
+        "name": "Artifact"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "next",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "SCALAR",
+  "name": "Boolean",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": null
+ },
+ {
+  "kind": "ENUM",
+  "name": "Check",
+  "enumValues": [
+   {
+    "name": "TESTS"
+   },
+   {
+    "name": "REVIEW"
+   },
+   {
+    "name": "MODEL"
+   },
+   {
+    "name": "NONE"
+   }
+  ],
+  "inputFields": null,
+  "fields": null
+ },
+ {
+  "kind": "OBJECT",
+  "name": "Event",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "at",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Time",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "by",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "what",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "type",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "thing",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "File",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "message",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Message",
+     "ofType": null
+    }
+   },
+   {
+    "name": "name",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "bytes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Int",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "createdAt",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Time",
+      "ofType": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "FilePage",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "nodes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "LIST",
+      "name": null,
+      "ofType": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "OBJECT",
+        "name": "File"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "next",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "SCALAR",
+  "name": "Float",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": null
+ },
+ {
+  "kind": "SCALAR",
+  "name": "ID",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": null
+ },
+ {
+  "kind": "SCALAR",
+  "name": "Int",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": null
+ },
+ {
+  "kind": "ENUM",
+  "name": "May",
+  "enumValues": [
+   {
+    "name": "READ"
+   },
+   {
+    "name": "CHANGE"
+   }
+  ],
+  "inputFields": null,
+  "fields": null
+ },
+ {
+  "kind": "OBJECT",
+  "name": "Message",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "by",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "text",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "files",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "FilePage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "createdAt",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Time",
+      "ofType": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "MessagePage",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "nodes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "LIST",
+      "name": null,
+      "ofType": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "OBJECT",
+        "name": "Message"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "next",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "Mutation",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "notify",
+    "args": [
+     {
+      "name": "title",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "String",
+        "ofType": null
+       }
+      }
+     },
+     {
+      "name": "text",
+      "type": {
+       "kind": "SCALAR",
+       "name": "String",
+       "ofType": null
+      }
+     },
+     {
+      "name": "open",
+      "type": {
+       "kind": "SCALAR",
+       "name": "String",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "stopWork",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "OBJECT",
+      "name": "Work",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "setRule",
+    "args": [
+     {
+      "name": "about",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "INPUT_OBJECT",
+        "name": "ThingInput",
+        "ofType": null
+       }
+      }
+     },
+     {
+      "name": "limitCents",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "atOnce",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "reviewers",
+      "type": {
+       "kind": "LIST",
+       "name": null,
+       "ofType": {
+        "kind": "NON_NULL",
+        "name": null,
+        "ofType": {
+         "kind": "SCALAR",
+         "name": "ID",
+         "ofType": null
+        }
+       }
+      }
+     },
+     {
+      "name": "needs",
+      "type": {
+       "kind": "LIST",
+       "name": null,
+       "ofType": {
+        "kind": "NON_NULL",
+        "name": null,
+        "ofType": {
+         "kind": "ENUM",
+         "name": "Check",
+         "ofType": null
+        }
+       }
+      }
+     },
+     {
+      "name": "hold",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Boolean",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "release",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "OBJECT",
+      "name": "Work",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "sendBack",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     },
+     {
+      "name": "why",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "String",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "OBJECT",
+      "name": "Work",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "wakeAt",
+    "args": [
+     {
+      "name": "name",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "String",
+        "ofType": null
+       }
+      }
+     },
+     {
+      "name": "at",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Time",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "newRepository",
+    "args": [
+     {
+      "name": "name",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "String",
+        "ofType": null
+       }
+      }
+     },
+     {
+      "name": "about",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "String",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "say",
+    "args": [
+     {
+      "name": "text",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "String",
+        "ofType": null
+       }
+      }
+     },
+     {
+      "name": "files",
+      "type": {
+       "kind": "LIST",
+       "name": null,
+       "ofType": {
+        "kind": "NON_NULL",
+        "name": null,
+        "ofType": {
+         "kind": "SCALAR",
+         "name": "ID",
+         "ofType": null
+        }
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "startWork",
+    "args": [
+     {
+      "name": "input",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "INPUT_OBJECT",
+        "name": "StartWork",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "OBJECT",
+      "name": "Work",
+      "ofType": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "Proof",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "work",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Work",
+     "ofType": null
+    }
+   },
+   {
+    "name": "claim",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "how",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "ENUM",
+      "name": "Check",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "held",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Boolean",
+     "ofType": null
+    }
+   },
+   {
+    "name": "evidence",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "createdAt",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Time",
+      "ofType": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "ProofPage",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "nodes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "LIST",
+      "name": null,
+      "ofType": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "OBJECT",
+        "name": "Proof"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "next",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "Query",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "agent",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Agent",
+     "ofType": null
+    }
+   },
+   {
+    "name": "agents",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "AgentPage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "artifact",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Artifact",
+     "ofType": null
+    }
+   },
+   {
+    "name": "artifacts",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "ArtifactPage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "file",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "File",
+     "ofType": null
+    }
+   },
+   {
+    "name": "files",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "FilePage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "message",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Message",
+     "ofType": null
+    }
+   },
+   {
+    "name": "messages",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "MessagePage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "proof",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Proof",
+     "ofType": null
+    }
+   },
+   {
+    "name": "allProof",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "ProofPage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "question",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Question",
+     "ofType": null
+    }
+   },
+   {
+    "name": "questions",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "QuestionPage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "repository",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Repository",
+     "ofType": null
+    }
+   },
+   {
+    "name": "repositories",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "RepositoryPage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "work",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Work",
+     "ofType": null
+    }
+   },
+   {
+    "name": "allWork",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "WorkPage",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "Question",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "work",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Work",
+     "ofType": null
+    }
+   },
+   {
+    "name": "by",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "text",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "choices",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "LIST",
+      "name": null,
+      "ofType": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "String"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "needsYes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "answer",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "createdAt",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Time",
+      "ofType": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "QuestionPage",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "nodes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "LIST",
+      "name": null,
+      "ofType": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "OBJECT",
+        "name": "Question"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "next",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "Repository",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "name",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "about",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "createdAt",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Time",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "url",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "sends",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "problem",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "work",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "WorkPage",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "RepositoryPage",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "nodes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "LIST",
+      "name": null,
+      "ofType": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "OBJECT",
+        "name": "Repository"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "next",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "INPUT_OBJECT",
+  "name": "StartWork",
+  "enumValues": null,
+  "inputFields": [
+   {
+    "name": "title",
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "once",
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "agent",
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   },
+   {
+    "name": "ask",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "may",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "ENUM",
+      "name": "May",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "limitCents",
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
+    "name": "repository",
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   },
+   {
+    "name": "about",
+    "type": {
+     "kind": "INPUT_OBJECT",
+     "name": "ThingInput",
+     "ofType": null
+    }
+   }
+  ],
+  "fields": null
+ },
+ {
+  "kind": "SCALAR",
+  "name": "String",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": null
+ },
+ {
+  "kind": "OBJECT",
+  "name": "Subscription",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "events",
+    "args": [
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "OBJECT",
+      "name": "Event",
+      "ofType": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "kind": "UNION",
+  "name": "Thing",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": null
+ },
+ {
+  "kind": "INPUT_OBJECT",
+  "name": "ThingInput",
+  "enumValues": null,
+  "inputFields": [
+   {
+    "name": "type",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "id",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   }
+  ],
+  "fields": null
+ },
+ {
+  "kind": "SCALAR",
+  "name": "Time",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": null
+ },
+ {
+  "kind": "OBJECT",
+  "name": "Work",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "title",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "ask",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "state",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "ENUM",
+      "name": "WorkState",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "may",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "ENUM",
+      "name": "May",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "by",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "agent",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Agent",
+     "ofType": null
+    }
+   },
+   {
+    "name": "repository",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Repository",
+     "ofType": null
+    }
+   },
+   {
+    "name": "about",
+    "args": [],
+    "type": {
+     "kind": "UNION",
+     "name": "Thing",
+     "ofType": null
+    }
+   },
+   {
+    "name": "partOf",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Work",
+     "ofType": null
+    }
+   },
+   {
+    "name": "parts",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "WorkPage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "limitCents",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Int",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "spentCents",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Int",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "answer",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "proof",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "ProofPage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "artifacts",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "ArtifactPage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "questions",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "QuestionPage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "createdAt",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Time",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "startedAt",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Time",
+     "ofType": null
+    }
+   },
+   {
+    "name": "endedAt",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Time",
+     "ofType": null
+    }
+   },
+   {
+    "name": "link",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "reviews",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Work",
+     "ofType": null
+    }
+   },
+   {
+    "name": "waitsFor",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "WorkPage",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "nodes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "LIST",
+      "name": null,
+      "ofType": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "OBJECT",
+        "name": "Work"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "next",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "ENUM",
+  "name": "WorkState",
+  "enumValues": [
+   {
+    "name": "WAITING"
+   },
+   {
+    "name": "WORKING"
+   },
+   {
+    "name": "ASKING"
+   },
+   {
+    "name": "HELD"
+   },
+   {
+    "name": "DONE"
+   },
+   {
+    "name": "FAILED"
+   },
+   {
+    "name": "STOPPED"
+   }
+  ],
+  "inputFields": null,
+  "fields": null
+ }
+]

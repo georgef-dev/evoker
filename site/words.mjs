@@ -1,0 +1,122 @@
+// What the API page says about each thing in the schema. build.mjs stops when something in the schema is
+// not described here, or something here is no longer in the schema.
+
+export const types = {
+  Work: ["Something being done: what was asked, how it stands, what it may cost and did cost. Work can have parts.", "work.read"],
+  Repository: ["Something lasting that agents build or change: an app, a script, an add-on.", "repositories.read"],
+  Message: ["Something said in the chat, by a person, the lead, an add-on or Evoker itself.", "chat.read"],
+  File: ["A file or picture somebody gave with a message.", "chat.read"],
+  Agent: ["Somebody with a name who uses a model.", "agents.read"],
+  Question: ["Something that waits for a person.", "work.read"],
+  Proof: ["What is claimed about work, how it was checked, and whether it held. “Not checked” is a result too.", "work.read"],
+  Artifact: ["A file that a piece of work hands back, such as a report or a screenshot.", "work.read"],
+  Event: ["Something that happened.", null],
+  StartWork: ["What startWork takes.", null],
+  ThingInput: ["Points to one thing of any type, such as { type: \"notes_Note\", id: 3 }.", null],
+  WorkState: ["How work stands.", null],
+  May: ["What work may do.", null],
+  Check: ["How a claim was checked.", null],
+};
+
+export const fields = {
+  Work: {
+    id: "", title: "A few plain words.", ask: "All that was asked, as the agent reads it.", state: "How it stands.",
+    may: "Whether it may change its repository.", by: "Who started it, such as person:1, lead or add-on:notes.",
+    agent: "Who does it.", repository: "What it is done in.", about: "The thing it was started for, of any type.",
+    partOf: "The work it is a part of.", parts: "Its own parts.", limitCents: "The most it may cost, with its parts.",
+    spentCents: "What it cost so far.", answer: "What the agent said at the end, in Markdown.",
+    proof: "What was checked about it.", artifacts: "The files it handed back.", questions: "What it asked a person.",
+    createdAt: "", startedAt: "", endedAt: "", link: "Its pull request, if it has one.",
+    reviews: "The work this one reviews, if it is a review.",
+    waitsFor: "While HELD: REVIEW, or RELEASE by the add-on whose rule holds it.",
+  },
+  Repository: {
+    id: "", name: "Small letters, digits and hyphens.", about: "One line.", createdAt: "",
+    url: "Where else it is, such as GitHub.", sends: "How changes go there: as a PULL request, right away (PUSH), or not at all (HERE).",
+    problem: "Why it could not be reached, last time.", work: "All work in it.",
+  },
+  Message: { id: "", by: "Who said it.", text: "In Markdown.", files: "What was given with it.", createdAt: "" },
+  File: { id: "", message: "The message it came with.", name: "", bytes: "", createdAt: "" },
+  Agent: {
+    id: "", name: "", runtime: "The program that runs it: claude, codex or pi.", connector: "What offers its model.",
+    model: "", effort: "How hard it thinks, if that was chosen.", atOnce: "How many things it may do at a time.",
+    leads: "Whether it answers in the chat.", retired: "Whether it was removed. Old work still names it.",
+    pausedUntil: "Set while its account is over a limit, in seconds since 1970.", spentWeekCents: "What it cost in the last seven days.",
+  },
+  Question: {
+    id: "", work: "The work that asks.", by: "Who asks.", text: "", choices: "Answers to pick from.",
+    needsYes: "Whether something happens on a yes, such as installing. Only a person can give it, on Evoker’s own screens.",
+    answer: "Empty while it waits.", createdAt: "",
+  },
+  Proof: { id: "", work: "", claim: "What is said to be so.", how: "How it was checked.", held: "Whether it held. Empty when it was not checked.", evidence: "What was run or read, and what came out.", createdAt: "" },
+  Artifact: { id: "", work: "", name: "", bytes: "", createdAt: "" },
+  Event: { id: "Goes up with each event.", at: "", by: "Who did it.", what: "What happened, such as work.done.", type: "The type of the thing it happened to.", thing: "The id of that thing." },
+  StartWork: {
+    title: "A few plain words for the person’s list.", once: "A name for it. The same name again starts nothing, and gives the same work.",
+    agent: "Who does it. Leave it out for whoever is free.", ask: "All the agent needs to know. It sees nothing else.",
+    may: "READ, or CHANGE, which needs a repository.", limitCents: "The most it may cost. The person’s own limit always holds.",
+    repository: "What it is done in.", about: "One of your things, so that you find the work again and rules apply to it.",
+  },
+  ThingInput: { type: "The name of its type.", id: "" },
+};
+
+export const values = {
+  WorkState: {
+    WAITING: "Waits for an agent.", WORKING: "An agent is on it.", ASKING: "Waits for a person’s answer.",
+    HELD: "Done, but its change is not in yet: it is reviewed, or waits to be released.",
+    DONE: "Done, and its change is in.", FAILED: "Could not be done. The answer says why.", STOPPED: "Somebody stopped it.",
+  },
+  May: { READ: "Look, and answer.", CHANGE: "Change a repository." },
+  Check: { TESTS: "Tests or a try, by the agent.", REVIEW: "Another agent read the change.", MODEL: "A formal model, which Evoker checked itself.", NONE: "Not checked." },
+};
+
+export const reads = {
+  work: "allWork", repository: "repositories", message: "messages", file: "files",
+  agent: "agents", question: "questions", proof: "allProof", artifact: "artifacts",
+};
+
+/** What each change does, what it needs, and an example that is right for the schema. */
+export const changes = {
+  startWork: ["Starts work. An agent takes it as soon as one is free.", "work.start",
+    `mutation {
+  startWork(input: {
+    title: "Find an answer"
+    ask: "Which ferns grow in the shade? Two sentences."
+    may: READ
+    once: "note-3"
+  }) { id state limitCents }
+}`],
+  stopWork: ["Stops work.", "work.steer, or nothing for work you started", `mutation { stopWork(id: 7) { state } }`],
+  newRepository: ["Makes an empty repository for agents to build in.", "work.start with CHANGE", `mutation { newRepository(name: "trail-map", about: "Walks near home") }`],
+  setRule: ["Sets how all work about one of your things is managed. Say the whole rule each time.", "rules.set",
+    `mutation {
+  setRule(
+    about: { type: "notes_Note", id: 3 }
+    limitCents: 5000   # what all of it may cost
+    atOnce: 2          # how many agents at a time
+    needs: [TESTS]     # proof a change needs before it goes in
+    reviewers: [4]     # agents that must let it pass
+    hold: true         # it then waits for release or sendBack
+  )
+}`],
+  release: ["Lets a change in that your rule held.", "work.steer, or nothing for work you started", `mutation { release(id: 7) { state } }`],
+  sendBack: ["Sends held work back to its agent, with what to do.", "work.steer, or nothing for work you started", `mutation { sendBack(id: 7, why: "The title is gone") { state } }`],
+  wakeAt: ["Wakes your program at a time. Set the next one for something that repeats, or leave the time out to forget it.", "nothing", `mutation { wakeAt(name: "every-morning", at: "2027-01-31T08:00:00Z") }`],
+  say: ["Says something in the chat, in your add-on’s name.", "chat.speak", `mutation { say(text: "The fern wants water.") }`],
+  notify: ["Tells the devices the person chose, while Evoker is not open in front of them. Gives false when none takes it.", "notify", `mutation { notify(title: "Rain at five", text: "Take a coat", open: "/today") }`],
+};
+
+export const permissions = {
+  "chat.read": "Read the chat", "chat.speak": "Say things in the chat", "work.read": "See all work. What you started you always see",
+  "work.start": "Start work that may READ, or also CHANGE", "work.steer": "Stop work you did not start",
+  "repositories.read": "See the repositories", "agents.read": "See the agents, and choose who does your work",
+  "rules.set": "Set rules for work about your things", notify: "Send notifications", network: "Reach the sites you name, from your program",
+  replace: "Stand in for one of Evoker’s own screens", "<add-on>.read": "Read what another add-on stores",
+};
+
+export const events = {
+  "message.said": "Somebody said something in the chat.", "work.waiting": "Work was made, or waits again.", "work.started": "An agent began.",
+  "work.asking": "It asks the person something.", "work.held": "Its change waits to go in.", "work.done": "It is done.", "work.failed": "It could not be done.",
+  "work.stopped": "Somebody stopped it.", "question.asked": "Something waits for the person.", "question.answered": "The person answered.",
+  "repository.changed": "Something new went in.", "agent.changed": "An agent was added or changed.", "row.changed": "One of your own things changed.",
+};

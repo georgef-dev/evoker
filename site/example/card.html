@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Notes</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <script src="/add-on.js"></script>
+  <form id="add"><input id="text" aria-label="A new note" placeholder="Write a note" /></form>
+  <ul id="list" class="rows"></ul>
+  <script>
+    const list = document.querySelector("#list");
+    const text = document.querySelector("#text");
+
+    // Shows the notes, and again whenever one changes.
+    evoker.live(
+      "{ notes_notes(first: 20) { nodes { id text work { state answer } } } }",
+      {},
+      ({ notes_notes }) => list.replaceChildren(...notes_notes.nodes.map(row)),
+    );
+
+    function row({ id, text, work }) {
+      const li = document.createElement("li");
+      li.textContent = text;
+      const more = document.createElement(work ? "p" : "button");
+      more.className = work ? "meta" : "button";
+      more.textContent = work ? work.answer ?? "Looking into it…" : "Look into it";
+      if (!work) more.onclick = () => look(id, text);
+      li.append(more);
+      return li;
+    }
+
+    // Has an agent look into a note, and keeps the work with it.
+    async function look(id, text) {
+      const { startWork } = await evoker.ask(
+        `mutation ($ask: String!, $note: ID!) {
+          startWork(input: { ask: $ask, may: READ, about: { type: "notes_Note", id: $note } }) { id }
+        }`,
+        { ask: `Look into this, and answer in two sentences: ${text}`, note: id },
+      );
+      await evoker.ask(
+        `mutation ($id: ID!, $text: String!, $work: ID!) {
+          notes_putNote(id: $id, input: { text: $text, work: $work }) { id }
+        }`,
+        { id, text, work: startWork.id },
+      );
+    }
+
+    document.querySelector("#add").onsubmit = async (event) => {
+      event.preventDefault();
+      if (!text.value.trim()) return;
+      await evoker.ask("mutation ($text: String!) { notes_putNote(input: { text: $text }) { id } }", { text: text.value });
+      text.value = "";
+    };
+  </script>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "notes",
+  "title": "Notes",
+  "version": "0.1.0",
+  "api": 0,
+  "stores": {
+    "Note": { "text": "String!", "work": "Work" }
+  },
+  "cards": [
+    { "name": "open", "title": "Notes", "page": "card.html", "size": [8, 18] }
+  ],
+  "wants": [
+    { "permission": "work.start", "may": "READ", "why": "To look into a note when you ask" }
+  ]
+}

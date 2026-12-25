@@ -1,0 +1,87 @@
+<title>Evoker</title>
+<meta name="description" content="Evoker is malleable software: say what you want and agents build it, including Evoker’s own screens.">
+<meta name="claude:search" content="Website of Evoker, a place where you say what you want and agents build it. The home page plays a recording of Evoker’s own home screen being changed: a card asked for in the chat, installed, moved, a whole screen swapped and the theme changed. Visitors can try the four themes on the page itself. A second page documents the GraphQL API.">
+<!-- page -->
+<main id="content">
+<section class="band hero">
+  <div class="words">
+    <h1>Software that changes when you ask</h1>
+    <p class="lede">Evoker is malleable software. You say what you want and agents build it, and that includes Evoker itself: ask for a new card, move things around, or swap a whole screen for one you like better.</p>
+  </div>
+  <figure>
+    <div class="film"><video data-at="media/" muted loop playsinline aria-label="A recording of Evoker’s home being changed, in the five steps below"></video></div>
+    <ol class="steps">
+{{STEPS}}
+    </ol>
+    <figcaption class="under"><span>{{TOOK}}</span><button type="button" class="button" id="play">Play</button></figcaption>
+  </figure>
+</section>
+
+<section class="band panel">
+  <div class="two">
+    <div>
+      <h2>Your home, not ours</h2>
+      <p class="soft">Most software gives everyone the same screens. Evoker starts with a small core and a blank canvas, and you shape the rest.</p>
+      <p class="soft">What you add is a small program of its own, called an add-on. You can switch it off or remove it, and Evoker’s own screens are always there underneath.</p>
+    </div>
+    <ul class="levels">
+      <li><h3>Move it</h3><p>Any card, anywhere, at any size. Your phone can look different from your computer.</p></li>
+      <li><h3>Ask for it</h3><p>Describe a card or a page in the chat. An agent builds it and Evoker shows you what it wants to see and do. It goes in when you say yes.</p></li>
+      <li><h3>Swap it</h3><p>An add-on can stand in for the chat, the list of work, or the whole home. If it breaks, Evoker’s own screen comes back.</p></li>
+      <li><h3>Dress it</h3><p>Four themes so far. Add-ons follow the one you choose.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band">
+  <h2>Try a look on this page</h2>
+  <p class="lede" style="margin-top:16px">These are Evoker’s own themes. This page wears them too.</p>
+  <div class="looks">
+{{LOOKS}}
+  </div>
+</section>
+
+<section class="band panel">
+  <h2>It builds more than itself</h2>
+  <div class="loop">
+    <div><h3>Say what you want</h3><p>An app, a script, a change to code you already have, or an answer. There is one chat, and it takes files and pictures.</p></div>
+    <div><h3>Agents do the work</h3><p>A lead does it or hands out the parts. You choose the models: through Claude Code, Codex or Pi, with a token, or from your own computer.</p></div>
+    <div><h3>See what was checked</h3><p>Each piece of work says what was tested and what was not. You can have a second agent review every change.</p></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="two">
+    <div>
+      <h2>Some things stay put</h2>
+      <p class="soft">Being able to change everything only works if a few things hold. No agent and no add-on can change these.</p>
+    </div>
+    <ul class="levels">
+      <li><h3>Your yes is yours</h3><p>Only you install an add-on or give it a permission, on Evoker’s own screens.</p></li>
+      <li><h3>Agents are boxed in</h3><p>They work in a sandbox, on a copy, and do not see your files.</p></li>
+      <li><h3>Add-ons are too</h3><p>Each reaches its own things and what you allowed, and nothing else.</p></li>
+      <li><h3>There is a way back</h3><p>Evoker can back everything up before an add-on goes in, and restore it whole.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band panel">
+  <div class="two">
+    <div>
+      <h2>One API for everything</h2>
+      <p class="soft">Add-ons use the same GraphQL API as Evoker’s own screens. What an add-on stores joins it, so one question can reach across both.</p>
+      <div class="act"><a class="button solid" href="api/index.html">Read about the API</a></div>
+    </div>
+<pre tabindex="0"><code>{
+  repositories(first: 5) {
+    nodes {
+      name
+      work(first: 3) {
+        nodes { title state spentCents }
+      }
+    }
+  }
+}</code></pre>
+  </div>
+</section>
+</main>
