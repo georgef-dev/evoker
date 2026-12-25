@@ -1,4 +1,4 @@
-//! What Evoker does by itself beside the work: backups, and clearing away.
+//! What Evoker does by itself beside the work: backups, clearing away, and looking for a newer version.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,6 +22,9 @@ pub fn start(host: Arc<Host>) {
                 .no_backup
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = why;
+            if let Err(error) = crate::update::look_if_due(&host) {
+                eprintln!("evoker: {error}");
+            }
             std::thread::sleep(EVERY);
         }
     });

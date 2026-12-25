@@ -45,6 +45,10 @@ pub struct Host {
     repositories: [Mutex<()>; 16],
     /// Why the last backup was not made.
     pub no_backup: Mutex<Option<String>>,
+    /// Held while a newer version is put in the place of this one.
+    pub(crate) updating: Mutex<()>,
+    /// Told when Evoker is to begin again, as that newer version.
+    pub again: tokio::sync::Notify,
     /// Which devices have a page of Evoker in front of a person, and since when that is known.
     pub(crate) there: Mutex<HashMap<String, Instant>>,
 }
@@ -82,6 +86,8 @@ impl Host {
             running: AtomicUsize::new(0),
             repositories: Default::default(),
             no_backup: Mutex::default(),
+            updating: Mutex::default(),
+            again: tokio::sync::Notify::new(),
             there: Mutex::default(),
         })
     }

@@ -29,8 +29,33 @@ export function Settings({ me, renew, at }: Screen & { at: string }) {
       <Look me={me} renew={renew} />
       <Devices me={me} renew={renew} />
       <Backups me={me} renew={renew} />
-      <p class="meta about">Evoker {me.version}{me.name && ` · Signed in as ${me.name}`}</p>
+      <Version me={me} renew={renew} />
+      {me.name && <p class="meta about">Signed in as {me.name}</p>}
     </main>
+  );
+}
+
+function Version({ me, renew }: Screen) {
+  const [said, keep] = useKeep();
+  const [looked, setLooked] = useState(false);
+  const looks = me.settings["update.look"] !== 0;
+  return (
+    <Group title="Evoker itself">
+      {me.newer ? (
+        <Row title={`Evoker ${me.newer} is out`} about={<>You have {me.version}. {me.updates ? "Evoker makes a backup, and starts again by itself." : "The installer did not put this one here, so update it the way you got it."}</>}>
+          {me.updates && <Do solid what={() => own({ do: "update" })}>Get it</Do>}
+        </Row>
+      ) : (
+        <Row title={`Evoker ${me.version}`} about={looked ? "This is the newest." : undefined}>
+          <Do what={() => own({ do: "lookForUpdate" }).then(renew).then(() => setLooked(true))}>Look for a new version</Do>
+        </Row>
+      )}
+      <Row title="Look each day" about="It asks GitHub which version is the newest, and tells it nothing about you. When there is one, you are asked.">
+        {said}
+        <label class="switch"><input type="checkbox" role="switch" aria-label="Look for a new version each day" checked={looks}
+          onChange={() => void keep(own({ do: "set", name: "update.look", value: looks ? "0" : "1" }).then(renew))} /><span /></label>
+      </Row>
+    </Group>
   );
 }
 

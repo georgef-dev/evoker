@@ -200,6 +200,10 @@ enum Own {
         name: String,
         value: String,
     },
+    /// Looks for a newer version of Evoker now.
+    LookForUpdate,
+    /// Gets it.
+    Update,
     SignOutDevice {
         id: String,
     },
@@ -337,6 +341,20 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
             let (host, how, token) = (server.host.clone(), how.clone(), token.clone());
             return slowly(move || crate::landing::sign_in(&host, &by, &how, &token)).await;
         }
+        Own::LookForUpdate => {
+            let host = server.host.clone();
+            return slowly(move || crate::update::look(&host)).await;
+        }
+        Own::Update => {
+            let host = server.host.clone();
+            return slowly(move || {
+                let Some(version) = crate::update::waiting(&host.api.store())? else {
+                    return crate::error::refused("there is no newer one");
+                };
+                update(&host, &by, &version)
+            })
+            .await;
+        }
         Own::MakeBackup => {
             let host = server.host.clone();
             return slowly(move || {
@@ -381,6 +399,15 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
                     .await;
                 }
             }
+            let newer = server.api.store().to_update(*question);
+            match newer {
+                Err(error) => return answer(Err(error)),
+                Ok(None) => {}
+                Ok(Some(version)) => {
+                    let host = server.host.clone();
+                    return slowly(move || update(&host, &by, &version)).await;
+                }
+            }
             let url = server.api.store().to_bring_in(*question);
             match url {
                 Err(error) => return answer(Err(error)),
@@ -408,6 +435,8 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         Own::SwitchAddOn { .. }
         | Own::RemoveAddOn { .. }
         | Own::MakeBackup
+        | Own::LookForUpdate
+        | Own::Update
         | Own::BringIn { .. }
         | Own::ChangeRemote { .. }
         | Own::LookAgain { .. }
@@ -508,6 +537,14 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
 }
 
 /// Does what takes a while, beside the rest.
+/// Gets a newer version, and begins again as that. Whoever asked no longer has to be answered.
+fn update(host: &Arc<Host>, by: &Caller, version: &str) -> Result<()> {
+    crate::update::get(host, by, version)?;
+    host.api.store().is_updated(by, version)?;
+    crate::update::begin_again(host);
+    Ok(())
+}
+
 async fn slowly(what: impl FnOnce() -> Result<()> + Send + 'static) -> Response {
     let done = tokio::task::spawn_blocking(what).await;
     answer(done.unwrap_or_else(|error| Err(Error::Refused(error.to_string()))))
@@ -795,6 +832,8 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "pushKey": push_key,
             "github": crate::landing::signed_in(&store)?,
             "version": env!("CARGO_PKG_VERSION"),
+            "newer": crate::update::waiting(&store)?,
+            "updates": crate::update::prefix().is_some(),
             "screens": screens,
             "canvas": { "phone": cards("phone")?, "wide": cards("wide")? },
         }))

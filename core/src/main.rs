@@ -186,6 +186,8 @@ fn run(cli: Cli) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&answer)?);
         }
         Command::Serve { listen } => {
+            // Now, while the file this came from still has its name.
+            evoker::update::prefix();
             evoker::setup::first_agents(&mut store)?;
             let api = Arc::new(Api::new(store, &[])?);
             if let Err(error) = api.reload() {
@@ -198,7 +200,7 @@ fn run(cli: Cli) -> Result<()> {
             evoker::landing::start(host.clone());
             evoker::checking::start(host.clone());
             evoker::owners::connect(&host);
-            tokio::runtime::Runtime::new()?.block_on(async {
+            let again = tokio::runtime::Runtime::new()?.block_on(async {
                 let listener = tokio::net::TcpListener::bind(&listen).await?;
                 eprintln!("evoker: on http://{listen}");
                 // Where nobody looks, such as in a log, no link is shown: `evoker invite` makes one.
@@ -212,12 +214,16 @@ fn run(cli: Cli) -> Result<()> {
                 let mut ended =
                     tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
                 tokio::select! {
-                    served = axum::serve(listener, evoker::web::router(host, false)) => served,
-                    _ = ended.recv() => Ok(()),
-                    _ = tokio::signal::ctrl_c() => Ok(()),
+                    served = axum::serve(listener, evoker::web::router(host.clone(), false)) => served.map(|()| false),
+                    () = host.again.notified() => Ok(true),
+                    _ = ended.recv() => Ok(false),
+                    _ = tokio::signal::ctrl_c() => Ok(false),
                 }
             })?;
             engine.stop();
+            if again {
+                evoker::update::become_new()?;
+            }
         }
     }
     Ok(())

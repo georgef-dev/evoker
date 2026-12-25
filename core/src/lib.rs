@@ -24,4 +24,5 @@ pub mod setup;
 pub mod shape;
 pub mod store;
 pub mod tools;
+pub mod update;
 pub mod web;

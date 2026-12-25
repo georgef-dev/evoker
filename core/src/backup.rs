@@ -78,12 +78,7 @@ fn find(data: &Path, id: &str) -> Result<(Backup, PathBuf)> {
 /// Makes one of how things are now.
 pub fn make(data: &Path, why: Why) -> Result<Backup> {
     let new = begin(data)?;
-    let conn = Connection::open(data.join(DATABASE))?;
-    conn.busy_timeout(Duration::from_secs(10))?;
-    conn.execute(
-        "VACUUM INTO ?",
-        [new.path().join(DATABASE).to_string_lossy()],
-    )?;
+    copy_database(data, new.path())?;
     for name in FOLDERS {
         let from = data.join(name);
         if from.exists() {
@@ -93,6 +88,14 @@ pub fn make(data: &Path, why: Why) -> Result<Backup> {
     let made = keep(data, new, why)?;
     prune(data)?;
     Ok(made)
+}
+
+/// What is in the database now, in a file of its own.
+pub(crate) fn copy_database(data: &Path, to: &Path) -> Result<()> {
+    let conn = Connection::open(data.join(DATABASE))?;
+    conn.busy_timeout(Duration::from_secs(10))?;
+    conn.execute("VACUUM INTO ?", [to.join(DATABASE).to_string_lossy()])?;
+    Ok(())
 }
 
 fn begin(data: &Path) -> Result<tempfile::TempDir> {

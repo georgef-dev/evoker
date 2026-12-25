@@ -104,6 +104,8 @@ export interface Me {
   screens: Record<string, string>;
   pushKey: string;
   github: "token" | "computer" | null;
+  /** A newer version than this one, and whether Evoker can get it by itself. */
+  newer: string | null; updates: boolean;
   version: string; addOns: AddOn[]; name: string; theme: string; canvas: Record<string, unknown> }
 export interface Connector {
   id: number; name: string; runtime: string; service: string | null; url: string | null; token: boolean;
@@ -131,8 +133,13 @@ export function useConnectors(): Connectors | undefined {
 export async function me(): Promise<Me> {
   const answer = await fetch("/me", { headers });
   if (answer.status === 401) throw new SignedOut("Sign in first");
-  return answer.json();
+  const read: Me = await answer.json();
+  // Evoker began again as another version: these screens are of the old one.
+  if (version && version !== read.version) location.reload();
+  version = read.version;
+  return read;
 }
+let version: string | undefined;
 
 /** Keeps a file for the next message, and gives its id. */
 export async function addFile(file: File, name: string): Promise<string> {

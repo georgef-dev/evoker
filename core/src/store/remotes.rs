@@ -217,6 +217,49 @@ impl Store {
         )
     }
 
+    /// Asks the person about a newer version of Evoker. It takes the place of an older question about that.
+    pub fn ask_about_update(&mut self, version: &str, text: &str, choices: &[&str]) -> Result<()> {
+        self.write(|tx| {
+            tx.execute(
+                &format!(
+                    "UPDATE questions SET answer = 'There is a newer one', answered_at = {NOW}
+                      WHERE answer IS NULL AND does LIKE 'update %'"
+                ),
+                [],
+            )?;
+            let choices: Vec<String> = choices.iter().map(|&one| one.into()).collect();
+            super::work::add_question(
+                tx,
+                None,
+                text,
+                &choices,
+                Some(&format!("update {version}")),
+            )?;
+            Ok(())
+        })?;
+        self.keep("update.asked", version)
+    }
+
+    /// The question about that version is answered, however the person came to say yes.
+    pub fn is_updated(&mut self, by: &Caller, version: &str) -> Result<()> {
+        let open: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT id FROM questions WHERE answer IS NULL AND does = ?",
+                [format!("update {version}")],
+                |row| row.get(0),
+            )
+            .optional()?;
+        open.map_or(Ok(()), |question| self.answer(by, question, "Yes"))
+    }
+
+    /// The version of Evoker a yes to this question gets, if it is about that.
+    pub fn to_update(&self, question: i64) -> Result<Option<String>> {
+        Ok(self
+            .does(question)?
+            .and_then(|does| Some(does.strip_prefix("update ")?.to_owned())))
+    }
+
     /// What a yes to an open question does.
     fn does(&self, question: i64) -> Result<Option<String>> {
         Ok(self
