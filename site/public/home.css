@@ -133,3 +133,4 @@ body { background: var(--page); }
   .tile { padding: 8px; font-size: 0.8125rem; }
   .wear button { padding-right: 13px; }
 }
+.end .get { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; max-width: none; margin: 0; }

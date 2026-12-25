@@ -19,6 +19,11 @@ use crate::connector::Connector;
 use crate::error::{Result, refused};
 use crate::runtime::Runtime;
 
+pub mod mac;
+
+/// Macs have another one.
+pub const ON_MAC: bool = cfg!(target_os = "macos");
+
 const HOME: &str = "/home/agent";
 /// Where the socket and git's settings are in the sandbox, read-only.
 const EVOKER_DIR: &str = "/run/evoker";
@@ -81,6 +86,9 @@ pub fn evoker() -> String {
 }
 
 pub fn check_available() -> Result<()> {
+    if ON_MAC {
+        return mac::check_available();
+    }
     let works = Command::new("bwrap")
         .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
         .stdin(Stdio::null())
@@ -198,11 +206,19 @@ impl Sandbox {
                 }
             }
             for (name, content) in &runs.files {
+                let content = if ON_MAC {
+                    self.put_right(content)?
+                } else {
+                    content.clone()
+                };
                 replace(&self.runtime_dir(), name, content.as_bytes())?;
             }
             if let Some((_, key)) = runs.connector.secret() {
                 crate::private::write(&self.ours.join("key"), key)?;
             }
+        }
+        if ON_MAC {
+            return self.wrap_on_mac(command);
         }
         // Its first process is bubblewrap's own, whose environment the agent can read there. So
         // it starts with none of the host's.
@@ -467,9 +483,27 @@ fn replace(dir: &Path, name: &str, content: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The program that runs, also after its file was replaced.
+pub fn this_program() -> std::io::Result<PathBuf> {
+    if ON_MAC {
+        return std::env::current_exe();
+    }
+    Ok(PathBuf::from("/proc/self/exe"))
+}
+
+/// Ends a program that runs in a sandbox, with all it started.
+pub fn end(child: &mut std::process::Child) {
+    if ON_MAC && let Ok(group) = libc::pid_t::try_from(child.id()) {
+        // SAFETY: it only sends a signal. [`mac::command`] gave the program a group of its own.
+        unsafe { libc::killpg(group, libc::SIGKILL) };
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 /// Keeps a copy of the program that runs, for agents. An update replaces the file it came from.
 pub fn keep_program(to: &Path) -> Result<()> {
-    let mut from = std::fs::File::open("/proc/self/exe")?;
+    let mut from = std::fs::File::open(this_program()?)?;
     let dir = to.parent().unwrap_or(Path::new("."));
     crate::private::create_dir_all(dir)?;
     let mut copy = tempfile::NamedTempFile::new_in(dir)?;

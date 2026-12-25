@@ -322,8 +322,7 @@ fn search(model: &Model, config: &str, place: Place) -> Result<Ran> {
             break Some(status);
         }
         if started.elapsed() > TIME_LIMIT {
-            child.kill()?;
-            child.wait()?;
+            crate::sandbox::end(&mut child);
             break None;
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -351,6 +350,22 @@ fn all_of(output: &mut File) -> Result<String> {
 /// It sees the system's folders, the tool, and the model. It has no
 /// network and nothing of the environment.
 fn boxed(folder: &Path, tool: &Tool) -> Command {
+    if crate::sandbox::ON_MAC {
+        let reach = crate::sandbox::mac::Reach {
+            reads: tool.sees.clone(),
+            writes: vec![folder.into()],
+            ..Default::default()
+        };
+        let environment = [
+            ("PATH".into(), "/usr/bin:/bin".into()),
+            ("HOME".into(), folder.into()),
+            ("TMPDIR".into(), folder.into()),
+            ("JAVA_TOOL_OPTIONS".into(), MEMORY.into()),
+        ];
+        let mut command = crate::sandbox::mac::command(&reach, &environment);
+        command.args(&tool.command).current_dir(folder);
+        return command;
+    }
     let mut command = Command::new("bwrap");
     command
         .env_clear()

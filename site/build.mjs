@@ -3,7 +3,7 @@
 // The pages are in src/, the looks come from Evoker's own themes, and the reference in the docs is made
 // from the schema in schema.json. With --schema that is first read anew from a program.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { reference } from "./reference.mjs";
@@ -110,18 +110,26 @@ const write = (to, more) => {
   writeFileSync(join(here, "public", to), fill(read("src/frame.html"), more));
 };
 
+// Whether people can get Evoker. While its repository is private, nothing here promises a download. With true the
+// home page leads to the page about installing, and install.sh is served.
+const OPEN = false;
+parts.GET = OPEN ? '<a class="button solid" href="api/install.html">Install it</a><a class="button" href="api/index.html">Read the docs</a>'
+  : '<a class="button solid" href="api/index.html">Read the docs</a>';
+if (OPEN) copyFileSync(join(here, "../install.sh"), join(here, "public/install.sh"));
+else rmSync(join(here, "public/install.sh"), { force: true });
+
 // The home page.
 const [head, home] = read("src/home.html").split("<!-- page -->\n");
 write("index.html", {
-  ROOT: "", KIND: "home", ROOT_LOOK: ' data-look="dark"', HEAD: head, PAGE: fill(home), FOOT: "Evoker is early. There is nothing to download yet. The projects shown here are made up.",
-  TOP: '<nav aria-label="Pages"><a href="api/index.html">Docs</a></nav>',
+  ROOT: "", KIND: "home", ROOT_LOOK: ' data-look="dark"', HEAD: head, PAGE: fill(home), FOOT: `Evoker is early. ${OPEN ? "" : "There is nothing to download yet. "}The projects shown here are made up.`,
+  TOP: `<nav aria-label="Pages"><a href="api/index.html">Docs</a>${OPEN ? '<a href="https://github.com/georgef-dev/evoker">GitHub</a>' : ""}</nav>`,
 });
 
 rmSync(join(here, "public/api"), { recursive: true, force: true });
 
 // The docs: what is in the side bar, in this order.
 const DOCS = {
-  "Get started": [["index", "Introduction"], ["first-add-on", "Your first add-on"]],
+  "Get started": [["index", "Introduction"], ...(OPEN ? [["install", "Install"]] : []), ["first-add-on", "Your first add-on"]],
   "Guides": [["evoker-json", "evoker.json"], ["screens", "Cards and pages"], ["design", "Designing a page"], ["requests", "Making requests"], ["storing", "Storing data"], ["repositories", "Repositories"], ["programs", "Programs"], ["internet", "The internet"], ["permissions", "Permissions"]],
   "API reference": [["reference", "Overview"], ["events", "Events"], ["scalars", "Scalars"], ["thing", "Thing"]],
 };
@@ -173,6 +181,7 @@ ${group ? "" : `<nav class="toc" aria-label="On this page">${toc}</nav>\n`}</div
 });
 // Every link inside the docs leads somewhere.
 for (const [file, href] of links) {
+  if (href.startsWith("https://")) continue;
   const [to, id] = href.split("#");
   const page = to ? to.replace(/\.html$/, "") : file;
   if (!ids[page] || (id && !ids[page].includes(id))) stop(`docs/${file}: ${href} leads nowhere`);

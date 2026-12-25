@@ -1,3 +1,4 @@
+use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -200,7 +201,10 @@ fn run(cli: Cli) -> Result<()> {
             tokio::runtime::Runtime::new()?.block_on(async {
                 let listener = tokio::net::TcpListener::bind(&listen).await?;
                 eprintln!("evoker: on http://{listen}");
-                if let Ok(Some(link)) = evoker::setup::first_link(&mut api.store(), &listen) {
+                // Where nobody looks, such as in a log, no link is shown: `evoker invite` makes one.
+                if std::io::stdout().is_terminal()
+                    && let Ok(Some(link)) = evoker::setup::first_link(&mut api.store(), &listen)
+                {
                     println!(
                         "\nOpen this to sign in. It works once, for 15 minutes:\n\n  {link}\n"
                     );

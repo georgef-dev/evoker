@@ -159,6 +159,15 @@ impl Connector {
         // Pi may know services that need no sign-in.
         let ready = signed_in(login) || (self.runtime == Runtime::Pi && signed_in("models.json"));
         let how = match self.runtime {
+            // A Mac keeps its sign-in where no program in a sandbox gets at it.
+            Runtime::Claude if crate::sandbox::ON_MAC => {
+                return (!ready).then(|| {
+                    format!(
+                        "{title} on a Mac needs a token: run claude setup-token there, and add what it \
+                         gives as a connector under Agents"
+                    )
+                });
+            }
             Runtime::Claude => "run claude there, and /login in it",
             Runtime::Codex => "run codex login there",
             Runtime::Pi => "run pi there, and /login in it",

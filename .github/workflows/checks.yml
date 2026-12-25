@@ -1,0 +1,28 @@
+# Tests everything on Linux and on a Mac. GitHub's own machines are free only for public repositories, so it
+# begins once this is one.
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    if: ${{ !github.event.repository.private }}
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - name: Let programs make a sandbox
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: The screens
+        run: nix develop --command sh -c 'cd core/client && npm ci && npx tsc && npx vite build'
+      - name: The program
+        run: nix develop --command sh -c 'cd core && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test'

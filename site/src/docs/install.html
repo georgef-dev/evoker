@@ -1,0 +1,27 @@
+<h1>Install Evoker</h1>
+<p class="lede">One line on Linux or a Mac. Nothing has to be compiled, and it needs no root.</p>
+<pre data-lang="sh" data-title="In a terminal">curl -fsSL https://evoker.run/install.sh | sh
+evoker service</pre>
+<p>The first line puts one program in <code>~/.local/bin</code> and says what your computer still lacks. The second starts Evoker, now and with your computer, and prints a link that signs you in.</p>
+<h2>What it needs</h2>
+<table><thead><tr><th>Your computer</th><th>First</th></tr></thead><tbody>
+<tr><td>Omarchy, Arch</td><td><code>sudo pacman -S bubblewrap git nodejs</code></td></tr>
+<tr><td>Debian, Ubuntu, Windows with WSL 2</td><td><code>sudo apt install bubblewrap git nodejs</code></td></tr>
+<tr><td>Fedora</td><td><code>sudo dnf install bubblewrap git nodejs</code></td></tr>
+<tr><td>macOS</td><td><code>xcode-select --install</code> and <code>brew install node</code></td></tr>
+<tr><td>Anywhere with Nix</td><td>Nothing: <code>nix run github:georgef-dev/evoker</code></td></tr>
+</tbody></table>
+<p>Agents work with Claude Code, Codex or Pi. One is enough, installed and signed in. Formal checks also need Java. <code>evoker check</code> says at any time what is there and what is missing.</p>
+<div class="note"><b>New on the Mac.</b> The Mac version has not run on a real Mac yet. Evoker tests its sandbox when it starts, and runs no agent if that does not hold.</div>
+<h2 id="sandbox">When there is no sandbox</h2>
+<p>Agents only run in a sandbox. Ubuntu 24.04 keeps most programs from making one. Load the rules Ubuntu has for bubblewrap:</p>
+<pre data-lang="sh" data-title="Ubuntu 24.04">sudo apt install apparmor-profiles
+sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict</pre>
+<h2>From your phone</h2>
+<p>Evoker listens only to your own computer. Do not open its port to the internet. With <a href="https://tailscale.com">Tailscale</a> on both, this lets your phone in:</p>
+<pre data-lang="sh" data-title="In a terminal">tailscale serve --bg 7778</pre>
+<p>Open the address it gives, and add the phone in Evoker under Settings, Devices.</p>
+<h2>Update it, or take it off</h2>
+<p>To update, run the install line again and then <code>evoker service</code>. Evoker copies all it keeps before a new version touches it.</p>
+<p>To take it off, run <code>evoker service --remove</code>, and remove <code>~/.local/bin/evoker</code> and <code>~/.local/share/evoker</code>. The second holds everything you made.</p>

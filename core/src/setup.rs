@@ -41,7 +41,7 @@ pub fn check(to: &mut impl std::io::Write) -> Result<bool> {
         good: git.is_some(),
         must: true,
         what: "Git".into(),
-        why: git.unwrap_or_else(|| "not here: install it with your package manager".into()),
+        why: git.unwrap_or_else(|| format!("not here. {}", how_to_get("git"))),
     });
     let sandbox = crate::sandbox::check_available();
     all.push(Line {
@@ -50,18 +50,20 @@ pub fn check(to: &mut impl std::io::Write) -> Result<bool> {
         what: "The sandbox".into(),
         why: match &sandbox {
             Ok(()) => "works".into(),
+            Err(error) if crate::sandbox::ON_MAC => error.to_string(),
             Err(_) if found("bwrap").is_none() => {
-                "not here: install bubblewrap with your package manager".into()
+                format!("not here. {}", how_to_get("bubblewrap"))
             }
             Err(_) => "bubblewrap is here, but this system does not let it make a sandbox. \
                        See https://evoker.run/api/install.html#sandbox"
                 .into(),
         },
     });
-    let mut agents = 0;
+    let (mut agents, mut signed_in) = (0, 0);
     for runtime in RUNTIMES {
-        let (good, why) = agent(runtime, sandbox.is_ok());
-        agents += usize::from(good);
+        let (starts, good, why) = agent(runtime, sandbox.is_ok());
+        agents += usize::from(starts);
+        signed_in += usize::from(good);
         all.push(Line {
             good,
             must: false,
@@ -74,14 +76,25 @@ pub fn check(to: &mut impl std::io::Write) -> Result<bool> {
         good: node.is_some(),
         must: false,
         what: "Node".into(),
-        why: node.unwrap_or_else(|| "not here: many add-ons need it for their program".into()),
+        why: node.unwrap_or_else(|| {
+            format!(
+                "not here, and many add-ons need it. {}",
+                how_to_get("nodejs")
+            )
+        }),
     });
     let tool = crate::models::tool_is_here();
     all.push(Line {
         good: tool.is_ok(),
         must: false,
         what: "Formal checks".into(),
-        why: tool.map_or_else(|error| error.to_string(), |()| "can run".into()),
+        why: match tool {
+            Ok(()) => "can run".into(),
+            Err(_) if found("java").is_none() => {
+                format!("need Java, which is not here. {}", how_to_get("java"))
+            }
+            Err(error) => error.to_string(),
+        },
     });
     for line in &all {
         let mark = match (line.good, line.must) {
@@ -96,7 +109,15 @@ pub fn check(to: &mut impl std::io::Write) -> Result<bool> {
     if agents == 0 {
         writeln!(
             to,
-            "Evoker needs at least one of Claude Code, Codex and Pi to do the work."
+            "Agents work with a program you may have already: Claude Code, Codex or Pi. Evoker needs one \
+             of them,\ninstalled and signed in. For Claude Code: curl -fsSL https://claude.ai/install.sh \
+             | bash, and then run claude."
+        )?;
+    }
+    if agents > 0 && signed_in == 0 {
+        writeln!(
+            to,
+            "Sign in to one of them as said above, or give Evoker a token under Agents once it runs."
         )?;
     }
     writeln!(
@@ -109,6 +130,45 @@ pub fn check(to: &mut impl std::io::Write) -> Result<bool> {
         }
     )?;
     Ok(good)
+}
+
+/// How this system gets a package.
+fn how_to_get(package: &str) -> String {
+    let java = package == "java";
+    let (run, name) = if found("nixos-rebuild").is_some() {
+        return "Add it to the packages of this system".into();
+    } else if found("apt").is_some() {
+        let name = if java {
+            "default-jre-headless"
+        } else {
+            package
+        };
+        ("sudo apt install", name)
+    } else if found("pacman").is_some() {
+        let name = if java {
+            "jre-openjdk-headless"
+        } else {
+            package
+        };
+        ("sudo pacman -S", name)
+    } else if found("dnf").is_some() {
+        let name = if java {
+            "java-latest-openjdk-headless"
+        } else {
+            package
+        };
+        ("sudo dnf install", name)
+    } else if found("brew").is_some() {
+        let name = match package {
+            "java" => "openjdk",
+            "nodejs" => "node",
+            other => other,
+        };
+        ("brew install", name)
+    } else {
+        return "Install it with your package manager".into();
+    };
+    format!("Get it with: {run} {name}")
 }
 
 /// The first line a program says of itself.
@@ -130,14 +190,15 @@ fn first_line(command: &mut Command) -> Option<String> {
     said.status.success().then_some(line)
 }
 
-/// Whether agents can run with it: it is here, starts in the sandbox, and is signed in.
-fn agent(runtime: Runtime, sandbox: bool) -> (bool, String) {
+/// Whether it starts in the sandbox, whether it is signed in as well, and what to say of it.
+fn agent(runtime: Runtime, sandbox: bool) -> (bool, bool, String) {
     let name = runtime.to_string();
     let Some(at) = found(&name) else {
-        return (false, "not here".into());
+        return (false, false, "not here. One of the three is enough".into());
     };
     if !sandbox {
         return (
+            false,
             false,
             format!("at {}, but there is no sandbox", at.display()),
         );
@@ -145,6 +206,7 @@ fn agent(runtime: Runtime, sandbox: bool) -> (bool, String) {
     let Some(version) = in_sandbox(runtime) else {
         let at = at.display();
         return (
+            false,
             false,
             format!(
                 "at {at}, but it does not start in the sandbox. Install it the way its maker says"
@@ -160,8 +222,8 @@ fn agent(runtime: Runtime, sandbox: bool) -> (bool, String) {
         key: None,
     };
     match connector.problem() {
-        Some(why) => (false, format!("{version}. {why}")),
-        None => (true, format!("{version}, signed in")),
+        Some(why) => (true, false, format!("{version}. {why}")),
+        None => (true, true, format!("{version}, signed in")),
     }
 }
 
@@ -237,6 +299,10 @@ fn near(listen: &str) -> String {
 
 /// Has the system start Evoker by itself, now and whenever the computer starts.
 pub fn service(data: &Path, listen: &str) -> Result<()> {
+    if crate::sandbox::ON_MAC {
+        agent_of_mac(data, listen)?;
+        return came_up(data, listen, "the file evoker.log beside its data");
+    }
     if !systemd() {
         return refused(
             "this needs systemd, which does not run for you here. Run `evoker serve` instead, in \
@@ -267,6 +333,10 @@ pub fn service(data: &Path, listen: &str) -> Result<()> {
     if !stays {
         println!("It ends when you log out. To keep it running: sudo loginctl enable-linger $USER");
     }
+    came_up(data, listen, "journalctl --user -u evoker")
+}
+
+fn came_up(data: &Path, listen: &str, says: &str) -> Result<()> {
     let mut up = false;
     for _ in 0..100 {
         up = std::net::TcpStream::connect(near(listen)).is_ok();
@@ -276,7 +346,7 @@ pub fn service(data: &Path, listen: &str) -> Result<()> {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     if !up {
-        return refused("it does not answer. See what it says: journalctl --user -u evoker");
+        return refused(format!("it does not answer. See what it says: {says}"));
     }
     println!("Evoker runs, and starts with this computer.");
     println!("Everything it keeps is in {}", data.display());
@@ -290,7 +360,102 @@ pub fn say_link(store: &mut Store, listen: &str) -> Result<()> {
     Ok(())
 }
 
+/// A Mac starts it when the person logs in.
+fn agent_of_mac(data: &Path, listen: &str) -> Result<()> {
+    let program = std::env::current_exe()?;
+    let path = plist_path()?;
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let paths = std::env::var("PATH").unwrap_or_default();
+    std::fs::write(
+        &path,
+        plist(&program, &std::path::absolute(data)?, listen, &paths),
+    )?;
+    let me = format!("gui/{}", user());
+    // One that runs is ended first. That none does is fine.
+    let _ = launchctl(&["bootout", &format!("{me}/{LABEL}")]);
+    let mut done = Ok(());
+    // It may still be ending.
+    for _ in 0..20 {
+        done = launchctl(&["bootstrap", &me, &path.to_string_lossy()]);
+        if done.is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    done
+}
+
+const LABEL: &str = "run.evoker";
+
+fn user() -> u32 {
+    // SAFETY: it only asks who runs this, and cannot fail.
+    unsafe { libc::getuid() }
+}
+
+fn launchctl(args: &[&str]) -> Result<()> {
+    let done = Command::new("launchctl").args(args).output()?;
+    if done.status.success() {
+        return Ok(());
+    }
+    refused(format!(
+        "launchctl {}: {}",
+        args.join(" "),
+        String::from_utf8_lossy(&done.stderr).trim()
+    ))
+}
+
+fn plist_path() -> Result<PathBuf> {
+    std::env::var_os("HOME")
+        .map(|home| {
+            PathBuf::from(home)
+                .join("Library/LaunchAgents")
+                .join(format!("{LABEL}.plist"))
+        })
+        .ok_or_else(|| Error::Refused("there is no home folder".into()))
+}
+
+fn plist(program: &Path, data: &Path, listen: &str, path: &str) -> String {
+    let safe = |text: &str| {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let program = safe(&program.to_string_lossy());
+    let log = safe(&data.join("evoker.log").to_string_lossy());
+    let (data, listen, path) = (safe(&data.to_string_lossy()), safe(listen), safe(path));
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>{LABEL}</string>
+  <key>ProgramArguments</key><array>
+    <string>{program}</string><string>serve</string><string>--listen</string><string>{listen}</string>
+  </array>
+  <key>EnvironmentVariables</key><dict>
+    <key>EVOKER_DATA</key><string>{data}</string>
+    <key>PATH</key><string>{path}</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardErrorPath</key><string>{log}</string>
+</dict></plist>
+"#
+    )
+}
+
 pub fn no_service() -> Result<()> {
+    if crate::sandbox::ON_MAC {
+        let path = plist_path()?;
+        if !path.exists() {
+            return refused("it is not set up to start by itself");
+        }
+        let _ = launchctl(&["bootout", &format!("gui/{}/{LABEL}", user())]);
+        std::fs::remove_file(path)?;
+        println!("Evoker no longer starts by itself. What it keeps is still there.");
+        return Ok(());
+    }
     let path = unit_path()?;
     if !path.exists() {
         return refused("it is not set up to start by itself");

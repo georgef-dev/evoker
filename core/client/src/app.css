@@ -100,3 +100,6 @@ a.logo { text-decoration: none; }
   .asks .roomy { display: none; }
   .asks .tight { display: inline; }
 }
+@media (max-width: 560px) {
+  header:has(.asks) .logo { gap: 0; font-size: 0; }
+}

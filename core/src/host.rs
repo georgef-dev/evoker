@@ -455,8 +455,7 @@ impl Host {
                 break Some(status);
             }
             if Instant::now() > until {
-                let _ = child.kill();
-                let _ = child.wait();
+                crate::sandbox::end(&mut child);
                 break None;
             }
             std::thread::sleep(Duration::from_millis(15));

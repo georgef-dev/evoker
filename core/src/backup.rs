@@ -219,10 +219,13 @@ pub fn make_if_due(host: &Host) -> Result<()> {
 /// Before this program, which is another than ran last, touches anything.
 pub fn before_update(data: &Path) -> Result<()> {
     let same = || -> std::io::Result<bool> {
-        let (now, last) = (Path::new("/proc/self/exe"), data.join("bin").join("evoker"));
+        let (now, last) = (
+            crate::sandbox::this_program()?,
+            data.join("bin").join("evoker"),
+        );
         Ok(
-            std::fs::metadata(now)?.len() == std::fs::metadata(&last)?.len()
-                && std::fs::read(now)? == std::fs::read(&last)?,
+            std::fs::metadata(&now)?.len() == std::fs::metadata(&last)?.len()
+                && std::fs::read(&now)? == std::fs::read(&last)?,
         )
     };
     if !data.join(DATABASE).exists() || same().unwrap_or(false) {
