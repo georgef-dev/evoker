@@ -11,6 +11,7 @@ const form = (fields, save, saveWord, cancel) => {
   const node = make("form", {
     onsubmit: async (event) => {
       event.preventDefault();
+      if (button.disabled) return; // Pressed twice.
       button.disabled = true;
       wrong.hidden = true;
       try { await save(); } catch (error) { wrong.textContent = error.message; wrong.hidden = false; }
@@ -24,12 +25,100 @@ const form = (fields, save, saveWord, cancel) => {
 const putProject = (id, input) => evoker.ask("mutation($id: ID, $input: projects_ProjectInput!) { it: projects_putProject(id: $id, input: $input) { id } }", { id, input }).then((d) => d.it.id);
 const putObjective = (id, input) => evoker.ask("mutation($id: ID, $input: projects_ObjectiveInput!) { it: projects_putObjective(id: $id, input: $input) { id } }", { id, input }).then((d) => d.it.id);
 
-const newRepository = async (name) => {
-  const slug = name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "project";
-  const taken = (await everything("repositories", "name")).map((r) => r.name);
-  let free = slug;
-  for (let n = 2; taken.includes(free); n++) free = `${slug}-${n}`;
-  return (await evoker.ask("mutation($name: String!, $about: String!) { it: newRepository(name: $name, about: $about) }", { name: free, about: `For the project ${name}` })).it;
+const PLACE = "id owner name about state url problem triedAt";
+const putPlace = (id, input) => evoker.ask("mutation($id: ID, $input: projects_PlaceInput!) { it: projects_putPlace(id: $id, input: $input) { id } }", { id, input }).then((d) => d.it.id);
+
+const slug = (name) => name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+const aboutProject = (name) => `For the project ${name.replace(/\s+/g, " ").trim()}`;
+const HERE = "~here";
+const OTHER = "~other";
+
+// Asks where a new repository goes and what it is called. Nothing is chosen beforehand: a repository is
+// only ever made where the person said.
+const newPlace = (projectName, before) => {
+  const owner = make("select", { required: true });
+  const other = make("input", { placeholder: "The name in its address: github.com/name", maxLength: 39, pattern: "[A-Za-z0-9](-?[A-Za-z0-9])*", title: "Letters, digits and single hyphens" });
+  const name = make("input", { required: true, maxLength: 60, pattern: "[a-z0-9]+(-+[a-z0-9]+)*", title: "Small letters, digits and hyphens", value: before?.name ?? slug(projectName.value) });
+  const hint = make("span", { className: "meta" });
+  const otherField = field("Which organisation", other);
+  const again = make("button", { className: "button", type: "button", hidden: true }, "Look again");
+  const node = make("div", { className: "fields stack" },
+    make("label", {}, make("span", {}, "Under which owner"), owner, hint), again, otherField,
+    field("What the repository is called", name));
+  let owners = null; // Null when Evoker is not signed in to GitHub.
+  let looking = true;
+  let problem = null;
+  let typed = Boolean(before);
+  let earlier = before?.owner;
+  name.oninput = () => { typed = true; };
+  const follow = () => { if (!typed) name.value = slug(projectName.value); };
+  projectName.addEventListener("input", follow);
+
+  const show = () => {
+    const had = owner.value;
+    const options = [["", looking ? "Looking at GitHub…" : "Choose…"],
+      ...(owners ? [...owners.map((o) => [o.name, o.own ? `${o.name} (your own account)` : o.name]), [OTHER, "Another organisation…"]] : []),
+      [HERE, "None: keep it only in Evoker"]];
+    owner.replaceChildren(...options.map(([value, text]) => make("option", { value }, text)));
+    if (options.some(([v]) => v === had)) owner.value = had;
+    if (owners && earlier) { // The person chose this one before, so it is kept for the next try.
+      if (options.some(([v]) => v === earlier)) owner.value = earlier;
+      else { owner.value = OTHER; other.value = earlier; }
+      earlier = null;
+    }
+    const chosen = owner.value;
+    hint.textContent = chosen === HERE ? "It is not on GitHub then, and has no web address. You can put it there later from Evoker's first screen, under “What you’ve made”."
+      : looking ? "Finding out which organisations you have."
+      : problem ? `GitHub could not be asked: ${problem}`
+      : !owners ? "GitHub is not connected to Evoker yet. Sign in to GitHub in Evoker's Settings, in another tab so that what you typed here stays, and then look again. Or keep the repository only in Evoker."
+      : chosen ? "It is made on GitHub as a private repository when you press the button."
+      : owners.some((o) => !o.own) ? "Nothing is made before you choose."
+      : `GitHub names only your own account${owners.length ? `, ${owners[0].name}` : ""}. If you expected an organisation, choose “Another organisation” and type its name.`;
+    again.hidden = looking || Boolean(owners);
+    otherField.hidden = chosen !== OTHER;
+    other.disabled = chosen !== OTHER;
+    other.required = chosen === OTHER;
+  };
+  owner.onchange = show;
+
+  const look = async () => {
+    [looking, problem] = [true, null];
+    show();
+    try { ({ owners } = await evoker.ask("{ owners { name own } }")); } catch (error) { [owners, problem] = [null, error.message]; }
+    looking = false;
+    show();
+  };
+  again.onclick = look;
+  look();
+  show();
+
+  let made = null; // What was made already, if saving failed after it. A second try must not make another one.
+  let tried = null;
+  return {
+    node,
+    usable: (yes) => { node.hidden = !yes; for (const input of [owner, name, other]) input.disabled = !yes; if (yes) show(); },
+    stop: () => { projectName.removeEventListener("input", follow); },
+    // Gives { repository } when it is kept in Evoker, and { place } when it goes on GitHub. The program makes that
+    // one, so that it goes on when this page is closed.
+    save: async () => {
+      const about = aboutProject(projectName.value);
+      if (owner.value === HERE) {
+        if (made?.name === name.value) return { repository: made.id, place: null };
+        const there = (await everything("repositories", "id name about")).find((r) => r.name === name.value);
+        if (there && tried === name.value && there.about === about) return { repository: there.id, place: null }; // The answer to our first try was lost.
+        if (there) throw new Error(`Evoker already has a repository called ${name.value}. Choose another name.`);
+        tried = name.value;
+        const { it } = await evoker.ask("mutation($name: String!, $about: String!) { it: newRepository(name: $name, about: $about) }", { name: name.value, about });
+        made = { id: it, name: name.value };
+        return { repository: it, place: null };
+      }
+      const under = owner.value === OTHER ? other.value.trim() : owner.value;
+      if (!under) throw new Error("Choose under which owner the repository is made.");
+      const place = await putPlace(before?.id ?? null, { owner: under, name: name.value, about, state: "wanted", url: null, problem: null, triedAt: null });
+      before = { id: place };
+      return { repository: null, place };
+    },
+  };
 };
 
 const projectForm = async (project, saved, cancel) => {
@@ -39,25 +128,33 @@ const projectForm = async (project, saved, cancel) => {
   const about = make("textarea", { rows: 3, value: project?.about ?? "" });
   const lead = select(usable.map((a) => [a.id, a.name]), project?.lead?.id ?? usable.find((a) => a.leads)?.id);
   const atOnce = make("input", { type: "number", min: 1, max: 20, step: 1, required: true, value: project?.atOnce ?? 2 });
-  const place = select([...(project ? [] : [["new", "A new repository"]]), ["", "No repository, only answers"],
-    ...(project ? [["new", "A new repository"]] : []), ...repositories.map((r) => [r.id, r.name])], project ? project.repository?.id ?? "" : "new");
-  return form([
+  const coming = project && waitsForPlace(project) ? project.place : null;
+  const place = select([...(coming ? [["coming", `Its new repository, ${coming.owner}/${coming.name}`]] : []), ["new", "A new repository"],
+    ...repositories.map((r) => [r.id, `${r.name} (exists already)`]), ["", "No repository, only answers"]],
+  coming ? "coming" : project ? project.repository?.id ?? "" : "new");
+  const fresh = newPlace(name);
+  const showPlace = () => fresh.usable(place.value === "new");
+  place.onchange = showPlace;
+  showPlace();
+  const node = form([
     field("Name", name),
     field("What it is about", about, "You can leave this empty."),
     field("Who leads", lead, "The lead works out the features and checks them."),
     field("How many things at the same time", atOnce),
     field("Where the work goes", place),
+    fresh.node,
   ], async () => {
-    const repository = place.value === "new" ? await newRepository(name.value) : place.value || null;
-    if (place.value === "new") { // If saving fails now, a second try must not make another one.
-      place.append(make("option", { value: repository }, "The new repository"));
-      place.value = repository;
-    }
-    await saved(await putProject(project?.id ?? null, {
-      name: name.value.trim(), about: about.value.trim() || null, lead: lead.value, atOnce: Number(atOnce.value), repository,
+    const where = place.value === "new" ? await fresh.save()
+      : place.value === "coming" ? { repository: null, place: coming.id }
+      : { repository: place.value || null, place: null };
+    const id = await putProject(project?.id ?? null, {
+      name: name.value.trim(), about: about.value.trim() || null, lead: lead.value, atOnce: Number(atOnce.value), ...where,
       paused: project?.paused ?? false, removed: false,
-    }));
-  }, project ? "Save" : "Make project", cancel);
+    });
+    fresh.stop();
+    await saved(id);
+  }, project ? "Save" : "Make project", () => { fresh.stop(); cancel(); });
+  return node;
 };
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

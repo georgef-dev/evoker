@@ -98,6 +98,8 @@ parts.LOOKS = Object.entries(looks).map(([name, { title }]) =>
 
 parts.EXAMPLE_JSON = read("example/evoker.json").trimEnd();
 parts.EXAMPLE_CARD = read("example/card.html").trimEnd();
+// The example in the guide that agents read.
+parts.DESIGN_PAGE = read("../docs/add-ons.md").split("### One page, whole")[1].match(/```html\n([\s\S]*?)```/)[1].trimEnd();
 parts.BARS = [["Sat", 1], ["Sun", 2], ["Mon", 1], ["Tue", 1], ["Wed", 2], ["Thu", 1], ["Today", 1]].map(([day, n]) => `<span><i style="--n:${n}"></i>${day}</span>`).join("");
 parts.FEATURES = ["Fetch the rain of the last three days", "Learn how fast each path dries", "Colour the paths on the map", "Check it against old walks"]
   .map((title) => `<p class="line"><i class="dot"></i><b>${title}</b><span>Waits</span></p>`).join("");
@@ -120,7 +122,7 @@ rmSync(join(here, "public/api"), { recursive: true, force: true });
 // The docs: what is in the side bar, in this order.
 const DOCS = {
   "Get started": [["index", "Introduction"], ["first-add-on", "Your first add-on"]],
-  "Guides": [["evoker-json", "evoker.json"], ["screens", "Cards and pages"], ["requests", "Making requests"], ["storing", "Storing data"], ["repositories", "Repositories"], ["programs", "Programs"], ["internet", "The internet"], ["permissions", "Permissions"]],
+  "Guides": [["evoker-json", "evoker.json"], ["screens", "Cards and pages"], ["design", "Designing a page"], ["requests", "Making requests"], ["storing", "Storing data"], ["repositories", "Repositories"], ["programs", "Programs"], ["internet", "The internet"], ["permissions", "Permissions"]],
   "API reference": [["reference", "Overview"], ["events", "Events"], ["scalars", "Scalars"], ["thing", "Thing"]],
 };
 const GROUPS = { queries: "Queries", mutations: "Mutations", subscriptions: "Subscriptions", objects: "Objects", inputs: "Inputs", enums: "Enums" };

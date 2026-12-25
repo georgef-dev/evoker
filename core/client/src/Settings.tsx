@@ -183,7 +183,7 @@ function Devices({ me, renew }: Screen) {
             </div>
           </div>
         </div>
-      ) : <div class="set"><Do what={() => invite().then(setLink)}>Add a device</Do></div>}
+      ) : <div class="item"><Do what={() => invite().then(setLink)}>Add a device</Do></div>}
     </Group>
   );
 }

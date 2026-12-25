@@ -67,6 +67,8 @@ summary { min-height: var(--tap); padding-block: var(--space-3); cursor: pointer
 .frame { display: block; width: 100%; height: 100%; border: 0; }
 main.whole { display: flex; flex-direction: column; max-width: none; height: calc(100dvh - env(safe-area-inset-top)); padding: 0; }
 .whole > .lede { padding-inline: var(--gutter); }
+/* The top of the screen stays where it is on every page. */
+.whole > header { padding-inline: calc(var(--space-2) + max(var(--space-2), env(safe-area-inset-left))) calc(var(--space-2) + max(var(--space-2), env(safe-area-inset-right))); }
 
 .bring-in { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
 .icon[aria-current] { background: var(--raised); color: var(--ink); }

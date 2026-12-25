@@ -33,6 +33,30 @@ const standing = (run, paused) => {
   return going(run) ? ["Being worked on", "live"] : ["Waits for its turn", ""];
 };
 
+// Its new repository is not there yet, and until then its work waits.
+const waitsForPlace = (project) => Boolean(project.place && !project.repository);
+
+// ---- Links to other sites. Evoker opens them in a new tab.
+const canOpen = (url) => {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return /^https?:$/.test(protocol) && !/^(localhost|.*\.localhost|127\..*|0\.0\.0\.0|\[::1?\])$/i.test(hostname);
+  } catch { return false; }
+};
+const link = (url, text = url.replace(/^https?:\/\//, "").replace(/\/$/, "")) => make(canOpen(url) ? "a" : "span", canOpen(url) ? { href: url, title: url } : {}, text);
+// Text of an agent, with the addresses in it as links.
+const withLinks = (text) => {
+  const parts = [];
+  let last = 0;
+  for (const m of text.matchAll(/https?:\/\/[^\s<>"'`)\]*]+/g)) {
+    const url = m[0].replace(/[.,;:!?]+$/, "");
+    if (!canOpen(url)) continue;
+    parts.push(text.slice(last, m.index), link(url, url));
+    last = m.index + url.length;
+  }
+  return [...parts, text.slice(last)];
+};
+
 // Every page of a list. Only small lists are read this way.
 const everything = async (list, fields) => {
   const found = [];
@@ -44,7 +68,7 @@ const everything = async (list, fields) => {
 };
 
 const OVERVIEW = `{
-  projects_projects(first: 50) { nodes { id name paused removed } }
+  projects_projects(first: 50) { nodes { id name paused removed place { id state } repository { id } } }
   projects_tracks(first: 50) { nodes { objective { id removed project { id } }
     run { state problem leading { id state } features { work { id state } } } } }
 }`;
@@ -55,10 +79,12 @@ const showProjects = (list, { projects_projects, projects_tracks }) => {
   list.replaceChildren(...projects.map((p) => {
     const runs = projects_tracks.nodes.filter((t) => t.objective?.project?.id === p.id && !t.objective.removed).map((t) => t.run);
     const all = runs.filter(Boolean).flatMap((r) => r.features);
-    const need = runs.some((r) => standing(r, p.paused)[1] === "need");
+    const waits = waitsForPlace(p);
+    const making = waits && ["wanted", "again", "making", "made"].includes(p.place.state);
+    const need = (waits && !making) || runs.some((r) => standing(r, p.paused)[1] === "need");
     const live = runs.some(going);
     const words = [
-      need ? "Needs a look" : live ? "Being worked on" : p.paused ? "Paused" : null,
+      making ? "Its repository is being made" : need ? "Needs a look" : live ? "Being worked on" : p.paused ? "Paused" : null,
       runs.length ? `${runs.length} ${runs.length === 1 ? "objective" : "objectives"}` : "No objectives yet",
       all.length ? `${all.filter((f) => f.work?.state === "DONE").length} of ${all.length} features done` : null,
     ].filter(Boolean).join(" · ");

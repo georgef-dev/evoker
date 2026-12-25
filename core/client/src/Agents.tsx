@@ -62,7 +62,7 @@ function AgentPanel({ agent, connectors, doing }: { agent: Agent; connectors: Co
   const paused = agent.pausedUntil && agent.pausedUntil * 1000 > Date.now();
   return (
     <section class="panel agent" aria-label={agent.name}>
-      <div class="agent-head">
+      <div class="panel-head">
         <div>
           <Kept label="Name" wide at={agent.name} keep={(name) => put({ name })} />
           <p class="meta">
@@ -91,7 +91,7 @@ function AgentPanel({ agent, connectors, doing }: { agent: Agent; connectors: Co
       <Row title="At once" about="How many things it may do at the same time.">
         <Stepper label="At once" at={agent.atOnce} least={1} most={20} change={(atOnce) => void put({ atOnce })} />
       </Row>
-      <div class="agent-foot">
+      <div class="panel-foot">
         <span class="meta">{agent.spentWeekCents ? `${money(agent.spentWeekCents)} of work in 7 days` : "No work in 7 days"}</span>
         {said}
         {!agent.leads && <>
@@ -112,7 +112,7 @@ function AddAgent({ connectors, done }: { connectors: Connector[]; done: () => v
       </select></Row>
       <Row title="Model"><ModelField connector={agent.connector} at={agent.model} choose={(model) => setAgent({ ...agent, model })} /></Row>
       <Row title="Name" about="The lead knows it by this."><input aria-label="Name" value={agent.name} placeholder={agent.model || "Anything"} onInput={(event) => setAgent({ ...agent, name: event.currentTarget.value })} /></Row>
-      <div class="agent-foot">
+      <div class="panel-foot">
         <button type="button" class="button" onClick={done}>Cancel</button>
         <Do solid what={() => own({ do: "addAgent", ...agent, name: (agent.name || agent.model).slice(0, 40), effort: null, atOnce: 2 }).then(() => { changed(); done(); })}>Add</Do>
       </div>

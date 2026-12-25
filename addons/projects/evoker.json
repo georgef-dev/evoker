@@ -1,10 +1,10 @@
 {
   "name": "projects",
   "title": "Projects",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "api": 0,
   "stores": {
-    "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "paused": "Boolean!", "removed": "Boolean!" },
+    "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!" },
     "Objective": {
       "project": "Project",
       "text": "String!",
@@ -28,7 +28,17 @@
       "title": "String!",
       "task": "String!",
       "after": "[Feature!]!",
-      "work": "Work"
+      "work": "Work",
+      "made": "JSON"
+    },
+    "Place": {
+      "owner": "String!",
+      "name": "String!",
+      "about": "String!",
+      "state": "String!",
+      "url": "String",
+      "problem": "String",
+      "triedAt": "Time"
     },
     "Run": {
       "objective": "Objective",
@@ -77,6 +87,14 @@
       }
     },
     {
+      "name": "made",
+      "does": "For an agent that does a feature of a project: hands in one thing it made that the person can open or use, such as a running app, with its address if it has one. Never guess an address",
+      "input": {
+        "what": "String!",
+        "url": "String"
+      }
+    },
+    {
       "name": "finish",
       "does": "For the lead of a project: ends the work on the objective and says how it went",
       "input": {
@@ -93,6 +111,7 @@
     { "permission": "work.start", "may": "CHANGE", "limitCents": 1000, "why": "To let the lead plan and agents do the features. You set the limit for each objective" },
     { "permission": "rules.set", "why": "To keep to how many things you let a project do at the same time" },
     { "permission": "agents.read", "why": "So you can choose who leads a project" },
-    { "permission": "repositories.read", "why": "So you can choose where a project's work goes, and start an objective when a repository changes" }
+    { "permission": "repositories.read", "why": "So you can choose where a project's work goes, and start an objective when a repository changes" },
+    { "permission": "repositories.make", "why": "To show under whom a project's new repository can be made, and make it, private, under the one you chose" }
   ]
 }

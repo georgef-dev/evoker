@@ -2,13 +2,26 @@
 @import "./tokens.css";
 @import "./base.css";
 @import "./controls.css";
+@import "./patterns.css";
 
 body { padding: var(--space-4); background: var(--panel); }
 body::before { content: none; }
-html[data-in="page"] body { max-width: 60rem; margin-inline: auto; padding: var(--space-5) var(--gutter) var(--space-8); background: var(--page); }
+/* As wide as the core's own pages, and at the same place. "wide" is for what goes side by side. */
+html[data-in="page"] body { max-width: 45rem; margin-inline: auto; padding: 0 var(--space-4) var(--space-8); background: var(--page); }
+html[data-in="page"] body.wide { max-width: 76rem; }
+html[data-in="page"] body > :first-child:not(.back, .title) { margin-top: var(--space-5); }
+html[data-in="page"] body > .back:first-child { margin-top: var(--space-3); }
 html[data-in="page"] { background: var(--page); }
-html[data-in="page"] h2 { margin-top: var(--section); }
 h2 { margin-bottom: var(--space-3); color: var(--ink); font-size: var(--text-l); font-weight: 650; }
-.panel { padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--panel); }
+:where(html[data-in="page"]) h2 { margin-top: var(--section); }
+:is(.group, .title, .panel, .panel-head, .need-box, .empty) > h2, .panel-head h2 { margin-block: 0; }
+.panel { padding: var(--space-4); }
+/* Items and heads bring their own room. */
+.panel:has(> :is(.item, .panel-head, .panel-foot, .facts, .meters, .empty, li)), .panel:has(> details > .item) { padding: 0; }
 .need-box { padding: var(--space-4); border: 1px solid var(--need-line); border-radius: var(--radius-l); background: var(--need-surface); }
+.group > .need-box { margin-top: var(--space-3); }
+[data-in="card"] .title { margin-top: 0; }
+/* On a card the panel is the card itself: items lie right on it. */
+[data-in="card"] .item { padding-inline: 0; }
+[data-in="card"] .item + .item { border-top: 1px solid var(--line); }
 [hidden] { display: none !important; }

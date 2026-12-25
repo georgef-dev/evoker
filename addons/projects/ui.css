@@ -25,3 +25,10 @@ form input, form select, form textarea { width: 100%; min-width: 0; min-height: 
 .fields label { display: grid; gap: var(--space-1); }
 [hidden] { display: none !important; }
 form textarea { min-height: 6rem; }
+form h2, .place h2, html[data-in] .place h2 { font-size: var(--text-l); margin: 0; }
+.place { display: grid; gap: var(--space-3); }
+.place > * { min-width: 0; margin: 0; }
+.objective .rows p { margin: 0; }
+.outcomes { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); }
+.fields > button { justify-self: start; }
+.fields.stack .fields.stack { gap: var(--space-4); }

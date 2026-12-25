@@ -1,0 +1,86 @@
+// Drives chromium, for looking at the pages as a person does.
+import { spawn } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export const browser = async (port) => {
+  const chromium = spawn("chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-features=IsolateOrigins,site-per-process,IsolateSandboxedIframes",
+    `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(`${tmpdir()}/chromium-`)}`, "about:blank"], { stdio: "ignore" });
+  let at;
+  for (let i = 0; !at && i < 80; i++) at = await fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.json()).catch(() => wait(250));
+  const socket = new WebSocket(at.webSocketDebuggerUrl);
+  await new Promise((r) => { socket.onopen = r; });
+  const waiting = new Map();
+  const wrong = [];
+  let contexts = [];
+  let last = 0;
+  socket.onmessage = ({ data }) => {
+    const { id, method, params, result, error, sessionId } = JSON.parse(data);
+    if (id) { const [yes, no] = waiting.get(id); if (error) no(new Error(error.message)); else yes(result); }
+    if (method === "Runtime.exceptionThrown") wrong.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+    if (method === "Runtime.executionContextCreated") contexts.push({ ...params.context, sessionId });
+    if (method === "Runtime.executionContextsCleared") contexts = contexts.filter((c) => c.sessionId !== sessionId);
+    if (method === "Runtime.executionContextDestroyed") contexts = contexts.filter((c) => c.sessionId !== sessionId || c.id !== params.executionContextId);
+  };
+  const send = (method, params = {}, sessionId) => new Promise((yes, no) => { waiting.set(++last, [yes, no]); socket.send(JSON.stringify({ id: last, method, params, sessionId })); });
+
+  const open = async (url, { width = 1280, height = 1000, dark = true, apart = false } = {}) => {
+    // Apart: with connections of its own, as a browser keeps only a few to one place.
+    const context = apart ? await send("Target.createBrowserContext") : {};
+    const { targetId } = await send("Target.createTarget", { url: "about:blank", ...context });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    const call = (method, params) => send(method, params, sessionId);
+    await call("Page.enable");
+    await call("Runtime.enable");
+    await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] });
+    await call("Page.navigate", { url });
+    const run = async (expression, contextId) => {
+      const r = await call("Runtime.evaluate", { expression, contextId, awaitPromise: true, returnByValue: true, userGesture: true });
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+      return r.result.value;
+    };
+    // In the frame of the add-on.
+    const ask = async (expression) => {
+      for (const c of contexts.filter((x) => x.sessionId === sessionId && x.auxData?.isDefault).reverse())
+        if (await run("Boolean(window.evoker)", c.id).catch(() => false)) return run(expression, c.id);
+      throw new Error("the add-on is not on the screen");
+    };
+    const until = async (expression, ms = 20000) => {
+      for (const stop = Date.now() + ms; Date.now() < stop; await wait(150)) { const r = await ask(expression).catch(() => null); if (r) return r; }
+      throw new Error(`never came true: ${expression}\n${await ask("document.body.innerText").catch((e) => e.message)}`);
+    };
+    const text = () => ask("document.body.innerText");
+    const says = (words, ms) => until(`document.body.innerText.includes(${JSON.stringify(words)})`, ms);
+    const press = async (word) => {
+      const button = `[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(word)} && b.offsetParent && !b.disabled)`;
+      await until(`Boolean(${button})`);
+      await ask(`${button}.click()`);
+    };
+    // Fills in the field whose label starts with these words.
+    const fill = (label, value) => until(`(() => {
+      const l = [...document.querySelectorAll("label")].find((x) => x.offsetParent && x.firstElementChild.textContent === ${JSON.stringify(label)});
+      const i = l?.querySelector("input, select, textarea");
+      if (!i || (i.tagName === "SELECT" && ![...i.options].some((o) => o.value === ${JSON.stringify(value)}))) return false;
+      i.value = ${JSON.stringify(value)};
+      for (const e of ["input", "change"]) i.dispatchEvent(new Event(e, { bubbles: true }));
+      return true; })()`);
+    const field = (label) => ask(`(() => { const i = [...document.querySelectorAll("label")].find((x) => x.offsetParent && x.firstElementChild.textContent === ${JSON.stringify(label)})?.querySelector("input, select, textarea");
+      return i && { value: i.value, options: [...(i.options ?? [])].map((o) => o.text), valid: i.checkValidity() }; })()`);
+    const click = async (selector, modifiers = 0) => {
+      const box = `(() => { const b = SEL.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`;
+      await ask(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
+      const [a, b] = await ask(box.replace("SEL", `document.querySelector(${JSON.stringify(selector)})`));
+      const [x, y] = await run(`(() => { const f = document.querySelector("iframe").getBoundingClientRect(); return [f.x, f.y]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await call("Input.dispatchMouseEvent", { type, x: a + x, y: b + y, button: "left", clickCount: 1, modifiers });
+      await wait(500);
+    };
+    const picture = async (file) => writeFileSync(file, Buffer.from((await call("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    const wide = () => ask("document.documentElement.scrollWidth - document.documentElement.clientWidth");
+    return { ask, run, until, text, says, press, fill, field, click, picture, wide, close: () => send("Target.closeTarget", { targetId }) };
+  };
+  const addresses = async () => (await send("Target.getTargets")).targetInfos.filter((t) => t.type === "page").map((t) => t.url);
+  return { open, addresses, wrong, close: () => chromium.kill() };
+};

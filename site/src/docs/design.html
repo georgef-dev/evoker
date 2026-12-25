@@ -1,0 +1,48 @@
+<h1>Designing a page</h1>
+<p class="lede">What Evoker’s own pages are made of, so that an add-on looks like a part of it.</p>
+<p><code>/add-on.css</code> has the same pieces Agents and Settings use. Agents that build add-ons read these guidelines and follow them, unless you ask for another look.</p>
+<p><img src="../pictures/design.png" width="800" height="985" alt="A page called Trips: a box with what waits for the person, a list of trips with their progress, and two settings" loading="lazy" /></p>
+<h2>What goes first</h2>
+<ol>
+<li>What waits for the person, if anything.</li>
+<li>What goes on now, and how far it is.</li>
+<li>What came out: the result, or a link to it.</li>
+<li>Everything else, folded away or on a page of its own.</li>
+</ol>
+<p>A page that only lists names is too little. Show how each thing stands, when something last happened and what it cost. Keep long text for when it is opened, and say each thing once.</p>
+<h2>The pieces</h2>
+<table><thead><tr><th>Class</th><th>For</th></tr></thead><tbody>
+<tr><td><code>title</code></td><td>The top of a page: the <code>h1</code>, and one or two buttons on its right</td></tr>
+<tr><td><code>back</code></td><td>A button above the title that leads back, on the page of one thing</td></tr>
+<tr><td><code>group</code></td><td>A part of a page: an <code>h2</code>, a sentence in <code>meta</code>, and a <code>panel</code></td></tr>
+<tr><td><code>panel</code></td><td>The box things lie in</td></tr>
+<tr><td><code>item</code></td><td>One line of a panel, with <code>item-words</code> and <code>item-end</code>. As a <code>button</code> it opens something, as a <code>summary</code> it unfolds an <code>item-more</code>. With <code>tall</code>, the control goes below the words</td></tr>
+<tr><td><code>panel-head</code> <code>panel-foot</code></td><td>The name and state of one thing, and its small facts and actions</td></tr>
+<tr><td><code>badge</code></td><td>One word about a thing, like “Every week”</td></tr>
+<tr><td><code>facts</code></td><td>Figures at a glance, as a <code>dl</code></td></tr>
+<tr><td><code>meter-bar</code></td><td>How far something is. <code>low</code> when a limit is near</td></tr>
+<tr><td><code>dot</code></td><td>How something stands, next to a word: <code>live</code> for what runs, <code>need</code> for what waits for the person</td></tr>
+<tr><td><code>need-box</code></td><td>What waits for the person, with the button that settles it</td></tr>
+<tr><td><code>empty</code></td><td>Nothing there yet: what this is for, and the button that begins</td></tr>
+<tr><td><code>markdown</code></td><td>What agents and people wrote</td></tr>
+</tbody></table>
+<h2>Things to change</h2>
+<table><thead><tr><th>To choose</th><th>Use</th></tr></thead><tbody>
+<tr><td>On or off</td><td><code>label.switch</code></td></tr>
+<tr><td>One of two to five</td><td><code>fieldset.choice</code></td></tr>
+<tr><td>One of many</td><td><code>select</code></td></tr>
+<tr><td>A small number</td><td><code>stepper</code></td></tr>
+<tr><td>Anything else</td><td><code>input</code> or <code>textarea</code></td></tr>
+</tbody></table>
+<h2>How they behave</h2>
+<ul>
+<li>Settings are kept as soon as they are changed. There is no save button.</li>
+<li>Something new is made in place, in a group at the top of the list. Ask only what cannot be guessed.</li>
+<li><code>button solid</code> is for the one thing that finishes what the person is doing.</li>
+<li>What cannot be taken back asks first, in a <code>need-box</code> that says what will be lost.</li>
+<li>What fails is said beside the button that did it, with what to do about it.</li>
+<li>A card has its name, the few things that matter now, and opens the page for the rest.</li>
+</ul>
+<p>A page is as wide as Evoker’s own. Write <code>&lt;body class=&quot;wide&quot;&gt;</code> for what goes side by side. For colours and sizes, see <a href="screens.html#the-look">the look</a>.</p>
+<h2>The page in the picture</h2>
+<pre data-lang="html" data-title="trips.html">{{DESIGN_PAGE}}</pre>

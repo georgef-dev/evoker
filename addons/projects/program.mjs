@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { all, ask, put, remove } from "./store.mjs";
 import { feature as featureAsk, plan as planAsk, review as reviewAsk } from "./asks.mjs";
 import { next } from "./schedule.mjs";
+import { connect, forgetKey, makeRepository, unfinished } from "./places.mjs";
 
 const MOST = 1000; // The most one piece of work may cost: what evoker.json asks for.
 const LEAST = 10; // With less than this left, nothing is started.
@@ -17,7 +18,7 @@ const KEEP_RUNS = 10; // How many earlier runs of an objective are kept.
 
 const WORK = "id state answer limitCents spentCents";
 const RUN = `id state why key startedAt endedAt understood summary problem beforeCents objective { id }
-  leading { ${WORK} } features { id title task objective { id } after { id title work { id state answer } } work { ${WORK} } }`;
+  leading { ${WORK} } features { id title task made objective { id } after { id title work { id state answer } } work { ${WORK} } }`;
 
 const ended = (work) => ["DONE", "FAILED", "STOPPED"].includes(work.state);
 const now = () => new Date().toISOString();
@@ -28,7 +29,7 @@ const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
 let projects, objectives, tracks, starts;
 
 const load = () => {
-  projects = all("projects_projects", "id name about atOnce paused removed lead { id } repository { id name }");
+  projects = all("projects_projects", "id name about atOnce paused removed lead { id } repository { id name } place { id owner name about state url problem triedAt }");
   objectives = all("projects_objectives", "id text limitCents removed starts every time day zone project { id } after { id } repository { id }").reverse();
   for (const o of objectives) o.project = projects.find((p) => p.id === o.project?.id) ?? null;
   starts = all("projects_starts", "id why key objective { id }").reverse();
@@ -37,6 +38,8 @@ const load = () => {
 };
 
 const trackOf = (objective) => tracks.find((t) => t.objective?.id === objective.id);
+// Its new repository is not there yet. Until it is, nothing starts, or the work would have nowhere to go.
+const waits = (project) => Boolean(project.place && !project.repository);
 const live = (objective) => !objective.removed && objective.project && !objective.project.removed;
 
 // ---- One run: one time that an objective is worked on
@@ -156,7 +159,7 @@ const busy = (track) => track.run?.state === "going" || active(track.run).length
 
 // Asks for an objective to start. It waits if the objective is still being worked on; one waiting is enough.
 const request = (objective, key, why) => {
-  if (!live(objective) || objective.project.paused || known(objective, key)) return;
+  if (!live(objective) || objective.project.paused || waits(objective.project) || known(objective, key)) return;
   if (starts.some((s) => s.objective?.id === objective.id)) return;
   starts.push(put("Start", { objective, key, why }));
 };
@@ -208,8 +211,14 @@ const tick = (wake) => {
   for (const p of projects) {
     if (!p.removed) ask("mutation($about: ThingInput!, $atOnce: Int) { setRule(about: $about, atOnce: $atOnce) }",
       { about: { type: "projects_Project", id: p.id }, atOnce: Math.max(1, p.atOnce) });
-    else if (!objectives.some((o) => o.project === p)) remove("Project", p);
+    else if (!objectives.some((o) => o.project === p)) {
+      remove("Project", p);
+      if (p.place) remove("Place", p.place);
+    }
   }
+
+  for (const p of projects) if (waits(p)) forgetKey(p.place);
+  for (const p of projects) if (!p.removed && waits(p) && p.place.url && !unfinished(p.place)) connect(p);
 
   for (const e of wake) {
     if (e.what !== "repository.changed") continue;
@@ -220,7 +229,7 @@ const tick = (wake) => {
   for (const o of objectives.filter(live)) {
     const track = trackOf(o) ?? put("Track", { objective: o, run: null, earlier: [] });
     if (!tracks.includes(track)) tracks.push(track);
-    const { paused } = o.project;
+    const paused = o.project.paused || waits(o.project);
 
     if (o.starts === "schedule") {
       const schedule = JSON.stringify([o.every, o.time, o.day, o.zone]);
@@ -247,7 +256,7 @@ const tick = (wake) => {
     if (track.run?.state === "limit" && left(track.run, o) - kept(o) >= LEAST) put("Run", track.run, { state: "going", endedAt: null });
   }
 
-  for (const p of projects.filter((x) => !x.removed && !x.paused)) {
+  for (const p of projects.filter((x) => !x.removed && !x.paused && !waits(x))) {
     let going = objectives.filter((o) => live(o) && o.project === p).map((o) => [o, trackOf(o).run]).filter(([, run]) => run);
     let free = Math.max(1, p.atOnce) - sum(going.map(([, run]) => active(run).length));
     // One thing for each objective in turn, so that a large one does not keep the others waiting.
@@ -269,6 +278,22 @@ const tick = (wake) => {
   if (alarms.length) ask("mutation($at: Time) { wakeAt(name: \"next\", at: $at) }", { at: new Date(Math.min(...alarms)).toISOString() });
 };
 
+// What needs GitHub comes last, as it can be slow. It makes one repository each time it is woken, and sets
+// a time to look again before it begins, so that one that was cut off halfway is not forgotten.
+const outside = () => {
+  const lookAt = (ms) => ask("mutation($at: Time) { wakeAt(name: \"places\", at: $at) }", { at: new Date(Date.now() + ms).toISOString() });
+  const [p, ...more] = projects.filter((x) => !x.removed && waits(x) && unfinished(x.place));
+  if (p) {
+    lookAt(180000);
+    makeRepository(p);
+    if (more.length) lookAt(1000);
+    if (p.repository) { // Its work can start now. We are not told of what we did ourselves.
+      load();
+      tick([]);
+    }
+  }
+};
+
 // ---- What the lead of a project can do
 
 const refuse = (why) => {
@@ -276,7 +301,29 @@ const refuse = (why) => {
   process.exit(1);
 };
 
+// An address only counts if the person could open it: not one on the computer of the agent.
+const address = (text) => {
+  let url;
+  try { url = new URL(text); } catch { refuse("That is not a full address. Give one like https://example.com/app, or leave it out."); }
+  if (!["http:", "https:"].includes(url.protocol)) refuse("Only http and https addresses can be opened. Leave it out if there is none.");
+  if (/^(localhost|.*\.localhost|127\..*|0\.0\.0\.0|\[::1?\])$/i.test(url.hostname)) refuse("The person cannot open an address on your own computer. Leave it out, and say in your answer how to run it.");
+  return url.href;
+};
+
+const handIn = ({ input, work }) => {
+  const feature = work && tracks.flatMap((t) => t.run?.features ?? []).find((f) => f.work?.id === String(work));
+  if (!feature) refuse("Only an agent that does a feature of a project can use this.");
+  const what = input.what.trim().slice(0, 200);
+  if (!what) refuse("Say what you made.");
+  const url = input.url?.trim() ? address(input.url.trim()) : null;
+  const before = (feature.made ?? []).filter((m) => m.what !== what && (!url || m.url !== url));
+  if (before.length >= 20) refuse("That is enough. Name only what matters to the person.");
+  put("Feature", feature, { made: [...before, { what, url }] });
+  return "Kept. The person sees it on the page of the project.";
+};
+
 const use = ({ ability, input, work }) => {
+  if (ability === "made") return handIn({ input, work });
   const track = work && tracks.find((t) => t.run?.state === "going" && t.run.leading.at(-1)?.id === String(work));
   const objective = track && objectives.find((o) => o.id === track.objective?.id);
   if (!objective || !live(objective)) refuse("Only the lead of a project can use this, while it plans or checks an objective.");
@@ -318,4 +365,7 @@ const use = ({ ability, input, work }) => {
 const told = JSON.parse(readFileSync(0, "utf8"));
 load();
 if (told.ability) console.log(use(told));
-else tick(told.wake ?? []);
+else {
+  tick(told.wake ?? []);
+  outside();
+}

@@ -3,7 +3,7 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: [site/**, core/client/src/themes.ts, .github/workflows/site.yml]
+    paths: [site/**, core/client/src/themes.ts, docs/add-ons.md, .github/workflows/site.yml]
   workflow_dispatch:
 permissions:
   contents: read

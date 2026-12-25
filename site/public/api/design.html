@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Designing a page – Evoker docs</title>
+<meta name="description" content="What Evoker’s own pages are made of, so that an add-on looks like a part of it.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../themes.css">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Docs"><details open><summary>Designing a page</summary><div><p>Get started</p><a href="index.html">Introduction</a><a href="first-add-on.html">Your first add-on</a><p>Guides</p><a href="evoker-json.html">evoker.json</a><a href="screens.html">Cards and pages</a><a href="design.html" aria-current="page">Designing a page</a><a href="requests.html">Making requests</a><a href="storing.html">Storing data</a><a href="repositories.html">Repositories</a><a href="programs.html">Programs</a><a href="internet.html">The internet</a><a href="permissions.html">Permissions</a><p>API reference</p><a href="reference.html">Overview</a><a href="events.html">Events</a><a href="scalars.html">Scalars</a><a href="thing.html">Thing</a><details><summary>Queries</summary><a href="queries/work.html">work</a><a href="queries/allWork.html">allWork</a><a href="queries/repository.html">repository</a><a href="queries/repositories.html">repositories</a><a href="queries/message.html">message</a><a href="queries/messages.html">messages</a><a href="queries/file.html">file</a><a href="queries/files.html">files</a><a href="queries/agent.html">agent</a><a href="queries/agents.html">agents</a><a href="queries/question.html">question</a><a href="queries/questions.html">questions</a><a href="queries/proof.html">proof</a><a href="queries/allProof.html">allProof</a><a href="queries/artifact.html">artifact</a><a href="queries/artifacts.html">artifacts</a><a href="queries/owners.html">owners</a></details><details><summary>Mutations</summary><a href="mutations/startWork.html">startWork</a><a href="mutations/stopWork.html">stopWork</a><a href="mutations/newRepository.html">newRepository</a><a href="mutations/setRule.html">setRule</a><a href="mutations/release.html">release</a><a href="mutations/sendBack.html">sendBack</a><a href="mutations/wakeAt.html">wakeAt</a><a href="mutations/say.html">say</a><a href="mutations/notify.html">notify</a></details><details><summary>Subscriptions</summary><a href="subscriptions/events.html">events</a></details><details><summary>Objects</summary><a href="objects/Work.html">Work</a><a href="objects/Repository.html">Repository</a><a href="objects/Owner.html">Owner</a><a href="objects/Message.html">Message</a><a href="objects/File.html">File</a><a href="objects/Agent.html">Agent</a><a href="objects/Question.html">Question</a><a href="objects/Proof.html">Proof</a><a href="objects/Artifact.html">Artifact</a><a href="objects/Event.html">Event</a></details><details><summary>Inputs</summary><a href="inputs/StartWork.html">StartWork</a><a href="inputs/ThingInput.html">ThingInput</a></details><details><summary>Enums</summary><a href="enums/WorkState.html">WorkState</a><a href="enums/May.html">May</a><a href="enums/Check.html">Check</a></details></div></details></nav>
+<main id="content">
+<article><h1>Designing a page</h1>
+<p class="lede">What Evoker’s own pages are made of, so that an add-on looks like a part of it.</p>
+<p><code>/add-on.css</code> has the same pieces Agents and Settings use. Agents that build add-ons read these guidelines and follow them, unless you ask for another look.</p>
+<p><img src="../pictures/design.png" width="800" height="985" alt="A page called Trips: a box with what waits for the person, a list of trips with their progress, and two settings" loading="lazy" /></p>
+<h2 id="what-goes-first">What goes first<a class="here" href="#what-goes-first" aria-label="Link to What goes first">#</a></h2>
+<ol>
+<li>What waits for the person, if anything.</li>
+<li>What goes on now, and how far it is.</li>
+<li>What came out: the result, or a link to it.</li>
+<li>Everything else, folded away or on a page of its own.</li>
+</ol>
+<p>A page that only lists names is too little. Show how each thing stands, when something last happened and what it cost. Keep long text for when it is opened, and say each thing once.</p>
+<h2 id="the-pieces">The pieces<a class="here" href="#the-pieces" aria-label="Link to The pieces">#</a></h2>
+<div class="scroll"><table><thead><tr><th>Class</th><th>For</th></tr></thead><tbody>
+<tr><td><code>title</code></td><td>The top of a page: the <code>h1</code>, and one or two buttons on its right</td></tr>
+<tr><td><code>back</code></td><td>A button above the title that leads back, on the page of one thing</td></tr>
+<tr><td><code>group</code></td><td>A part of a page: an <code>h2</code>, a sentence in <code>meta</code>, and a <code>panel</code></td></tr>
+<tr><td><code>panel</code></td><td>The box things lie in</td></tr>
+<tr><td><code>item</code></td><td>One line of a panel, with <code>item-words</code> and <code>item-end</code>. As a <code>button</code> it opens something, as a <code>summary</code> it unfolds an <code>item-more</code>. With <code>tall</code>, the control goes below the words</td></tr>
+<tr><td><code>panel-head</code> <code>panel-foot</code></td><td>The name and state of one thing, and its small facts and actions</td></tr>
+<tr><td><code>badge</code></td><td>One word about a thing, like “Every week”</td></tr>
+<tr><td><code>facts</code></td><td>Figures at a glance, as a <code>dl</code></td></tr>
+<tr><td><code>meter-bar</code></td><td>How far something is. <code>low</code> when a limit is near</td></tr>
+<tr><td><code>dot</code></td><td>How something stands, next to a word: <code>live</code> for what runs, <code>need</code> for what waits for the person</td></tr>
+<tr><td><code>need-box</code></td><td>What waits for the person, with the button that settles it</td></tr>
+<tr><td><code>empty</code></td><td>Nothing there yet: what this is for, and the button that begins</td></tr>
+<tr><td><code>markdown</code></td><td>What agents and people wrote</td></tr>
+</tbody></table></div>
+<h2 id="things-to-change">Things to change<a class="here" href="#things-to-change" aria-label="Link to Things to change">#</a></h2>
+<div class="scroll"><table><thead><tr><th>To choose</th><th>Use</th></tr></thead><tbody>
+<tr><td>On or off</td><td><code>label.switch</code></td></tr>
+<tr><td>One of two to five</td><td><code>fieldset.choice</code></td></tr>
+<tr><td>One of many</td><td><code>select</code></td></tr>
+<tr><td>A small number</td><td><code>stepper</code></td></tr>
+<tr><td>Anything else</td><td><code>input</code> or <code>textarea</code></td></tr>
+</tbody></table></div>
+<h2 id="how-they-behave">How they behave<a class="here" href="#how-they-behave" aria-label="Link to How they behave">#</a></h2>
+<ul>
+<li>Settings are kept as soon as they are changed. There is no save button.</li>
+<li>Something new is made in place, in a group at the top of the list. Ask only what cannot be guessed.</li>
+<li><code>button solid</code> is for the one thing that finishes what the person is doing.</li>
+<li>What cannot be taken back asks first, in a <code>need-box</code> that says what will be lost.</li>
+<li>What fails is said beside the button that did it, with what to do about it.</li>
+<li>A card has its name, the few things that matter now, and opens the page for the rest.</li>
+</ul>
+<p>A page is as wide as Evoker’s own. Write <code>&lt;body class=&quot;wide&quot;&gt;</code> for what goes side by side. For colours and sizes, see <a href="screens.html#the-look">the look</a>.</p>
+<h2 id="the-page-in-the-picture">The page in the picture<a class="here" href="#the-page-in-the-picture" aria-label="Link to The page in the picture">#</a></h2>
+<figure class="code"><figcaption>trips.html<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>&lt;!doctype html<i class="type">&gt;</i>
+<i class="type">&lt;html</i> lang=<i class="text">&quot;en&quot;</i><i class="type">&gt;</i>
+  <i class="type">&lt;meta</i> charset=<i class="text">&quot;utf-8&quot;</i> <i class="type">/&gt;</i>
+  <i class="type">&lt;meta</i> name=<i class="text">&quot;viewport&quot;</i> content=<i class="text">&quot;width=device-width, initial-scale=1&quot;</i> <i class="type">/&gt;</i>
+  <i class="type">&lt;title</i><i class="type">&gt;</i>Trips<i class="type">&lt;/title</i><i class="type">&gt;</i>
+  <i class="type">&lt;link</i> rel=<i class="text">&quot;stylesheet&quot;</i> href=<i class="text">&quot;/add-on.css&quot;</i> <i class="type">/&gt;</i>
+  <i class="type">&lt;script</i> src=<i class="text">&quot;/add-on.js&quot;</i><i class="type">&gt;</i><i class="type">&lt;/script</i><i class="type">&gt;</i>
+  <i class="type">&lt;div</i> class=<i class="text">&quot;title&quot;</i><i class="type">&gt;</i><i class="type">&lt;h1</i><i class="type">&gt;</i>Trips<i class="type">&lt;/h1</i><i class="type">&gt;</i><i class="type">&lt;button</i> type=<i class="text">&quot;button&quot;</i> class=<i class="text">&quot;button&quot;</i><i class="type">&gt;</i>Plan a trip<i class="type">&lt;/button</i><i class="type">&gt;</i><i class="type">&lt;/div</i><i class="type">&gt;</i>
+  <i class="type">&lt;section</i> class=<i class="text">&quot;group&quot;</i><i class="type">&gt;</i>
+    <i class="type">&lt;div</i> class=<i class="text">&quot;need-box&quot;</i><i class="type">&gt;</i>
+      <i class="type">&lt;p</i><i class="type">&gt;</i><i class="type">&lt;strong</i><i class="type">&gt;</i>Lisbon<i class="type">&lt;/strong</i><i class="type">&gt;</i> needs a date before anything can be booked.<i class="type">&lt;/p</i><i class="type">&gt;</i>
+      <i class="type">&lt;div</i> class=<i class="text">&quot;buttons&quot;</i><i class="type">&gt;</i><i class="type">&lt;button</i> type=<i class="text">&quot;button&quot;</i> class=<i class="text">&quot;button solid&quot;</i><i class="type">&gt;</i>Choose a date<i class="type">&lt;/button</i><i class="type">&gt;</i><i class="type">&lt;/div</i><i class="type">&gt;</i>
+    <i class="type">&lt;/div</i><i class="type">&gt;</i>
+  <i class="type">&lt;/section</i><i class="type">&gt;</i>
+  <i class="type">&lt;section</i> class=<i class="text">&quot;group&quot;</i><i class="type">&gt;</i>
+    <i class="type">&lt;h2</i><i class="type">&gt;</i>Being planned<i class="type">&lt;/h2</i><i class="type">&gt;</i>
+    <i class="type">&lt;div</i> class=<i class="text">&quot;panel&quot;</i><i class="type">&gt;</i>
+      <i class="type">&lt;button</i> type=<i class="text">&quot;button&quot;</i> class=<i class="text">&quot;item&quot;</i><i class="type">&gt;</i>
+        <i class="type">&lt;span</i> class=<i class="text">&quot;item-words&quot;</i><i class="type">&gt;</i>
+          <i class="type">&lt;span</i><i class="type">&gt;</i>Two days in Porto<i class="type">&lt;/span</i><i class="type">&gt;</i>
+          <i class="type">&lt;span</i> class=<i class="text">&quot;meta&quot;</i><i class="type">&gt;</i><i class="type">&lt;span</i> class=<i class="text">&quot;dot live&quot;</i><i class="type">&gt;</i><i class="type">&lt;/span</i><i class="type">&gt;</i>Looking for a room · 3 of 5 things done<i class="type">&lt;/span</i><i class="type">&gt;</i>
+          <i class="type">&lt;span</i> class=<i class="text">&quot;meter-bar&quot;</i><i class="type">&gt;</i><i class="type">&lt;span</i> style=<i class="text">&quot;width: 60%&quot;</i><i class="type">&gt;</i><i class="type">&lt;/span</i><i class="type">&gt;</i><i class="type">&lt;/span</i><i class="type">&gt;</i>
+        <i class="type">&lt;/span</i><i class="type">&gt;</i>
+        <i class="type">&lt;span</i> class=<i class="text">&quot;item-end meta&quot;</i><i class="type">&gt;</i>$4.20 so far<i class="type">&lt;/span</i><i class="type">&gt;</i>
+      <i class="type">&lt;/button</i><i class="type">&gt;</i>
+      <i class="type">&lt;button</i> type=<i class="text">&quot;button&quot;</i> class=<i class="text">&quot;item&quot;</i><i class="type">&gt;</i>
+        <i class="type">&lt;span</i> class=<i class="text">&quot;item-words&quot;</i><i class="type">&gt;</i><i class="type">&lt;span</i><i class="type">&gt;</i>Lisbon<i class="type">&lt;/span</i><i class="type">&gt;</i><i class="type">&lt;span</i> class=<i class="text">&quot;meta&quot;</i><i class="type">&gt;</i><i class="type">&lt;span</i> class=<i class="text">&quot;dot need&quot;</i><i class="type">&gt;</i><i class="type">&lt;/span</i><i class="type">&gt;</i>Waits for a date<i class="type">&lt;/span</i><i class="type">&gt;</i><i class="type">&lt;/span</i><i class="type">&gt;</i>
+      <i class="type">&lt;/button</i><i class="type">&gt;</i>
+    <i class="type">&lt;/div</i><i class="type">&gt;</i>
+  <i class="type">&lt;/section</i><i class="type">&gt;</i>
+  <i class="type">&lt;section</i> class=<i class="text">&quot;group&quot;</i><i class="type">&gt;</i>
+    <i class="type">&lt;h2</i><i class="type">&gt;</i>How trips are planned<i class="type">&lt;/h2</i><i class="type">&gt;</i>
+    <i class="type">&lt;p</i> class=<i class="text">&quot;meta&quot;</i><i class="type">&gt;</i>For every <i class="word">new</i> trip. You can change it for each one.<i class="type">&lt;/p</i><i class="type">&gt;</i>
+    <i class="type">&lt;div</i> class=<i class="text">&quot;panel&quot;</i><i class="type">&gt;</i>
+      <i class="type">&lt;div</i> class=<i class="text">&quot;item&quot;</i><i class="type">&gt;</i>
+        <i class="type">&lt;div</i> class=<i class="text">&quot;item-words&quot;</i><i class="type">&gt;</i><i class="type">&lt;p</i><i class="type">&gt;</i>Look for trains first<i class="type">&lt;/p</i><i class="type">&gt;</i><i class="type">&lt;p</i> class=<i class="text">&quot;meta&quot;</i><i class="type">&gt;</i>Flights only when a train takes over six hours.<i class="type">&lt;/p</i><i class="type">&gt;</i><i class="type">&lt;/div</i><i class="type">&gt;</i>
+        <i class="type">&lt;div</i> class=<i class="text">&quot;item-end&quot;</i><i class="type">&gt;</i><i class="type">&lt;label</i> class=<i class="text">&quot;switch&quot;</i><i class="type">&gt;</i><i class="type">&lt;input</i> type=<i class="text">&quot;checkbox&quot;</i> role=<i class="text">&quot;switch&quot;</i> aria-label=<i class="text">&quot;Look for trains first&quot;</i> checked <i class="type">/&gt;</i><i class="type">&lt;span</i><i class="type">&gt;</i><i class="type">&lt;/span</i><i class="type">&gt;</i><i class="type">&lt;/label</i><i class="type">&gt;</i><i class="type">&lt;/div</i><i class="type">&gt;</i>
+      <i class="type">&lt;/div</i><i class="type">&gt;</i>
+      <i class="type">&lt;div</i> class=<i class="text">&quot;item tall&quot;</i><i class="type">&gt;</i>
+        <i class="type">&lt;div</i> class=<i class="text">&quot;item-words&quot;</i><i class="type">&gt;</i><i class="type">&lt;p</i><i class="type">&gt;</i>Pace<i class="type">&lt;/p</i><i class="type">&gt;</i><i class="type">&lt;/div</i><i class="type">&gt;</i>
+        <i class="type">&lt;div</i> class=<i class="text">&quot;item-end&quot;</i><i class="type">&gt;</i>
+          <i class="type">&lt;fieldset</i> class=<i class="text">&quot;choice&quot;</i><i class="type">&gt;</i>
+            <i class="type">&lt;legend</i> class=<i class="text">&quot;sr-only&quot;</i><i class="type">&gt;</i>Pace<i class="type">&lt;/legend</i><i class="type">&gt;</i>
+            <i class="type">&lt;label</i><i class="type">&gt;</i><i class="type">&lt;input</i> type=<i class="text">&quot;radio&quot;</i> name=<i class="text">&quot;pace&quot;</i> <i class="type">/&gt;</i><i class="type">&lt;span</i><i class="type">&gt;</i>Slow<i class="type">&lt;/span</i><i class="type">&gt;</i><i class="type">&lt;/label</i><i class="type">&gt;</i>
+            <i class="type">&lt;label</i><i class="type">&gt;</i><i class="type">&lt;input</i> type=<i class="text">&quot;radio&quot;</i> name=<i class="text">&quot;pace&quot;</i> checked <i class="type">/&gt;</i><i class="type">&lt;span</i><i class="type">&gt;</i>Normal<i class="type">&lt;/span</i><i class="type">&gt;</i><i class="type">&lt;/label</i><i class="type">&gt;</i>
+            <i class="type">&lt;label</i><i class="type">&gt;</i><i class="type">&lt;input</i> type=<i class="text">&quot;radio&quot;</i> name=<i class="text">&quot;pace&quot;</i> <i class="type">/&gt;</i><i class="type">&lt;span</i><i class="type">&gt;</i>Full<i class="type">&lt;/span</i><i class="type">&gt;</i><i class="type">&lt;/label</i><i class="type">&gt;</i>
+          <i class="type">&lt;/fieldset</i><i class="type">&gt;</i>
+        <i class="type">&lt;/div</i><i class="type">&gt;</i>
+      <i class="type">&lt;/div</i><i class="type">&gt;</i>
+    <i class="type">&lt;/div</i><i class="type">&gt;</i>
+  <i class="type">&lt;/section</i><i class="type">&gt;</i>
+  <i class="type">&lt;section</i> class=<i class="text">&quot;group&quot;</i><i class="type">&gt;</i>
+    <i class="type">&lt;h2</i><i class="type">&gt;</i>Been there<i class="type">&lt;/h2</i><i class="type">&gt;</i>
+    <i class="type">&lt;div</i> class=<i class="text">&quot;panel&quot;</i><i class="type">&gt;</i>
+      <i class="type">&lt;details</i><i class="type">&gt;</i>
+        <i class="type">&lt;summary</i> class=<i class="text">&quot;item&quot;</i><i class="type">&gt;</i><i class="type">&lt;span</i> class=<i class="text">&quot;item-words&quot;</i><i class="type">&gt;</i><i class="type">&lt;span</i><i class="type">&gt;</i>A week in Ghent<i class="type">&lt;/span</i><i class="type">&gt;</i><i class="type">&lt;span</i> class=<i class="text">&quot;meta&quot;</i><i class="type">&gt;</i>May 12 to 18 · $640.00<i class="type">&lt;/span</i><i class="type">&gt;</i><i class="type">&lt;/span</i><i class="type">&gt;</i><i class="type">&lt;/summary</i><i class="type">&gt;</i>
+        <i class="type">&lt;div</i> class=<i class="text">&quot;item-more&quot;</i><i class="type">&gt;</i><i class="type">&lt;p</i><i class="type">&gt;</i>By train both ways. The room on the canal was the best part.<i class="type">&lt;/p</i><i class="type">&gt;</i><i class="type">&lt;/div</i><i class="type">&gt;</i>
+      <i class="type">&lt;/details</i><i class="type">&gt;</i>
+    <i class="type">&lt;/div</i><i class="type">&gt;</i>
+  <i class="type">&lt;/section</i><i class="type">&gt;</i>
+<i class="type">&lt;/html</i><i class="type">&gt;</i></code></pre></figure>
+</article>
+<nav class="steps" aria-label="Previous and next"><a href="screens.html"><span>Previous</span>Cards and pages</a><a href="requests.html"><span>Next</span>Making requests</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#what-goes-first">What goes first</a><a href="#the-pieces">The pieces</a><a href="#things-to-change">Things to change</a><a href="#how-they-behave">How they behave</a><a href="#the-page-in-the-picture">The page in the picture</a></nav>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../index.html">Home</a>
+  <a href="../api/index.html">Docs</a>
+</footer>
+<script src="../docs.js"></script>
+</body>
+</html>

@@ -50,7 +50,7 @@ function ConnectorPanel({ one, services }: { one: Connector; services: Connector
   const { hours, week } = one.allowance ?? {};
   return (
     <section class="panel agent" aria-label={one.name}>
-      <div class="agent-head">
+      <div class="panel-head">
         <div>
           <Kept label="Name" wide at={one.name} keep={(name) => keep(own({ do: "changeConnector", id: one.id, name, key: null }).then(changed))} />
           <p class="meta">{what(one, services)}</p>
@@ -75,7 +75,7 @@ function ConnectorPanel({ one, services }: { one: Connector; services: Connector
         </Row>
       )}
       {asking === "remove" && (
-        <div class="agent-foot">
+        <div class="panel-foot">
           <span class="meta">Remove it{one.token ? ", and its token" : ""}?</span>
           <button type="button" class="button" onClick={() => setAsking(undefined)}>Keep it</button>
           <Do what={() => own({ do: "removeConnector", id: one.id }).then(changed)}>Remove</Do>
@@ -133,7 +133,7 @@ function AddConnector({ data, done }: { data: Connectors; done: () => void }) {
         <input type="password" autocomplete="off" aria-label="Token" value={key} placeholder="Paste it here" onInput={(event) => setKey(event.currentTarget.value)} />
       </Row>}
       <Row title="Name"><input aria-label="Name" value={name} placeholder={usual} onInput={(event) => setName(event.currentTarget.value)} /></Row>
-      <div class="agent-foot">
+      <div class="panel-foot">
         <button type="button" class="button" onClick={done}>Cancel</button>
         <Do solid what={async () => {
           if (program && signs === "token" && !key.trim()) throw new Error("Paste a token first");

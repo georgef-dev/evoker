@@ -29,7 +29,7 @@ export function Backups({ me, renew }: { me: Me; renew: () => Promise<void> }) {
   const all = there?.all ?? [];
   return (
     <Group title="Backups" about="All of Evoker as it was at one time: the chat, all work, what you made, add-ons and what they store, and these settings.">
-      {there?.failed && <div class="set"><p class="wrong">The last one was not made: {there.failed}</p></div>}
+      {there?.failed && <div class="item"><p class="wrong">The last one was not made: {there.failed}</p></div>}
       <Row title="Make one by itself" about="The newest are kept, and one of each week for five weeks.">
         <select aria-label="Make a backup by itself" value={String(me.settings["backup.hours"])} onChange={(event) => put("backup.hours", event.currentTarget.value)}>
           {[["6", "Every 6 hours"], ["12", "Every 12 hours"], ["24", "Every day"], ["168", "Every week"], ["0", "Never"]].map(([hours, words]) => <option key={hours} value={hours}>{words}</option>)}
@@ -65,9 +65,9 @@ export function Backups({ me, renew }: { me: Me; renew: () => Promise<void> }) {
           )}
         </div>
       ))}
-      {!more && all.length > FEW && <div class="set"><button type="button" class="text-control" onClick={() => setMore(true)}>Show all {all.length}</button></div>}
-      <div class="set tall">
-        <div class="set-field">
+      {!more && all.length > FEW && <div class="item"><button type="button" class="text-control" onClick={() => setMore(true)}>Show all {all.length}</button></div>}
+      <div class="item tall">
+        <div class="item-end">
           <Do what={() => own({ do: "makeBackup" }).then(read)}>Make one now</Do>
           <Do what={async () => {
             const chosen = await new Promise<File | undefined>((done) => {

@@ -8,10 +8,13 @@ the top. There is nothing to install or build unless you want to: plain files ar
 
 ## How to go about it
 
-1. Write `evoker.json`, the pages, and the program if there is one.
+1. Write `evoker.json`, the pages, and the program if there is one. Pages follow
+   [Evoker's design](#designing-a-page), unless the person asked for another look. The same goes when you change an
+   add-on that does not follow it yet.
 2. Run `evoker try .` in the repository, in the background. It starts a throwaway Evoker with only your
    add-on in it, and prints the addresses to open. Nothing there is real and nothing costs anything.
-   Look at the cards and pages in a browser (`chromium` is there, if Evoker's computer has it), wide and at 390 pixels, in the dark and the light theme.
+   Look at the cards and pages in a browser (`chromium` is there, if Evoker's computer has it), and check them
+   against [Designing a page](#designing-a-page).
 3. Commit, `submit`, and then `offer_add_on`. The person reads what it wants and says yes or no.
 
 A newer version goes the same way. Leave names in `stores` as they are: what is stored must still fit.
@@ -169,8 +172,8 @@ In `evoker try` GitHub only pretends: the owners are `you`, `a-company` and `ref
   <title>Notes</title>
   <link rel="stylesheet" href="/add-on.css" />
   <script src="/add-on.js"></script>
-  <h1>Notes</h1>
-  <ul id="list" class="rows"></ul>
+  <div class="title"><h1>Notes</h1></div>
+  <section class="group"><div id="list" class="panel"></div></section>
   <script>
     evoker.live("{ notes_notes(first: 50) { nodes { id text } } }", {}, ({ notes_notes }) => { /* show it */ });
   </script>
@@ -224,12 +227,151 @@ Sizes: `--space-1` (4px) to `--space-8` (64px), `--text-s`, `--text-m`, `--text-
 `--radius`, `--radius-l`, `--tap` (44px, the least height of what is pressed). For transparent shades use
 `color-mix(in srgb, var(--ink) 20%, transparent)`.
 
-Ready to use: `button.button`, `.button.solid` for the one main action, `input`, `select`, `textarea`,
-`.fields` around labelled fields, `.meta` for small print, `.rows` and `.row` for lists, `.panel`,
-`.need-box`, `.dot`, `.dot.live`, `.dot.need`, `.wrong`, `.lede` for what is said when there is nothing yet.
+Also there: `input`, `select`, `textarea`, `.fields` around labelled fields, `.meta` for small print, `.wrong`,
+`.lede` for a sentence that explains, and the pieces of the next section.
 
-Write for the person: plain short words, sentences and not labels in capitals, and what to do next when
-there is nothing to show. Nothing scrolls sideways at 390 pixels.
+## Designing a page
+
+**An add-on looks like a part of Evoker, unless the person asked for something else.** What they say about the
+look goes first. Otherwise follow this section. Evoker's own pages, Agents and Settings, are made of the same
+pieces from the same `/add-on.css`: `evoker try` shows them too, so open yours beside them and compare.
+
+First decide what the person comes to the page for, and in which order:
+
+1. What waits for them, if anything.
+2. What goes on now, and how far it is.
+3. What came out: the result itself, or a link to it.
+4. Everything else, folded away or on a page of its own.
+
+A page that only lists names is too little. Show what you know of each thing: how it stands, how far it is, when
+something last happened, what it cost. A page that shows all of it at once is too much. Show the short form, and
+the long text when it is opened. Say each thing once.
+
+### The pieces
+
+| For | Use |
+| --- | --- |
+| The top of a page | `.title` with the `h1`, and at most one or two buttons on its right |
+| The page of one thing | `button.back` above the title, named after where it leads: "Projects" |
+| A part of a page | `section.group`: an `h2`, at most one sentence in `p.meta`, then a `.panel` |
+| A list of things | `.panel` with one `.item` for each: `.item-words` (its name, below it `.meta`), and `.item-end` for a word or a control. No loose lines on the bare page |
+| Something that opens a page | `button.item`. It gets an arrow by itself |
+| Something that unfolds | `<details><summary class="item">`, then `.item-more` |
+| One thing with much to it | `.panel` with `.panel-head` (its `h2`, a `.meta` with how it stands, a `.badge`), then items, then `.panel-foot`: small facts on the left, actions on the right |
+| Figures and facts | `dl.facts` in a panel, each a `div` with `dt` and `dd`. Not a line of text for each |
+| How far something is | `.meter-bar` with a `span` as wide as it is far. Add `low` when a limit is near. Always with the numbers in words |
+| How something stands | `.dot` and a word: `.dot.live` for what runs now, `.dot.need` for what waits for the person, a plain one for the rest. Never a colour alone |
+| What waits for the person | `.need-box`, at the top: what it is, and the button that settles it |
+| Nothing there yet | `.panel` with `.empty`: a `.lede` that says what this is for, and the button that begins |
+| What agents and people wrote | `.markdown`, with the Markdown made into elements |
+
+| To choose or change | Use |
+| --- | --- |
+| On or off | `label.switch` with `<input type="checkbox" role="switch">` and an empty `span` |
+| One of two to five | `fieldset.choice`: a `legend.sr-only`, and a `label` for each with a radio `input` and a `span` |
+| One of many | `select` |
+| A small number | `.stepper`: a button −, an `output`, a button + |
+| Anything else | `input` or `textarea`, with a `label` |
+
+Each goes in an `.item`, with its name and one sentence about what it does on the left. When it needs the width,
+use `.item.tall`: the control then goes below.
+
+### How they behave
+
+- **Settings are kept as soon as they are changed**, with a short "Saved" (`.kept`). No save button.
+- **Making something new** opens a `.group` at the top of the list, in place, with an item for each field. Ask only
+  what cannot be guessed, and fill in the rest. Its `.panel-foot` has Cancel, and then the one that makes it.
+- **`.button.solid` is for the one thing that finishes what the person is doing.** At most one is on the screen. The
+  others are `.button`, and small ones in a `.panel-foot` are `.text-control`.
+- **What cannot be taken back asks first**, in a `.need-box` right there: what will be lost, the button named after
+  what it does ("Remove Walks"), and "Keep it".
+- A button that works on something is disabled until that is done. What fails is said beside it, in `.wrong`, with
+  what to do about it.
+- What is there stays in its place while new things come in, and what was open stays open.
+
+### Space and words
+
+- A page is as wide as Evoker's own by itself. `<body class="wide">` is for what goes side by side, like lanes
+  or a table with many columns.
+- Between groups there is `--space-6`, between panels `--space-4`, inside them `--space-4`. The pieces do this. Your
+  own style sheet should be short: when you find yourself writing buttons, boxes and lists, look for the piece.
+- One `h1` on a page. No headings in capitals, no icons for decoration, no shadows, no gradients.
+- Plain short words. Name things as the person does. Small facts go on one line with " · " between them.
+- **A card is not a small page.** It has an `h2` with its name, the few things that matter now, and opens the page
+  for the rest. It has a panel around it already, so put `.item`s straight in it.
+- Nothing scrolls sideways at 390 pixels, and what is pressed is at least `--tap` high.
+
+### One page, whole
+
+```html
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trips</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <script src="/add-on.js"></script>
+  <div class="title"><h1>Trips</h1><button type="button" class="button">Plan a trip</button></div>
+  <section class="group">
+    <div class="need-box">
+      <p><strong>Lisbon</strong> needs a date before anything can be booked.</p>
+      <div class="buttons"><button type="button" class="button solid">Choose a date</button></div>
+    </div>
+  </section>
+  <section class="group">
+    <h2>Being planned</h2>
+    <div class="panel">
+      <button type="button" class="item">
+        <span class="item-words">
+          <span>Two days in Porto</span>
+          <span class="meta"><span class="dot live"></span>Looking for a room · 3 of 5 things done</span>
+          <span class="meter-bar"><span style="width: 60%"></span></span>
+        </span>
+        <span class="item-end meta">$4.20 so far</span>
+      </button>
+      <button type="button" class="item">
+        <span class="item-words"><span>Lisbon</span><span class="meta"><span class="dot need"></span>Waits for a date</span></span>
+      </button>
+    </div>
+  </section>
+  <section class="group">
+    <h2>How trips are planned</h2>
+    <p class="meta">For every new trip. You can change it for each one.</p>
+    <div class="panel">
+      <div class="item">
+        <div class="item-words"><p>Look for trains first</p><p class="meta">Flights only when a train takes over six hours.</p></div>
+        <div class="item-end"><label class="switch"><input type="checkbox" role="switch" aria-label="Look for trains first" checked /><span></span></label></div>
+      </div>
+      <div class="item tall">
+        <div class="item-words"><p>Pace</p></div>
+        <div class="item-end">
+          <fieldset class="choice">
+            <legend class="sr-only">Pace</legend>
+            <label><input type="radio" name="pace" /><span>Slow</span></label>
+            <label><input type="radio" name="pace" checked /><span>Normal</span></label>
+            <label><input type="radio" name="pace" /><span>Full</span></label>
+          </fieldset>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="group">
+    <h2>Been there</h2>
+    <div class="panel">
+      <details>
+        <summary class="item"><span class="item-words"><span>A week in Ghent</span><span class="meta">May 12 to 18 · $640.00</span></span></summary>
+        <div class="item-more"><p>By train both ways. The room on the canal was the best part.</p></div>
+      </details>
+    </div>
+  </section>
+</html>
+```
+
+### Before you offer it
+
+Take pictures of every page and card, at 1280 and 390 pixels, in the dark and the light theme: with nothing in it,
+with a little, with a lot, and with something that failed. Look at each beside Evoker's Agents page and ask: does it
+look made by the same hand? Is what matters most at the top? Is anything said twice, or missing? Fix that first.
 
 ## The program
 

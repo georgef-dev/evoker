@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+// Stands in for `evoker` when a test runs the program itself: it passes everything on to the throwaway Evoker,
+// but making a repository goes wrong in the way its name says. What was asked is kept in the file ASKED.
+import { appendFileSync, readFileSync } from "node:fs";
+const body = readFileSync(0, "utf8");
+const { query, variables } = JSON.parse(body);
+const wrong = (message) => { console.log(JSON.stringify({ data: null, errors: [{ message }] })); process.exit(); };
+const { name, owner } = variables ?? {};
+const makes = query.includes("newRepository");
+if (makes) {
+  const before = readFileSync(process.env.ASKED, "utf8").includes(`/${name}\n`);
+  appendFileSync(process.env.ASKED, `${owner}/${name}\n`);
+  if (name === "elsewhere") wrong(`${owner} already has a repository called ${name} on GitHub`);
+  if (name === "signed-out") wrong("sign in to GitHub first");
+  if (name === "lost" && !before) wrong("the connection was lost");
+}
+const r = await fetch(`${process.env.BASE}/graphql`, { method: "POST", body, headers: { "content-type": "application/json", "x-evoker": "1", "x-evoker-add-on": "projects" } });
+const answer = await r.text();
+if (makes && name === "cut-off") process.exit(1);
+if (makes && name === "flaky") wrong("the connection was lost");
+console.log(answer);

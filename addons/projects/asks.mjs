@@ -61,4 +61,5 @@ ${f.after.length ? `\nThese were done before it, by other agents. Their reports,
 Do only this feature, and do it yourself: hand out no parts of it. ${p.repository
     ? "Commit what you change and submit it. Others may work in the same repository at the same time, so fetch the newest version and fit your change to it just before you submit."
     : "You have no repository to change: your answer is the result, so put all of it there."}
+If you made something the person can open or use, such as a running app or a published page, hand it in with the tool \`projects_made\`: what it is, and its address. Give only an address you opened yourself and that keeps working after you are done. Leave the address out if there is none. The repository and a pull request are shown to the person already.
 End with what you did, what you checked, and what does not work, in plain words.`;

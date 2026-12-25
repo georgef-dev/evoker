@@ -15,6 +15,12 @@ const use = async (name, input) => {
 const objective = /^The objective: (.*)$/m.exec(ask)?.[1] ?? "";
 if (ask.includes("You do one feature of a project.")) {
   await wait(1500);
+  if (/^The objective it serves: .*\bapp\b/m.test(ask)) {
+    console.log(await use("made", { what: "Bad", url: "http://localhost:3000" }));
+    await use("made", { what: "The running app", url: "https://example.com/app" });
+    await use("made", { what: "A command-line tool" });
+    console.log("See https://example.com/report. Locally it was http://localhost:3000.");
+  }
   console.log("I did it.\n\n- It works\n- I looked at it once");
 } else if (objective.includes("silent")) {
   console.log("I had nothing to say.");

@@ -13,6 +13,7 @@ import { wear } from "./themes";
 import "./tokens.css";
 import "./base.css";
 import "./controls.css";
+import "./patterns.css";
 import "./app.css";
 import "./settings.css";
 

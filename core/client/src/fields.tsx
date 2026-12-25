@@ -16,9 +16,9 @@ export function Group({ title, about, children }: { title: string; about?: strin
 /** One line of a group. `tall` puts what is changed below the words. */
 export function Row({ title, about, tall, children }: { title: ComponentChildren; about?: ComponentChildren; tall?: boolean; children?: ComponentChildren }) {
   return (
-    <div class={tall ? "set tall" : "set"}>
-      <div class="set-words"><p>{title}</p>{about && <p class="meta">{about}</p>}</div>
-      {children && <div class="set-field">{children}</div>}
+    <div class={tall ? "item tall" : "item"}>
+      <div class="item-words"><p>{title}</p>{about && <p class="meta">{about}</p>}</div>
+      {children && <div class="item-end">{children}</div>}
     </div>
   );
 }
@@ -94,7 +94,7 @@ export function Meter({ label, used, about }: { label: string; used: number; abo
     <div class="meter">
       <p><span>{label}</span><span class="meta">{Math.round(used)}% used</span></p>
       <div role="meter" aria-label={label} aria-valuenow={Math.round(used)} aria-valuemin={0} aria-valuemax={100}
-        class={used >= 90 ? "bar low" : "bar"}><span style={{ width: `${Math.min(100, used)}%` }} /></div>
+        class={used >= 90 ? "meter-bar low" : "meter-bar"}><span style={{ width: `${Math.min(100, used)}%` }} /></div>
       <p class="meta">{about}</p>
     </div>
   );

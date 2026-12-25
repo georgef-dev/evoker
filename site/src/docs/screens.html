@@ -7,11 +7,12 @@
   <title>Notes</title>
   <link rel="stylesheet" href="/add-on.css" />
   <script src="/add-on.js"></script>
-  <ul id="list" class="rows"></ul>
+  <ul id="list" class="panel"></ul>
   <script>
     evoker.live("{ notes_notes { nodes { id text } } }", {}, ({ notes_notes }) => {
       document.querySelector("#list").replaceChildren(...notes_notes.nodes.map(({ text }) => {
         const li = document.createElement("li");
+        li.className = "item";
         li.textContent = text;
         return li;
       }));
@@ -42,7 +43,7 @@ const id = evoker.path.split("/")[2]; // "12", on that page</pre>
 <tr><td><code>--need</code> <code>--need-surface</code> <code>--need-line</code></td><td>What waits for the person</td></tr>
 <tr><td><code>--wrong</code></td><td>What failed</td></tr>
 </tbody></table>
-<p>These classes are ready to use: <code>button</code>, <code>button solid</code>, <code>fields</code>, <code>rows</code>, <code>row</code>, <code>panel</code>, <code>need-box</code>, <code>dot</code>, <code>dot live</code>, <code>dot need</code>, <code>meta</code>, <code>lede</code> and <code>wrong</code>.</p>
+<p>Buttons, fields, lists and the other pieces of Evoker’s own pages are ready to use. See <a href="design.html">Designing a page</a>.</p>
 <h2>Standing in for a screen</h2>
 <p>A card or page with <code>replaces</code> can take the place of Evoker’s chat, list of work, list of repositories or home. It needs the permission <code>replace</code>, and the person switches it on in Settings.</p>
 <ul>
