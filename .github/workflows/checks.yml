@@ -24,4 +24,4 @@ jobs:
       - name: The screens
         run: nix develop --command sh -c 'cd core/client && npm ci && npx tsc && npx vite build'
       - name: The program
-        run: nix develop --command sh -c 'cd core && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test'
+        run: nix develop --command sh -c 'cd core && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --no-fail-fast'

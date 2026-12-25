@@ -1,14 +1,13 @@
-# A tag such as v0.2.0 makes a release for every computer. It begins once this repository is public. Until then
-# release/build.sh and release/publish.sh do the same by hand.
+# A tag such as v0.2.0 makes a release for every computer, then tries the install line on some.
 name: Release
 on:
   push:
     tags: ["v*"]
 permissions:
   contents: write
+  actions: write
 jobs:
   release:
-    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -16,5 +15,9 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - run: nix develop .#release --command release/build.sh
       - run: release/publish.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # GitHub starts nothing by itself for a release its own job made.
+      - run: gh workflow run install.yml --ref main
         env:
           GH_TOKEN: ${{ github.token }}

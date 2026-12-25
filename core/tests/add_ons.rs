@@ -206,7 +206,9 @@ fn a_new_version_keeps_what_is_stored_and_a_broken_program_is_told() {
         place.host.look().unwrap();
         let why = place.host.api.store().add_on("notes").unwrap().unwrap().why;
         if let Some(why) = why {
-            assert!(why.contains("read-only file system"), "{why}");
+            // Linux and the Mac each say it their way.
+            let refused = ["read-only file system", "operation not permitted"];
+            assert!(refused.iter().any(|one| why.contains(one)), "{why}");
             return;
         }
         assert!(Instant::now() < until);

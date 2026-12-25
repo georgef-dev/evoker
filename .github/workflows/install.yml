@@ -1,9 +1,7 @@
-# The install line from the website, on computers that never saw Evoker. By hand, after each release, and weekly.
+# The install line from the website, on computers that never saw Evoker. After each release (release.yml starts it), weekly, and by hand.
 name: Install
 on:
   workflow_dispatch:
-  release:
-    types: [published]
   schedule:
     - cron: "17 6 * * 1"
 permissions:
