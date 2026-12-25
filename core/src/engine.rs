@@ -17,9 +17,8 @@ use crate::store::{Outcome, Turn};
 use crate::tools::{Desk, answer};
 
 const LOOK_EVERY: Duration = Duration::from_millis(300);
-/// How long one turn may take.
+/// How long an answer in the chat may take. For work, the person sets it.
 const CHAT_TIME: Duration = Duration::from_secs(10 * 60);
-const WORK_TIME: Duration = Duration::from_secs(3 * 60 * 60);
 /// How long a runtime may go on after it said it was done.
 const END_TIME: Duration = Duration::from_secs(10);
 
@@ -170,7 +169,8 @@ impl Engine {
         let mut reader = Reader::new(runtime, &turn.agent.model);
         let mut until = Instant::now()
             + if turn.work.is_some() {
-                WORK_TIME
+                let minutes = self.host.api.store().number("time.work")?.unwrap_or(180);
+                Duration::from_secs(minutes.unsigned_abs() * 60)
             } else {
                 CHAT_TIME
             };
@@ -196,6 +196,10 @@ impl Engine {
                             }
                             Seen::NoTools => {
                                 return Ok(Outcome::Broke("its tools did not start".into()));
+                            }
+                            Seen::Allowance(seen) => {
+                                self.host.api.store().saw_allowance(runtime, &seen)?;
+                                continue;
                             }
                             Seen::Limited(at) => {
                                 limited = limited.or(Some(at));

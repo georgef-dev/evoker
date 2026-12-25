@@ -5,7 +5,7 @@
 
 use rusqlite::{OptionalExtension, Row as SqlRow, Transaction, params};
 
-use super::{NOW, Store, check_text, record, title};
+use super::{NOW, Store, Waits, check_text, record, title};
 use crate::caller::{Caller, Permission};
 use crate::error::{Error, Result, refused};
 
@@ -82,42 +82,20 @@ impl Store {
         person(by)?;
         runtime.parse::<crate::runtime::Runtime>()?;
         self.write(|tx| {
+            check_name(tx, 0, name)?;
+            if model.trim().is_empty() {
+                return refused("say which model it is");
+            }
             // The first one leads until a person chooses another.
             tx.execute(
                 "INSERT INTO agents (name, runtime, model, effort, at_once, leads)
                  VALUES (?, ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM agents WHERE leads))",
-                params![name, runtime, model, effort, at_once],
+                params![name.trim(), runtime, model.trim(), effort, at_once],
             )?;
             let id = tx.last_insert_rowid();
             record(tx, by, "agent.changed", "Agent", id)?;
             Ok(id)
         })
-    }
-
-    pub fn setting(&self, name: &str) -> Result<Option<String>> {
-        Ok(self
-            .conn
-            .query_row("SELECT value FROM settings WHERE name = ?", [name], |row| {
-                row.get(0)
-            })
-            .optional()?)
-    }
-
-    pub fn set(&mut self, by: &Caller, name: &str, value: &str) -> Result<()> {
-        person(by)?;
-        self.conn.execute(
-            "INSERT INTO settings VALUES (?1, ?2) ON CONFLICT DO UPDATE SET value = ?2",
-            [name, value],
-        )?;
-        Ok(())
-    }
-
-    /// The most work may cost before a person is asked, in cents.
-    pub fn limit_cents(&self) -> Result<i64> {
-        Ok(self
-            .setting("limit.work")?
-            .and_then(|value| value.parse().ok())
-            .unwrap_or(2500))
     }
 
     /// What should begin now: the chat first, then the oldest work an agent is free for.
@@ -140,13 +118,19 @@ impl Store {
         if let Some(agent) = chat {
             return Ok(Some(Due { agent, work: None }));
         }
+        // The person's limits keep new turns from starting, and an answer in the chat never.
+        let without = match self.waits()? {
+            Some(Waits::Day) => return Ok(None),
+            Some(Waits::Allowance(runtime)) => runtime.to_string(),
+            None => String::new(),
+        };
         Ok(self
             .conn
             .query_row(
                 &format!(
                     "SELECT {AGENT}, w.id FROM work w JOIN agents a
                          ON a.id = coalesce(w.agent, a.id)
-                      WHERE w.state = 'WAITING' AND {free}
+                      WHERE w.state = 'WAITING' AND {free} AND a.runtime <> ?
                         AND (SELECT count(*) FROM turns t WHERE t.agent = a.id
                                AND t.work IS NOT NULL AND t.ended_at IS NULL) < a.at_once
                         AND NOT (w.on_parts AND EXISTS (SELECT 1 FROM work p
@@ -157,7 +141,7 @@ impl Store {
                                       WHERE t.ended_at IS NULL AND o.about_type = r.type AND o.about = r.thing))
                       ORDER BY w.id, a.leads, a.id LIMIT 1"
                 ),
-                [],
+                [without],
                 |row| {
                     Ok(Due {
                         agent: agent(row)?,
@@ -170,7 +154,11 @@ impl Store {
 
     /// Begins a turn, and says what its agent is told.
     pub fn begin(&mut self, due: Due) -> Result<Turn> {
-        let limit = self.limit_cents()?;
+        let limit = self.number("limit.chat")?.unwrap_or(200);
+        let note = self
+            .setting("note")?
+            .map(|note| format!("\nWhat the person wants you to keep to, always:\n{note}\n"))
+            .unwrap_or_default();
         self.write(|tx| {
             let Due { agent, work } = due;
             let turn = match work {
@@ -185,12 +173,12 @@ impl Store {
                     )?;
                     Turn {
                         id: tx.last_insert_rowid(),
-                        prompt: chat_prompt(tx)?,
+                        prompt: chat_prompt(tx, &note)?,
                         agent,
                         work: None,
                         session: None,
                         // An answer costs little. This only stops one that runs away.
-                        left_cents: limit.min(200),
+                        left_cents: limit,
                         change: false,
                         repository: None,
                     }
@@ -203,7 +191,7 @@ impl Store {
                             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                         )?;
                     let session: Option<String> = session;
-                    let prompt = work_prompt(tx, id, &ask, session.is_some(), on_parts)?;
+                    let prompt = work_prompt(tx, id, &ask, &note, session.is_some(), on_parts)?;
                     tx.execute(
                         &format!(
                             "INSERT INTO turns (work, agent, session, started_at)
@@ -777,12 +765,13 @@ fn work_prompt(
     tx: &Transaction,
     id: i64,
     ask: &str,
+    note: &str,
     goes_on: bool,
     on_parts: bool,
 ) -> Result<String> {
     let mut prompt = String::new();
     if !goes_on {
-        prompt += &format!("{ABOUT_WORK}\nYou do work {id}. What is asked:\n\n{ask}\n");
+        prompt += &format!("{ABOUT_WORK}{note}\nYou do work {id}. What is asked:\n\n{ask}\n");
     }
     let mut said = tx.prepare(
         "SELECT text, answer FROM questions WHERE work = ? AND answer IS NOT NULL ORDER BY id",
@@ -832,8 +821,8 @@ said last, in plain short words.
   with `offer_add_on`. Say what the person asked in their own words, and do not guess how add-ons work.
 ";
 
-fn chat_prompt(tx: &Transaction) -> Result<String> {
-    let mut prompt = String::from(ABOUT_CHAT);
+fn chat_prompt(tx: &Transaction, note: &str) -> Result<String> {
+    let mut prompt = format!("{ABOUT_CHAT}{note}");
     let list = |sql: &str| -> Result<String> {
         let mut statement = tx.prepare(sql)?;
         let rows = statement
@@ -874,6 +863,7 @@ impl Store {
         &mut self,
         by: &Caller,
         id: i64,
+        name: &str,
         model: &str,
         effort: Option<&str>,
         at_once: i64,
@@ -883,15 +873,38 @@ impl Store {
         person(by)?;
         self.write(|tx| {
             exists(tx, "agents", id)?;
+            check_name(tx, id, name)?;
+            if model.trim().is_empty() {
+                return refused("say which model it is");
+            }
             if leads {
                 tx.execute("UPDATE agents SET leads = 0", [])?;
             }
             tx.execute(
-                "UPDATE agents SET model = ?, effort = ?, at_once = ?, leads = ?, retired = ?
+                "UPDATE agents SET name = ?, model = ?, effort = ?, at_once = ?, leads = ?, retired = ?
                   WHERE id = ?",
-                params![model, effort, at_once, leads, retired, id],
+                params![name.trim(), model.trim(), effort, at_once, leads, retired, id],
             )?;
             record(tx, by, "agent.changed", "Agent", id)
         })
     }
+}
+
+/// Whether an agent can be called this.
+fn check_name(tx: &Transaction, id: i64, name: &str) -> Result<()> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 40 {
+        return refused("give it a name of at most 40 letters");
+    }
+    let taken: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM agents WHERE name = ? AND id <> ?)",
+        params![name, id],
+        |row| row.get(0),
+    )?;
+    if taken {
+        return refused(format!(
+            "there is an agent called {name}, maybe a retired one"
+        ));
+    }
+    Ok(())
 }

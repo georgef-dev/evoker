@@ -37,6 +37,7 @@ pub fn router(host: Arc<Host>, open: bool) -> Router {
         .route("/graphql", post(graphql))
         .route("/own", post(own))
         .route("/me", get(me))
+        .route("/invite", post(invite))
         .route("/artifacts/{id}", get(artifact))
         .route("/repositories/{id}", get(repository))
         .fallback(get(screen))
@@ -144,14 +145,19 @@ enum Own {
     },
     ChangeAgent {
         id: i64,
+        name: String,
         model: String,
         effort: Option<String>,
         at_once: i64,
         leads: bool,
         retired: bool,
     },
-    SetLimit {
-        cents: i64,
+    Set {
+        name: String,
+        value: String,
+    },
+    SignOutDevice {
+        id: String,
     },
     SetTheme {
         theme: String,
@@ -223,14 +229,24 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
             .map(|_| ()),
         Own::ChangeAgent {
             id,
+            name,
             model,
             effort,
             at_once,
             leads,
             retired,
-        } => store.change_agent(&by, id, &model, effort.as_deref(), at_once, leads, retired),
-        Own::SetLimit { cents } if cents > 0 => store.set(&by, "limit.work", &cents.to_string()),
-        Own::SetLimit { .. } => Err(Error::Refused("the limit is above 0".into())),
+        } => store.change_agent(
+            &by,
+            id,
+            &name,
+            &model,
+            effort.as_deref(),
+            at_once,
+            leads,
+            retired,
+        ),
+        Own::Set { name, value } => store.change_setting(&by, &name, &value),
+        Own::SignOutDevice { id } => store.sign_out_device(&by, &id),
         Own::SetTheme { theme } => store.set(&by, &personal(&by, "theme"), &theme),
         Own::Arrange { device, cards }
             if ["phone", "wide"].contains(&device.as_str()) && cards.len() <= 100 =>
@@ -258,6 +274,72 @@ fn answer(done: Result<()>) -> Response {
     }
 }
 
+/// A link for another device, and a picture of it for a phone's camera.
+async fn invite(State(server): State<Server>, headers: HeaderMap) -> Response {
+    let by = match server.own_page(&headers) {
+        Ok(by) => by,
+        Err(refused) => return refused,
+    };
+    let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    let scheme = text("x-forwarded-proto")
+        .filter(|proto| *proto == "https")
+        .unwrap_or("http");
+    let Some(host) = text("host") else {
+        return answer(Err(Error::Refused(
+            "where this Evoker is, is not known".into(),
+        )));
+    };
+    let code = server.api.store().invite_device(&by);
+    let made = code.and_then(|code| {
+        let link = format!("{scheme}://{host}/sign-in/{code}");
+        let picture = qrcode::QrCode::new(&link)
+            .map_err(|error| Error::Refused(error.to_string()))?
+            .render::<qrcode::render::svg::Color>()
+            .min_dimensions(200, 200)
+            .build();
+        Ok(json!({ "link": link, "picture": picture }))
+    });
+    match made {
+        Ok(made) => Json(made).into_response(),
+        Err(error) => answer(Err(error)),
+    }
+}
+
+/// What a person calls the device they are on.
+fn device(headers: &HeaderMap) -> String {
+    let agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|agent| agent.to_str().ok())
+        .unwrap_or_default();
+    let first = |all: &[(&str, &str)]| {
+        all.iter()
+            .find(|(mark, _)| agent.contains(mark))
+            .map(|(_, name)| (*name).to_owned())
+    };
+    let on = first(&[
+        ("iPhone", "iPhone"),
+        ("iPad", "iPad"),
+        ("Android", "Android"),
+        ("Macintosh", "Mac"),
+        ("Windows", "Windows"),
+        ("CrOS", "Chromebook"),
+        ("Linux", "Linux"),
+    ]);
+    let with = first(&[
+        ("Edg", "Edge"),
+        ("Firefox", "Firefox"),
+        ("FxiOS", "Firefox"),
+        ("CriOS", "Chrome"),
+        ("Chrome", "Chrome"),
+        ("Safari", "Safari"),
+    ]);
+    match (with, on) {
+        (Some(with), Some(on)) => format!("{with} on {on}"),
+        (Some(one), None) | (None, Some(one)) => one,
+        (None, None) => "Another device".into(),
+    }
+}
+
 fn personal(by: &Caller, name: &str) -> String {
     format!("{}/{name}", by.key())
 }
@@ -269,6 +351,9 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
         Err(refused) => return refused,
     };
     let store = server.api.store();
+    if let Some(secret) = secret(&headers) {
+        let _ = store.here(secret, &device(&headers));
+    }
     let read = || -> Result<serde_json::Value> {
         let kept = |name: &str| store.setting(&personal(&by, name));
         let cards = |device: &str| -> Result<serde_json::Value> {
@@ -308,7 +393,12 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "addOns": add_ons,
             "name": match by { Caller::Person(id) => store.person_name(id)?, _ => None },
             "theme": kept("theme")?.unwrap_or_else(|| "dark".into()),
-            "limitCents": store.limit_cents()?,
+            "settings": store.settings()?,
+            "allowance": store.allowance(crate::runtime::Runtime::Claude)?,
+            "spent": { "day": store.spent_lately()?.0, "week": store.spent_lately()?.1 },
+            "waits": store.waits()?.map(crate::store::Waits::name),
+            "devices": store.devices(&by, secret(&headers).unwrap_or_default())?,
+            "version": env!("CARGO_PKG_VERSION"),
             "canvas": { "phone": cards("phone")?, "wide": cards("wide")? },
         }))
     };

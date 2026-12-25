@@ -2,6 +2,7 @@
 import { Component, type ComponentChildren, type TargetedPointerEvent } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { type Me, own } from "./api";
+import { Bar } from "./Bar";
 import { allCards } from "./cards";
 import { bottom, type Card, freeSpot, inOrder, NARROW, ROW, settle, WIDE, within } from "./layout";
 import { Logo } from "./Logo";
@@ -118,40 +119,27 @@ export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void
   return (
     <main class={editing ? "editing" : undefined}>
       <h1 class="sr-only">Evoker</h1>
-      <header>
-        <span class="logo"><Logo /></span>
-        {!there && <span class="meta">Reconnecting…</span>}
-        {why && <span class="wrong" role="alert">{why}</span>}
-        <nav class="pages" aria-label="Pages">
-          {me.addOns.filter(({ on }) => on).map(({ name, pages }) => pages.filter(({ path }) => path === "/")
-            .map(({ title }) => <a key={name} href={`#/add-on/${name}/`}>{title}</a>))}
-        </nav>
-        {editing && <button type="button" class="button" disabled={!past.length} onClick={() => {
-          put(past.at(-1)!);
-          setPast(past.slice(0, -1));
-        }}>Undo</button>}
-        {!editing && (
-          <a class="pencil" href="#/agents" title="Agents" aria-label="Agents">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-              <circle cx="9" cy="8" r="3.4" /><path d="M2.8 19.5c.5-3.6 2.9-5.6 6.2-5.6s5.700 2 6.200 5.600M15.800 4.900a3.400 3.400 0 0 1 0 6.200M18 14.400c1.900.8 3 2.500 3.300 5.100" />
-            </svg>
-          </a>
-        )}
-        {!editing && (
-          <a class="pencil" href="#/settings" title="Settings" aria-label="Settings">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-              <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" />
-            </svg>
-          </a>
-        )}
-        {editing ? <button type="button" class="button solid" onClick={() => setEditing(false)}>Done</button> : (
-          <button type="button" class="pencil" title="Arrange this screen" aria-label="Arrange this screen" onClick={() => setEditing(true)}>
+      {editing ? (
+        <header>
+          <span class="logo"><Logo /></span>
+          {why && <span class="wrong" role="alert">{why}</span>}
+          <span class="space" />
+          <button type="button" class="button" disabled={!past.length} onClick={() => {
+            put(past.at(-1)!);
+            setPast(past.slice(0, -1));
+          }}>Undo</button>
+          <button type="button" class="button solid" onClick={() => setEditing(false)}>Done</button>
+        </header>
+      ) : (
+        <Bar me={me} at="#/">
+          {!there && <span class="meta">Reconnecting…</span>}
+          <button type="button" class="icon" title="Arrange this screen" aria-label="Arrange this screen" onClick={() => setEditing(true)}>
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
               <path d="M3.5 16.5l.8-3.6L13.6 3.6a1.4 1.4 0 0 1 2 0l.8.8a1.4 1.4 0 0 1 0 2L7.1 15.7zM11.8 5.4l2.8 2.8" />
             </svg>
           </button>
-        )}
-      </header>
+        </Bar>
+      )}
       {editing && !!others.length && (
         <div class="add-cards" aria-label="Add a card">
           {others.map(([name, { title, size }]) => (

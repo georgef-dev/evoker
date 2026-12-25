@@ -1,11 +1,10 @@
 // The core's own cards.
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { type AddOn, ask, changed, type Me, own, useAsk } from "./api";
+import { ask, changed, type Me, own, useAsk } from "./api";
 import { Frame } from "./Frame";
 import { Markdown } from "./Markdown";
 import { Do, money, when } from "./parts";
-import { themes } from "./themes";
 
 interface Question { id: string; text: string; choices: string[]; answer: string | null; work: { id: string } | null }
 interface Work {
@@ -46,7 +45,7 @@ function Asked({ question: { id, text, choices, work } }: { question: Question }
 
 interface Message { id: string; by: string; text: string; createdAt: string }
 
-function Chat() {
+function Chat({ me }: { me: Me }) {
   const data = useAsk<{ messages: { nodes: Message[] }; allWork: { nodes: Work[] } }>(
     `{ messages(first: 60) { nodes { id by text createdAt } } allWork(first: 20) { nodes { ${WORK} } } }`);
   const messages = [...(data?.messages.nodes ?? [])].reverse();
@@ -99,6 +98,10 @@ function Chat() {
           <p key={work.id} class="meta going"><span class={work.state === "WORKING" ? "dot live" : "dot"} />
             {states[work.state]}: {work.title} · {money(work.spentCents)}</p>
         ))}
+        {me.waits && running.some(({ state }) => state === "WAITING") && (
+          <p class="meta going"><span class="dot need" />Work waits, as you set it: {me.waits === "day" ? <>{money(me.settings["limit.day"] as number)} in 24 hours is reached. <a href="#/settings">Change that</a></>
+            : <>what is left of your week is yours. <a href="#/agents">Change that</a></>}</p>
+        )}
         {waits && <p class="meta going"><span class="dot live" />Answering…</p>}
         <Questions />
         </div>
@@ -196,154 +199,9 @@ function Repositories() {
   );
 }
 
-interface Agent { id: string; name: string; runtime: string; model: string; effort: string | null; atOnce: number; leads: boolean; retired: boolean; pausedUntil: number | null }
-const EFFORTS: Record<string, string[]> = { claude: ["low", "medium", "high", "xhigh", "max"], codex: ["low", "medium", "high", "xhigh"] };
-const effortName: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Most" };
-
-/** A page of its own, like the settings. */
-export function Agents() {
-  const data = useAsk<{ agents: { nodes: Agent[] } }>("{ agents(first: 50) { nodes { id name runtime model effort atOnce leads retired pausedUntil } } }");
-  const [adding, setAdding] = useState(false);
-  return (
-    <main class="page">
-      <header><a class="back" href="#/">‹ Back</a></header>
-      <h1>Agents</h1>
-      <ul class="rows" role="list">
-        {data && [...data.agents.nodes].reverse().filter(({ retired }) => !retired).map((agent) => <AgentRow key={agent.id} agent={agent} />)}
-      </ul>
-      {adding ? <AddAgent done={() => setAdding(false)} /> : <button type="button" class="button" onClick={() => setAdding(true)}>Add an agent</button>}
-    </main>
-  );
-}
-
-function AgentRow({ agent }: { agent: Agent }) {
-  const change = (next: Partial<Agent>) => {
-    const { id, model, effort, atOnce, leads, retired } = { ...agent, ...next };
-    return own({ do: "changeAgent", id: Number(id), model, effort, atOnce, leads, retired }).then(changed);
-  };
-  const paused = agent.pausedUntil && agent.pausedUntil * 1000 > Date.now();
-  return (
-    <li class="agent">
-      <h3>{agent.name}{agent.leads && <span class="meta"> · leads</span>}</h3>
-      <p class="meta">{agent.model}{paused && ` · at its limit until ${new Date(agent.pausedUntil! * 1000).toLocaleString([], { hour: "numeric", minute: "2-digit", weekday: "short" })}`}</p>
-      <div class="fields">
-        <label>Effort
-          <select value={agent.effort ?? ""} onChange={(event) => void change({ effort: event.currentTarget.value || null })}>
-            <option value="">Its own</option>
-            {EFFORTS[agent.runtime]?.map((effort) => <option key={effort} value={effort}>{effortName[effort]}</option>)}
-          </select>
-        </label>
-        <label>At once
-          <input type="number" min={1} max={20} value={agent.atOnce} onChange={(event) => void change({ atOnce: Number(event.currentTarget.value) || 1 })} />
-        </label>
-      </div>
-      <div class="buttons">
-        {!agent.leads && <Do what={() => change({ leads: true })}>Make it lead</Do>}
-        {!agent.leads && <Do what={() => change({ retired: true })}>Retire</Do>}
-      </div>
-    </li>
-  );
-}
-
-function AddAgent({ done }: { done: () => void }) {
-  const [agent, setAgent] = useState({ name: "", runtime: "claude", model: "" });
-  return (
-    <div class="fields add">
-      <label>Name<input value={agent.name} onInput={(event) => setAgent({ ...agent, name: event.currentTarget.value })} /></label>
-      <label>Runs in
-        <select value={agent.runtime} onChange={(event) => setAgent({ ...agent, runtime: event.currentTarget.value })}>
-          <option value="claude">Claude Code</option><option value="codex">Codex</option>
-        </select>
-      </label>
-      <label>Model<input value={agent.model} placeholder="opus" onInput={(event) => setAgent({ ...agent, model: event.currentTarget.value })} /></label>
-      <div class="buttons">
-        <Do solid what={() => own({ do: "addAgent", ...agent, effort: null, atOnce: 2 }).then(() => { changed(); done(); })}>Add</Do>
-        <button type="button" class="button" onClick={done}>Cancel</button>
-      </div>
-    </div>
-  );
-}
-
-/** A key for a service outside. What was given is never shown again. */
-function KeyField({ addOn, of, renew }: { addOn: string; of: AddOn["keys"][number]; renew: () => Promise<void> }) {
-  const [value, setValue] = useState("");
-  const save = (value: string) => own({ do: "setKey", addOn, name: of.name, value }).then(() => { setValue(""); return renew(); });
-  return (
-    <div class="fields key">
-      <label>{of.title}
-        <input type="password" autocomplete="off" value={value} placeholder={of.given ? "Given" : "Paste it here"} onInput={(event) => setValue(event.currentTarget.value)} />
-      </label>
-      {value.trim() ? <Do solid what={() => save(value)}>Save</Do> : of.given && <Do what={() => save("")}>Forget</Do>}
-      <p class="meta">Goes only to {of.site}. The add-on never sees it.{of.help && ` ${of.help}`}</p>
-    </div>
-  );
-}
-
-function AddOnRow({ addOn, renew }: { addOn: AddOn; renew: () => Promise<void> }) {
-  const [removing, setRemoving] = useState(false);
-  const act = (what: Parameters<typeof own>[0]) => own(what).then(renew);
-  const remove = (things: boolean) => act({ do: "removeAddOn", name: addOn.name, things });
-  return (
-    <li class="agent">
-      <h3>{addOn.title}{!addOn.on && <span class="meta"> · off</span>}</h3>
-      {!!addOn.wants.length && <p class="meta">May {addOn.wants.join(", ")}.</p>}
-      {addOn.keys.map((key) => <KeyField key={key.name} addOn={addOn.name} of={key} renew={renew} />)}
-      {addOn.why && <p class="wrong">Its program failed: {addOn.why}</p>}
-      {removing ? <>
-        <p>Remove {addOn.title}, and what it stored?</p>
-        <div class="buttons">
-          <Do what={() => remove(false)}>Remove, keep what it stored</Do>
-          <Do what={() => remove(true)}>Remove everything</Do>
-          <button type="button" class="button" onClick={() => setRemoving(false)}>Cancel</button>
-        </div>
-      </> : (
-        <div class="buttons">
-          <Do what={() => act({ do: "switchAddOn", name: addOn.name, on: !addOn.on })}>{addOn.on ? "Switch off" : "Switch on"}</Do>
-          <button type="button" class="button" onClick={() => setRemoving(true)}>Remove</button>
-        </div>
-      )}
-    </li>
-  );
-}
-
-/** A page of its own, so that it is always in the same place. */
-export function Settings({ me, renew }: { me: Me; renew: () => Promise<void> }) {
-  const [limit, setLimit] = useState(String(me.limitCents / 100));
-  const save = (what: Parameters<typeof own>[0]) => own(what).then(renew);
-  return (
-    <main class="page">
-      <header><a class="back" href="#/">‹ Back</a></header>
-      <h1>Settings</h1>
-      <section><h2>Add-ons</h2>
-        {!me.addOns.length && <p class="meta">None yet. Ask for something new in the chat, and Evoker builds it.</p>}
-        <ul class="rows" role="list">{me.addOns.map((addOn) => <AddOnRow key={addOn.name} addOn={addOn} renew={renew} />)}</ul>
-      </section>
-      <section><h2>Limits</h2>
-      <div class="fields add">
-        <label>Work may cost up to, in dollars
-          <input type="number" min={1} value={limit} onInput={(event) => setLimit(event.currentTarget.value)}
-            onBlur={() => void save({ do: "setLimit", cents: Math.round(Number(limit) * 100) })} />
-        </label>
-        <p class="meta">Work that reaches this stops and asks you.</p>
-      </div></section>
-      <section><h2>Look</h2>
-      <div class="fields add">
-        <label>Theme
-          <select value={me.theme} onChange={(event) => void save({ do: "setTheme", theme: event.currentTarget.value })}>
-            {Object.entries(themes).map(([name, { title }]) => <option key={name} value={name}>{title}</option>)}
-          </select>
-        </label>
-      </div></section>
-      <section><h2>This device</h2>
-      <p class="meta">Signed in as {me.name}.</p>
-      <Do what={() => own({ do: "signOut" }).then(() => location.reload())}>Sign out</Do></section>
-    </main>
-  );
-}
-
 export interface CardKind { title: string; about: string; size?: [number, number] | null; show: (me: Me, renew: () => Promise<void>) => ComponentChildren }
 export const cards: Record<string, CardKind> = {
-  chat: { title: "Chat", about: "Say what you want", show: () => <Chat /> },
+  chat: { title: "Chat", about: "Say what you want", show: (me) => <Chat me={me} /> },
   work: { title: "Work", about: "What agents do and did", show: () => <WorkCard /> },
   repositories: { title: "What you’ve made", about: "Your apps and everything else that was built", show: () => <Repositories /> },
 };

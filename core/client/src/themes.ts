@@ -25,6 +25,9 @@ export const themes: Record<string, Theme> = {
 };
 
 let now = "dark";
+let chosen = "dark";
+const light = matchMedia("(prefers-color-scheme: light)");
+light.addEventListener("change", () => wear(chosen));
 /** The theme that is on, as add-ons get it. */
 export function worn() {
   const theme = themes[now]!;
@@ -33,7 +36,8 @@ export function worn() {
 
 export function wear(name: string) {
   const before = now;
-  now = themes[name] ? name : "dark";
+  chosen = name;
+  now = name === "device" ? (light.matches ? "light" : "dark") : themes[name] ? name : "dark";
   const theme = themes[now]!;
   const { style } = document.documentElement;
   for (const one of names) style.setProperty(`--${one}`, theme[one]);

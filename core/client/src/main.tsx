@@ -2,14 +2,17 @@ import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { listen, type Me, me as readMe, onChange, SignedOut } from "./api";
 import { Canvas } from "./Canvas";
-import { Agents, Settings } from "./cards";
+import { Agents } from "./Agents";
+import { Bar } from "./Bar";
 import { Frame, pageOf } from "./Frame";
 import { Logo } from "./Logo";
+import { Settings } from "./Settings";
 import { wear } from "./themes";
 import "./tokens.css";
 import "./base.css";
 import "./controls.css";
 import "./app.css";
+import "./settings.css";
 
 wear(localStorage.getItem("theme") ?? "dark");
 
@@ -45,15 +48,15 @@ function App() {
     return <main class="out"><p class="logo"><Logo /></p>
       <p>You are not signed in on this device. On the computer Evoker runs on, make a link with <code>evoker invite your-name</code> and open it here.</p></main>;
   }
-  if (me && at === "#/settings") return <Settings me={me} renew={renew} />;
-  if (me && at === "#/agents") return <Agents />;
+  if (me && at === "#/settings") return <Settings me={me} renew={renew} at={at} />;
+  if (me && at === "#/agents") return <Agents me={me} renew={renew} at={at} />;
   const [, name, path] = at.match(/^#\/add-on\/([^/]+)(\/.*)?$/) ?? [];
   if (me && name) {
     const addOn = me.addOns.find((one) => one.name === name && one.on);
     const page = addOn && pageOf(addOn, path ?? "/");
     return (
       <main class="whole">
-        <header><a class="back" href="#/">‹ Back</a></header>
+        <Bar me={me} at={at} />
         {page ? <Frame key={`${addOn.base}${path}`} addOn={addOn} file={page.page} title={page.title} path={path} within="page" />
           : <p class="lede">There is nothing here. The add-on may be switched off.</p>}
       </main>

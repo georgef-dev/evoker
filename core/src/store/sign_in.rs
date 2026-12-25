@@ -3,7 +3,10 @@
 
 use rusqlite::{OptionalExtension, params};
 
+use serde_json::{Value, json};
+
 use super::Store;
+use crate::caller::Caller;
 use crate::error::{Result, refused};
 
 const LINK_SECONDS: i64 = 15 * 60;
@@ -61,6 +64,58 @@ impl Store {
             Ok(())
         })?;
         Ok(kept)
+    }
+
+    /// Makes a code for another device of somebody who is signed in.
+    pub fn invite_device(&mut self, by: &Caller) -> Result<String> {
+        let name = match by {
+            Caller::Person(id) => self.person_name(*id)?,
+            _ => None,
+        };
+        match name {
+            Some(name) => self.invite(&name),
+            None => refused("sign in first"),
+        }
+    }
+
+    /// Notes that a device is here.
+    pub fn here(&self, secret: &str, device: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE sign_ins SET device = ?1, seen_at = unixepoch() WHERE hash = ?2
+                AND (device IS NOT ?1 OR coalesce(seen_at, 0) < unixepoch() - 600)",
+            params![device, hash(secret)],
+        )?;
+        Ok(())
+    }
+
+    /// The devices a person is signed in on, the one that asks first.
+    pub fn devices(&self, by: &Caller, secret: &str) -> Result<Vec<Value>> {
+        let Caller::Person(person) = by else {
+            return Ok(Vec::new());
+        };
+        Ok(self
+            .conn
+            .prepare(
+                "SELECT substr(hash, 1, 16), device, seen_at, hash = ?2 FROM sign_ins
+                  WHERE person = ?1 AND NOT once AND until > unixepoch()
+                  ORDER BY hash = ?2 DESC, seen_at DESC",
+            )?
+            .query_map(params![person, hash(secret)], |row| {
+                Ok(json!({ "id": row.get::<_, String>(0)?, "name": row.get::<_, Option<String>>(1)?,
+                    "seenAt": row.get::<_, Option<i64>>(2)?, "here": row.get::<_, bool>(3)? }))
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn sign_out_device(&mut self, by: &Caller, id: &str) -> Result<()> {
+        let Caller::Person(person) = by else {
+            return refused("sign in first");
+        };
+        self.conn.execute(
+            "DELETE FROM sign_ins WHERE person = ? AND substr(hash, 1, 16) = ? AND NOT once",
+            params![person, id],
+        )?;
+        Ok(())
     }
 
     /// Whose browser keeps this secret.

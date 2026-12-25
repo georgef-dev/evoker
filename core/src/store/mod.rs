@@ -1,12 +1,14 @@
 //! What Evoker keeps, in one SQLite database.
 
 mod add_ons;
+mod settings;
 mod sign_in;
 mod work;
 
 use std::path::Path;
 
 pub use add_ons::{Installed, Rule};
+pub use settings::Waits;
 pub use work::{Agent, Due, Outcome, Turn};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
@@ -23,10 +25,11 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 3] = [
+const MIGRATIONS: [&str; 4] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
+    include_str!("../devices.sql"),
 ];
 
 pub struct Store {
@@ -67,7 +70,9 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
             "agents",
             "json_object('name', name, 'runtime', runtime, 'model', model, 'effort', effort,
               'atOnce', at_once, 'leads', json(iif(leads, 'true', 'false')),
-              'retired', json(iif(retired, 'true', 'false')), 'pausedUntil', paused_until)",
+              'retired', json(iif(retired, 'true', 'false')), 'pausedUntil', paused_until,
+              'spentWeekCents', (SELECT coalesce(sum(spent_cents), 0) FROM turns WHERE agent = agents.id
+                  AND started_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-7 days')))",
         ),
         "Question" => (
             "questions",

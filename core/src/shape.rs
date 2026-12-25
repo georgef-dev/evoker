@@ -161,6 +161,7 @@ pub fn core() -> Vec<Shape> {
                 ("leads", kept("Boolean!")),
                 ("retired", kept("Boolean!")),
                 ("pausedUntil", kept("Int")),
+                ("spentWeekCents", kept("Int!")),
             ],
         ),
         shape(

@@ -92,9 +92,25 @@ export interface AddOn {
   cards: { name: string; title: string; page: string; size: [number, number] | null }[];
   pages: { path: string; title: string; page: string }[];
 }
-export interface Me { addOns: AddOn[]; name: string; theme: string; limitCents: number; canvas: Record<string, unknown> }
+interface Window { used: number; until: number }
+export interface Me {
+  /** What keeps new work from starting: what was spent in a day, or what is left of the account. */
+  waits: "day" | "allowance" | null;
+  settings: Record<string, number | string | null>;
+  spent: { day: number; week: number };
+  allowance: { hours: Window | null; week: Window | null } | null;
+  devices: { id: string; name: string | null; seenAt: number | null; here: boolean }[];
+  version: string; addOns: AddOn[]; name: string; theme: string; canvas: Record<string, unknown> }
 export async function me(): Promise<Me> {
   const answer = await fetch("/me", { headers });
   if (answer.status === 401) throw new SignedOut("Sign in first");
   return answer.json();
+}
+
+/** A link that signs another device in, once. */
+export async function invite(): Promise<{ link: string; picture: string }> {
+  const answer = await post("/invite", {});
+  const made = await answer.json();
+  if (!answer.ok) throw new Error(made.error);
+  return made;
 }

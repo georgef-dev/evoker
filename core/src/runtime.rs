@@ -14,6 +14,15 @@ pub enum Runtime {
     Codex,
 }
 
+impl std::fmt::Display for Runtime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Runtime::Claude => "claude",
+            Runtime::Codex => "codex",
+        })
+    }
+}
+
 impl std::str::FromStr for Runtime {
     type Err = Error;
 
@@ -44,6 +53,8 @@ pub enum Seen {
     /// What the whole session has cost, which may have begun before this turn.
     SessionCost(f64),
     Limited(Option<i64>),
+    /// How much of its account's allowance is used.
+    Allowance(Value),
     /// It runs without Evoker's tools, so nothing it does would count.
     NoTools,
     Finished {
@@ -187,6 +198,18 @@ impl Reader {
                     seen.push(Seen::Limited(at));
                 }
                 seen
+            }
+            Some("rate_limit_event") => {
+                let windows = &line["rate_limit_info"]["unifiedWindows"];
+                let window = |name: &str| {
+                    let one = &windows[name];
+                    one["utilization"].as_f64().map(
+                        |used| json!({ "used": (used * 100.0).round(), "until": one["resetsAt"] }),
+                    )
+                };
+                vec![Seen::Allowance(
+                    json!({ "hours": window("five_hour"), "week": window("seven_day") }),
+                )]
             }
             Some("result") => {
                 let mut seen = Vec::new();

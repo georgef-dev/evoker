@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use evoker::add_on::Manifest;
 use evoker::api::Api;
 use evoker::caller::{Caller, Permission};
+use evoker::runtime::Runtime;
 use evoker::store::{Outcome, Store};
 use serde_json::{Value, json};
 
@@ -388,5 +389,59 @@ async fn a_rule_holds_for_all_work_about_a_thing() {
         data["questions"]["nodes"],
         json!([]),
         "nobody can lift a rule by a yes"
+    );
+}
+
+#[test]
+fn the_persons_limits_keep_new_work_from_starting() {
+    let me = Caller::Person(1);
+    let mut store = Store::in_memory().unwrap();
+    store
+        .add_agent(&me, "opus", "claude", "opus", None, 4)
+        .unwrap();
+    store
+        .add_agent(&me, "gpt", "codex", "gpt", None, 4)
+        .unwrap();
+    for _ in 0..3 {
+        store
+            .delegate(None, "x", "x", false, None, None, None)
+            .unwrap();
+    }
+    let due = store.due().unwrap().unwrap();
+    let turn = store.begin(due).unwrap();
+    store.spent(turn.id, turn.work, 60).unwrap();
+
+    // Leaving a fifth of the week alone, only the other account goes on.
+    let later = i64::MAX / 1000;
+    let used = |percent: i64| json!({ "week": { "used": percent, "until": later } });
+    store.change_setting(&me, "allowance.keep", "20").unwrap();
+    store.saw_allowance(Runtime::Claude, &used(79)).unwrap();
+    assert_eq!(store.waits().unwrap(), None);
+    store.saw_allowance(Runtime::Claude, &used(80)).unwrap();
+    assert_eq!(store.due().unwrap().unwrap().agent.name, "gpt");
+
+    store.change_setting(&me, "limit.day", "60").unwrap();
+    assert!(store.due().unwrap().is_none());
+    // An answer in the chat still comes.
+    store.say(&me, "Why does nothing start?").unwrap();
+    assert!(store.due().unwrap().unwrap().work.is_none());
+
+    for (name, value) in [
+        ("limit.day", "0"),
+        ("allowance.keep", "100"),
+        ("allowance.seen.claude", "1"),
+    ] {
+        assert!(store.change_setting(&me, name, value).is_err(), "{name}");
+    }
+    store
+        .change_setting(&me, "note", "Speak like a pirate")
+        .unwrap();
+    let due = store.due().unwrap().unwrap();
+    assert!(
+        store
+            .begin(due)
+            .unwrap()
+            .prompt
+            .contains("Speak like a pirate")
     );
 }
