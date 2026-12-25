@@ -150,6 +150,47 @@ impl Host {
         Ok("Offered. The person decides, and Evoker installs it: your part is done.".into())
     }
 
+    /// Offers what is in a folder on this computer: its own repository gets a new version of it.
+    pub fn offer_folder(&self, folder: &Path) -> Result<String> {
+        let text = std::fs::read_to_string(folder.join(MANIFEST))
+            .map_err(|_| Error::Missing(format!("{MANIFEST} in {}", folder.display())))?;
+        let manifest = self.check(&text, |file| folder.join(file).is_file())?;
+        let person = Caller::Person(0);
+        let known = self.api.store().repository_named(&manifest.name)?;
+        let there = self.api.store().add_on(&manifest.name)?;
+        let id = match (known, there) {
+            (_, Some(there)) => there.repository,
+            (Some(id), None) => {
+                // One of the person's own may be called the same.
+                let its = crate::git::read(&self.data, id, crate::git::MAIN, MANIFEST)
+                    .and_then(|text| Manifest::read(&text));
+                if its.is_ok_and(|its| its.name == manifest.name) {
+                    id
+                } else {
+                    return refused(format!(
+                        "there is a repository called {} already, which is something else",
+                        manifest.name
+                    ));
+                }
+            }
+            (None, None) => {
+                let about = format!("The add-on {}", title(&manifest));
+                self.api
+                    .store()
+                    .add_repository(&person, &manifest.name, &about)?
+            }
+        };
+        let _alone = self.repository(id);
+        crate::git::ensure(&self.data, id)?;
+        crate::git::put(
+            &self.data,
+            id,
+            folder,
+            &format!("{} {}", title(&manifest), manifest.version),
+        )?;
+        self.offer(None, id, None)
+    }
+
     fn on(&self) -> Result<Vec<Manifest>> {
         let mut all = self.api.store().add_ons()?;
         all.retain(|add_on| add_on.on);
@@ -463,6 +504,9 @@ pub fn in_words(want: &crate::add_on::Want) -> String {
         "repositories.read" => "see everything you have made".into(),
         "agents.read" => "see your agents".into(),
         "notify" => "send you notifications".into(),
+        "replace" => {
+            "take the place of Evoker's own screens, once you choose that in Settings".into()
+        }
         "network" if want.sites.iter().any(|site| site == "*") => {
             "reach any site on the internet, and send it what it knows".into()
         }

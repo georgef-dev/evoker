@@ -1,0 +1,8 @@
+.text > * { margin: 0 0 var(--space-2); }
+.text > :last-child { margin-bottom: 0; }
+.text ul, .text ol { padding-left: 1.3em; }
+.text li { margin: 2px 0; }
+.text .deep { margin-left: 1.2em; }
+.text .heading { font-weight: 650; }
+.text pre { overflow-x: auto; padding: var(--space-3); border-radius: var(--radius); background: var(--raised); }
+.text { overflow-wrap: anywhere; }

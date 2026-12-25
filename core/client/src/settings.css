@@ -106,3 +106,4 @@ main.page { max-width: none; padding-bottom: var(--space-8); }
 .agents ~ .title { margin-top: var(--section); }
 .title h2 { margin: 0; color: var(--ink); font-size: var(--text-l); font-weight: 650; }
 .agent-head > .agent-does { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 var(--space-4); max-width: 60%; }
+.page > .need-box { padding: var(--space-4); }

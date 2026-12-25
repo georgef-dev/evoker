@@ -65,7 +65,15 @@ pub struct Card {
     /// In columns of 24 and rows of 16 pixels.
     #[serde(default)]
     pub size: Option<[u32; 2]>,
+    /// A card of the core whose place it can take.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<String>,
 }
+
+/// The cards of the core, and its page, that something of an add-on can stand in for. What needs the
+/// person's yes, Settings and the top of the screen are always the core's.
+pub const CARDS: [&str; 3] = ["chat", "work", "repositories"];
+pub const HOME: &str = "home";
 
 /// A whole page, at its path under the add-on's own.
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -74,6 +82,8 @@ pub struct Page {
     pub path: String,
     pub title: String,
     pub page: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<String>,
 }
 
 /// Something the lead can do because the add-on is there.
@@ -164,6 +174,28 @@ impl Manifest {
             }
             check_file(&page.page)?;
         }
+        let mut places = BTreeSet::new();
+        let cards = self.cards.iter().map(|card| (&card.replaces, true));
+        let pages = self.pages.iter().map(|page| (&page.replaces, false));
+        for (place, card) in cards.chain(pages) {
+            let Some(place) = place else { continue };
+            let known = if card {
+                CARDS.contains(&place.as_str())
+            } else {
+                place == HOME
+            };
+            if !known || !places.insert(place) {
+                return refused(format!(
+                    "nothing can take the place of {place:?} there, or two do: a card can of {}, and a page of {HOME}",
+                    CARDS.join(", ")
+                ));
+            }
+        }
+        if places.is_empty() == self.wants.iter().any(|want| want.permission == "replace") {
+            return refused(
+                "a card or page with `replaces` needs the permission replace, and nothing else does",
+            );
+        }
         for ability in &self.abilities {
             if !is_word(&ability.name, |c| c.is_ascii_lowercase()) {
                 return refused(format!(
@@ -229,6 +261,19 @@ impl Manifest {
             .iter()
             .flat_map(|want| want.sites.clone())
             .collect()
+    }
+
+    /// Its card or page that can take this place: how the canvas names it.
+    pub fn instead_of(&self, place: &str) -> Option<String> {
+        let is = |replaces: &Option<String>| replaces.as_deref() == Some(place);
+        self.cards
+            .iter()
+            .find(|card| is(&card.replaces))
+            .map(|card| format!("{}/{}", self.name, card.name))
+            .or_else(|| {
+                let page = self.pages.iter().find(|page| is(&page.replaces))?;
+                Some(format!("{}{}", self.name, page.path))
+            })
     }
 
     /// What a person allowed about starting work, if they did: whether it may change things.

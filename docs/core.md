@@ -67,8 +67,9 @@ so ours can do nothing that yours cannot. That door is the API, below.
 - **It runs in a box.** It reaches its own things, and what you allowed, and nothing else.
 - **It can be switched off.** Its cards, abilities and work go. What it stored stays until you
   delete it.
-- **It can replace the core's screens**, the chat and settings included. If it breaks or is
-  removed, the core's own screen comes back.
+- **It can replace the core's screens**: the chat, the work, what you've made, or the whole home. You
+  choose that in Settings. If it breaks or is removed, the core's own screen comes back.
+  Agents and Settings can follow once the API can change them.
 - **It can never replace, cover or imitate** signing in, questions that need your yes, the list of
   add-ons with its off switches, or the way back to the core's screens.
 

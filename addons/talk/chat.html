@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Talk</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <link rel="stylesheet" href="kit.css" />
+  <script src="/add-on.js"></script>
+  <script src="kit.js"></script>
+  <style>
+    html, body { height: 100%; }
+    body { display: flex; flex-direction: column; padding: 0; }
+    #find { display: flex; padding: var(--space-3) var(--space-4) 0; }
+    #find input { flex: 1; min-width: 0; }
+    #list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); }
+    .day { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-5) 0 var(--space-4); color: var(--ink-soft); font-size: var(--text-s); }
+    .day:first-child { margin-top: 0; }
+    .day::before, .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    .said { max-width: 92%; margin-bottom: var(--space-4); }
+    .said.mine { width: fit-content; margin-left: auto; padding: var(--space-2) var(--space-4); border-radius: var(--radius-l); background: var(--raised); white-space: pre-wrap; }
+    .said.other { padding-left: var(--space-4); border-left: 2px solid var(--line-strong); }
+    .who { margin: 0 0 2px; }
+    .work { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-l); }
+    .work p { flex: 1; min-width: 0; margin: 0; }
+    .files { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+    form { display: flex; align-items: flex-end; gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--line); }
+    textarea { flex: 1; min-width: 0; max-height: 40vh; field-sizing: content; resize: none; }
+    #going, #wrong { margin: 0; padding: 0 var(--space-4) var(--space-2); }
+    mark { background: color-mix(in srgb, var(--need) 30%, transparent); color: inherit; }
+  </style>
+  <body>
+    <div id="find"><input id="look" type="search" placeholder="Search the talk" aria-label="Search the talk" /></div>
+    <div id="list" role="log" aria-label="Talk" tabindex="0"></div>
+    <p id="wrong" class="wrong" hidden></p>
+    <div id="going" class="files" hidden></div>
+    <form id="box">
+      <button id="add" class="button" type="button" aria-label="Add files or pictures" title="Add files or pictures">+</button>
+      <textarea id="text" rows="1" placeholder="Say what you want" aria-label="Your message"></textarea>
+      <button class="button solid">Send</button>
+    </form>
+    <script>
+      const STATE = { WAITING: "Waiting", WORKING: "Working", ASKING: "Asks you", HELD: "Being checked", DONE: "Done", FAILED: "Failed", STOPPED: "Stopped" };
+      let data;
+      let files = [];
+      const list = get("list");
+
+      const work = ({ title, state, spentCents, startedAt, endedAt, agent }) => el("div", { className: "work" },
+        el("span", { className: state === "WORKING" ? "dot live" : state === "ASKING" ? "dot need" : "dot" }),
+        el("p", {}, el("strong", { textContent: title }), el("br"), el("span", { className: "meta",
+          textContent: [STATE[state], agent?.name, startedAt && lasted(startedAt, endedAt ?? Date.now()), money(spentCents)].filter(Boolean).join(" · ") })));
+
+      const message = ({ by, text, createdAt, files }) => {
+        const mine = by.startsWith("person:");
+        const who = by === "lead" ? "Lead" : by === "evoker" ? "Evoker" : by.startsWith("work:") ? `Work ${by.slice(5)}` : by.replace("add-on:", "");
+        return el("article", { className: mine ? "said mine" : by === "lead" ? "said" : "said other" },
+          el("p", { className: "meta who", textContent: mine ? clock(createdAt) : `${who} · ${clock(createdAt)}` }),
+          mine ? text : markdown(text),
+          files.nodes.length ? el("div", { className: "files" }, ...[...files.nodes].reverse().map(({ id, name }) =>
+            el("button", { type: "button", className: "button", textContent: name, on: { click: () => evoker.openFile(id) } }))) : null);
+      };
+
+      function show() {
+        if (!data) return;
+        const look = get("look").value.trim().toLowerCase();
+        const low = list.scrollHeight - list.scrollTop - list.clientHeight < 60 || !list.childElementCount;
+        const all = [
+          ...data.messages.nodes.filter(({ text }) => text.toLowerCase().includes(look)).map((one) => ({ at: one.createdAt, order: 0, show: () => message(one) })),
+          ...data.allWork.nodes.filter(({ title, partOf }) => !partOf && title.toLowerCase().includes(look)).map((one) => ({ at: one.createdAt, order: 1, show: () => work(one) })),
+        ].sort((a, b) => a.at.localeCompare(b.at) || a.order - b.order);
+        const made = [];
+        let last;
+        for (const { at, show } of all) {
+          if (day(at) !== last) made.push(el("p", { className: "day", textContent: last = day(at) }));
+          made.push(show());
+        }
+        if (!all.length) made.push(el("p", { className: "lede", textContent: look ? "Nothing with those words." : "Say what you want made. An app, a change to something you have, or just a question." }));
+        if (!look && data.messages.nodes[0]?.by.startsWith("person:")) made.push(el("p", { className: "meta" }, el("span", { className: "dot live" }), " Answering…"));
+        list.replaceChildren(...made);
+        if (low || look) list.scrollTop = list.scrollHeight;
+      }
+
+      function showFiles() {
+        get("going").hidden = !files.length;
+        get("going").replaceChildren(...files.map((file) => el("button", { type: "button", className: "button", textContent: `${file.name} ×`, ariaLabel: `Leave out ${file.name}`,
+          on: { click: () => { files = files.filter((one) => one !== file); showFiles(); } } })));
+      }
+
+      async function send() {
+        const text = get("text").value;
+        const sent = files;
+        if (!text.trim() && !sent.length) return;
+        get("text").value = "";
+        files = [];
+        showFiles();
+        try {
+          await evoker.ask("mutation ($text: String!, $files: [ID!]!) { say(text: $text, files: $files) }", { text, files: sent.map(({ id }) => id) });
+          wrong();
+          list.scrollTop = list.scrollHeight;
+        } catch (error) {
+          get("text").value = text;
+          files = sent;
+          showFiles();
+          wrong(error);
+        }
+      }
+
+      get("box").addEventListener("submit", (event) => { event.preventDefault(); void send(); });
+      get("text").addEventListener("keydown", (event) => {
+        // On a phone, Enter makes a new line.
+        if (event.key !== "Enter" || event.shiftKey || event.isComposing || matchMedia("(pointer: coarse)").matches) return;
+        event.preventDefault();
+        void send();
+      });
+      get("add").addEventListener("click", () => evoker.addFiles().then((more) => { files = [...files, ...more]; showFiles(); wrong(); }, wrong));
+      get("look").addEventListener("input", show);
+      evoker.live(`{ messages(first: 100) { nodes { id by text createdAt files(first: 10) { nodes { id name } } } }
+        allWork(first: 40) { nodes { id title state spentCents createdAt startedAt endedAt agent { name } partOf { id } } } }`, {},
+      (next) => { data = next; wrong(); show(); }, wrong);
+    </script>
+  </body>
+</html>

@@ -44,7 +44,7 @@ pub fn run(folder: &Path, port: u16, agent: Option<String>, web: Option<String>)
         vec![],
     );
     let (mut y, mut down) = (0, 0);
-    for card in &manifest.cards {
+    for card in manifest.cards.iter().filter(|card| card.replaces.is_none()) {
         let [w, h] = card.size.unwrap_or([8, 24]);
         let piece = format!("{}/{}", manifest.name, card.name);
         wide.push(json!({ "piece": piece, "x": 8, "y": y, "w": w.min(16), "h": h }));
@@ -56,6 +56,17 @@ pub fn run(folder: &Path, port: u16, agent: Option<String>, web: Option<String>)
         let name = format!("{}/canvas.{device}", person.key());
         api.store()
             .set(&person, &name, &Value::Array(cards).to_string())?;
+    }
+
+    // What it can stand in for, it does.
+    for place in crate::add_on::CARDS
+        .into_iter()
+        .chain([crate::add_on::HOME])
+    {
+        if manifest.instead_of(place).is_some() {
+            let name = format!("{}/screen.{place}", person.key());
+            api.store().set(&person, &name, &manifest.name)?;
+        }
     }
 
     std::thread::spawn({

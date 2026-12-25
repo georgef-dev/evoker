@@ -63,6 +63,9 @@ impl Core {
 }
 
 /// Who asks in one request, and how much more it may load.
+/// The person whose words these are, when they typed them where an add-on stands in for the chat.
+pub struct Typed(pub Caller);
+
 struct Asking {
     caller: Caller,
     left: AtomicUsize,

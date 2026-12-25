@@ -301,3 +301,80 @@ sed -i 's/"wants": \[/"keys": [{{ "name": "token", "title": "Key", "site": "api.
     store.uninstall(&PERSON, "notes", false).unwrap();
     assert!(store.keys("notes").unwrap().is_empty());
 }
+
+#[test]
+fn an_add_on_can_stand_in_for_a_screen_of_the_core() {
+    use evoker::add_on::Manifest;
+    use evoker::api::Typed;
+    let manifest = |card: &str, wants: &str| {
+        Manifest::read(&format!(
+            r#"{{"name":"talk","api":0,"cards":[{{"name":"chat","title":"Talk","page":"a.html"{card}}}],"wants":[{wants}]}}"#
+        ))
+    };
+    let want = r#"{"permission":"replace","why":"To be the chat"}"#;
+    let talk = manifest(r#","replaces":"chat""#, want).unwrap();
+    assert_eq!(talk.instead_of("chat").as_deref(), Some("talk/chat"));
+    assert_eq!(talk.instead_of("work"), None);
+    for (card, wants) in [
+        (r#","replaces":"chat""#, ""),
+        ("", want),
+        (r#","replaces":"home""#, want),
+        (r#","replaces":"settings""#, want),
+    ] {
+        assert!(manifest(card, wants).is_err(), "{card} {wants}");
+    }
+
+    // The three of ours are fine as they are, and are offered from their folders.
+    let place = place();
+    for name in ["talk", "board", "today"] {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../addons")
+            .join(name);
+        place.host.offer_folder(&folder).unwrap();
+        place.host.offer_folder(&folder).unwrap();
+        place.say_yes();
+        assert!(place.host.api.store().add_on(name).unwrap().is_some());
+    }
+    // One of the person's own with that name is left alone.
+    let other = tempfile::tempdir().unwrap();
+    std::fs::write(
+        other.path().join("evoker.json"),
+        r#"{"name":"mine","api":0}"#,
+    )
+    .unwrap();
+    place
+        .host
+        .api
+        .store()
+        .add_repository(&PERSON, "mine", "Mine")
+        .unwrap();
+    git::ensure(place.data.path(), 5).unwrap();
+    assert!(place.host.offer_folder(other.path()).is_err());
+
+    // What a person types there is theirs, and only there.
+    let caller = place
+        .host
+        .api
+        .store()
+        .add_on("talk")
+        .unwrap()
+        .unwrap()
+        .caller(false)
+        .unwrap();
+    let say = |typed: bool| {
+        let mut request = async_graphql::Request::new(r#"mutation { say(text: "Hi") }"#);
+        if typed {
+            request = request.data(Typed(PERSON));
+        }
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        assert!(
+            runtime
+                .block_on(place.host.api.ask(caller.clone(), request))
+                .errors
+                .is_empty()
+        );
+        place.ask("{ messages(first: 1) { nodes { by } } }")["messages"]["nodes"][0]["by"].clone()
+    };
+    assert_eq!(say(false), "add-on:talk");
+    assert_eq!(say(true), "person:1");
+}

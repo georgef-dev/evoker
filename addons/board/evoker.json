@@ -1,0 +1,14 @@
+{
+  "name": "board",
+  "title": "Board",
+  "version": "0.1.0",
+  "api": 0,
+  "cards": [{ "name": "work", "title": "Board", "page": "board.html", "size": [12, 34], "replaces": "work" }],
+  "wants": [
+    { "permission": "replace", "why": "To be your list of work, sorted by what goes on" },
+    { "permission": "work.read", "why": "To show all work, its parts and what was checked" },
+    { "permission": "agents.read", "why": "To say which agent works" },
+    { "permission": "repositories.read", "why": "To say what it is built in" },
+    { "permission": "work.steer", "why": "So that you can stop work from here" }
+  ]
+}

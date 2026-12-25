@@ -6,7 +6,8 @@ use async_graphql::dynamic::{
 };
 
 use super::read::{asking, load};
-use super::{Asking, Core, given, number, own_name, root_name, type_ref};
+use super::{Asking, Core, Typed, given, number, own_name, root_name, type_ref};
+use crate::caller::Permission;
 use crate::error::{Error, Result, refused};
 use crate::shape::{self, Shape};
 use crate::store::{Needs, Row, Rule, StartWork};
@@ -148,7 +149,10 @@ pub fn core(mutation: Object, core: &Core) -> Object {
                             .collect::<Result<Vec<_>>>()?,
                         None => Vec::new(),
                     };
-                    let id = core.store().say_with(&asking(&ctx)?.caller, text, &files)?;
+                    let caller = &asking(&ctx)?.caller;
+                    caller.check(&Permission::ChatSpeak)?;
+                    let by = ctx.data_opt::<Typed>().map_or(caller, |typed| &typed.0);
+                    let id = core.store().say_with(by, text, &files)?;
                     Ok(Some(Value::from(id.to_string())))
                 })
             })

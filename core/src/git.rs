@@ -120,6 +120,29 @@ pub fn ensure(data: &Path, id: i64) -> Result<()> {
     }
 }
 
+/// Makes what is in a folder the newest version, if it differs.
+pub fn put(data: &Path, id: i64, folder: &Path, about: &str) -> Result<()> {
+    let path = path(data, id);
+    let folder = folder.canonicalize()?;
+    let (git_dir, tree) = (path.to_string_lossy(), folder.to_string_lossy());
+    let in_it = ["--git-dir", &git_dir, "--work-tree", &tree];
+    // What was staged for another version is not in this one.
+    let _ = std::fs::remove_file(path.join("index"));
+    git(&folder, &[&in_it[..], &["add", "-A"]].concat())?;
+    let made = git(&path, &["write-tree"])?;
+    let _ = std::fs::remove_file(path.join("index"));
+    let old = newest(data, id)?;
+    if made == git(&path, &["rev-parse", &format!("{old}^{{tree}}")])? {
+        return Ok(());
+    }
+    let new = git(&path, &["commit-tree", &made, "-p", &old, "-m", about])?;
+    git(
+        &path,
+        &["update-ref", &format!("refs/heads/{MAIN}"), &new, &old],
+    )?;
+    Ok(())
+}
+
 pub fn newest(data: &Path, id: i64) -> Result<String> {
     git(&path(data, id), &["rev-parse", MAIN])
 }

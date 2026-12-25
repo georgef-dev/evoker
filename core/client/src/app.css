@@ -75,3 +75,11 @@ main.whole { display: flex; flex-direction: column; max-width: none; height: cal
 .pages a:hover { background: var(--raised); color: var(--ink); }
 .pages a[aria-current] { color: var(--ink); }
 a.logo { text-decoration: none; }
+
+.asks { display: inline-flex; flex: none; align-items: center; min-height: var(--tap); padding-inline: var(--space-3); color: var(--need); font-weight: 600; text-decoration: none; }
+.fell-back { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4); margin: 0; padding: var(--space-2) var(--space-4); background: var(--need-surface); }
+/* What stands in for a card of the core has the whole card. */
+.card:has(> .frame) { padding: 0; overflow: hidden; }
+.card:has(> .fell-back) { display: flex; flex-direction: column; }
+.card > .fell-back { flex: none; }
+.fell-back + .chat { flex: 1; min-height: 0; height: auto; }

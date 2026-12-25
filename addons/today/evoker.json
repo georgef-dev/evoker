@@ -1,0 +1,15 @@
+{
+  "name": "today",
+  "title": "Today",
+  "version": "0.1.0",
+  "api": 0,
+  "pages": [{ "path": "/", "title": "Today", "page": "today.html", "replaces": "home" }],
+  "wants": [
+    { "permission": "replace", "why": "To be the first thing you see" },
+    { "permission": "chat.read", "why": "To show the last answer" },
+    { "permission": "chat.speak", "why": "To send what you type" },
+    { "permission": "work.read", "why": "To show what goes on and what was finished" },
+    { "permission": "repositories.read", "why": "To show what you made lately" },
+    { "permission": "agents.read", "why": "To show what your agents cost this week" }
+  ]
+}

@@ -22,6 +22,20 @@ export const themes: Record<string, Theme> = {
     need: "#8a4b00", "need-surface": "#fff6e8", "need-line": "#efd6ae", wrong: "#b3261e",
     scrim: "rgb(20 23 26 / 45%)",
   },
+  paper: {
+    title: "Paper", dark: false,
+    page: "#f3ecdf", panel: "#fcf8f0", raised: "#ebe2d1", line: "#dfd3be", "line-strong": "#b9a88a",
+    ink: "#2b231a", "ink-soft": "#6a5c4a", live: "#a03c1c", "on-live": "#fff9f0",
+    need: "#7a5200", "need-surface": "#fbedc9", "need-line": "#e2c98d", wrong: "#ab1f3a",
+    scrim: "rgb(43 35 26 / 45%)",
+  },
+  dusk: {
+    title: "Dusk", dark: true,
+    page: "#14142a", panel: "#1c1c38", raised: "#272748", line: "#31315a", "line-strong": "#50508a",
+    ink: "#f0eefc", "ink-soft": "#b0add2", live: "#ff9d7a", "on-live": "#2a120a",
+    need: "#ffd166", "need-surface": "#2c2639", "need-line": "#54465a", wrong: "#ff8fab",
+    scrim: "rgb(8 8 22 / 65%)",
+  },
 };
 
 let now = "dark";

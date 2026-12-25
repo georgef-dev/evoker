@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Today</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <link rel="stylesheet" href="kit.css" />
+  <script src="/add-on.js"></script>
+  <script src="kit.js"></script>
+  <style>
+    html[data-in="page"] body { max-width: 46rem; }
+    h1 { margin: var(--space-5) 0 var(--space-2); }
+    form { display: flex; align-items: flex-end; gap: var(--space-2); margin: var(--space-5) 0; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-l); background: var(--panel); }
+    form:focus-within { border-color: var(--ink-soft); }
+    textarea { flex: 1; min-width: 0; max-height: 40vh; border-color: transparent; background: transparent; field-sizing: content; resize: none; }
+    textarea:focus { outline: none; }
+    #talk .mine { margin: 0 0 var(--space-3); color: var(--ink-soft); white-space: pre-wrap; }
+    #talk .text { max-height: 22rem; overflow-y: auto; }
+    .rows .row { align-items: baseline; }
+    .row p, .row .meta { margin: 0; }
+    .row .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  </style>
+  <body>
+    <h1 id="hello">Hello</h1>
+    <p id="line" class="lede"></p>
+    <form id="box"><textarea id="text" rows="1" placeholder="Say what you want" aria-label="Your message"></textarea><button class="button solid">Send</button></form>
+    <p id="wrong" class="wrong" hidden></p>
+    <section id="talk" class="panel" hidden></section>
+    <div id="rest"></div>
+    <script>
+      const hour = new Date().getHours();
+      get("hello").textContent = hour < 5 ? "Still up?" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+      const OPEN = ["WAITING", "WORKING", "ASKING", "HELD"];
+      const some = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+      const recent = (at) => at && Date.now() - new Date(at) < 24 * 3600 * 1000;
+      const row = (dot, title, words, meta) => el("li", { className: "row" }, el("span", { className: `dot ${dot}` }),
+        el("div", { className: "grow" }, el("p", {}, el("strong", { textContent: title })), words ? el("p", { className: "meta", textContent: words }) : null),
+        el("span", { className: "meta", textContent: meta ?? "" }));
+      const part = (title, rows) => rows.length ? el("section", {}, el("h2", { textContent: title }), el("ul", { className: "rows" }, ...rows)) : null;
+      // The first sentence of an answer, without Markdown.
+      const first = (text) => (text ?? "").replace(/[*`#]/g, "").trim().split("\n")[0].slice(0, 180);
+
+      function show({ messages, allWork, repositories, agents }) {
+        wrong();
+        const all = allWork.nodes.filter(({ partOf }) => !partOf);
+        const open = all.filter(({ state }) => OPEN.includes(state));
+        const asks = open.filter(({ state }) => state === "ASKING").length;
+        const done = all.filter(({ state, endedAt }) => !OPEN.includes(state) && recent(endedAt));
+        const week = agents.nodes.reduce((sum, { spentWeekCents }) => sum + spentWeekCents, 0);
+        get("line").textContent = [
+          asks ? `${some(asks, "thing waits", "things wait")} for your word.` : "",
+          open.length - asks ? `${some(open.length - asks, "thing goes", "things go")} on by itself.` : asks ? "" : "Nothing goes on now.",
+          `${money(week)} this week.`,
+        ].filter(Boolean).join(" ");
+        const [answer, asked] = [messages.nodes[0], messages.nodes.find(({ by }) => by.startsWith("person:"))];
+        get("talk").hidden = !answer;
+        if (answer) {
+          const waits = answer === asked;
+          get("talk").replaceChildren(...[
+            asked && el("p", { className: "mine", textContent: asked.text.length > 300 ? `${asked.text.slice(0, 300)}…` : asked.text }),
+            waits ? el("p", { className: "meta" }, el("span", { className: "dot live" }), " Answering…") : markdown(answer.text),
+          ].filter(Boolean));
+        }
+        get("rest").replaceChildren(...[
+          part("Going on", open.map(({ title, state, agent, startedAt, spentCents }) => row(state === "WORKING" ? "live" : state === "ASKING" ? "need" : "", title,
+            [state === "ASKING" ? "Asks you: see the top of the screen" : agent?.name, startedAt && lasted(startedAt)].filter(Boolean).join(" · "), money(spentCents)))),
+          part("Since yesterday", done.slice(0, 8).map(({ title, state, answer, endedAt }) => row("", state === "DONE" ? title : `${title} (${state === "FAILED" ? "failed" : "stopped"})`, first(answer), clock(endedAt)))),
+          part("What you’ve made", repositories.nodes.slice(0, 6).map(({ name, about, createdAt }) => row("", name, about, day(createdAt)))),
+        ].filter(Boolean));
+      }
+
+      get("box").addEventListener("submit", async (event) => {
+        event?.preventDefault();
+        const text = get("text").value;
+        if (!text.trim()) return;
+        get("text").value = "";
+        await evoker.ask("mutation ($text: String!) { say(text: $text) }", { text }).then(() => wrong(), (error) => { get("text").value = text; wrong(error); });
+      });
+      get("text").addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" || event.shiftKey || event.isComposing || matchMedia("(pointer: coarse)").matches) return;
+        event.preventDefault();
+        get("box").requestSubmit();
+      });
+      evoker.live(`{ messages(first: 20) { nodes { id by text } }
+        allWork(first: 60) { nodes { id title state answer spentCents startedAt endedAt agent { name } partOf { id } } }
+        repositories(first: 6) { nodes { id name about createdAt } } agents(first: 50) { nodes { id spentWeekCents } } }`, {}, show, wrong);
+    </script>
+  </body>
+</html>

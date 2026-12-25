@@ -42,7 +42,7 @@ enum Command {
     /// Add an agent. The first one leads.
     Agent {
         name: String,
-        /// claude or codex
+        /// claude, codex or pi
         runtime: String,
         model: String,
         #[arg(long)]
@@ -54,6 +54,8 @@ enum Command {
     Say { text: String },
     /// Ask the API.
     Query { query: String },
+    /// Offer the add-on in a folder, or a newer version of it. The person says yes or no.
+    Offer { folder: PathBuf },
     /// Try an add-on by itself, with nothing of the real Evoker.
     Try {
         #[arg(default_value = ".")]
@@ -130,6 +132,13 @@ fn run(cli: Cli) -> Result<()> {
         } => {
             let connector = store.connector_of(runtime.parse()?)?;
             store.add_agent(&host, &name, connector, &model, effort.as_deref(), at_once)?;
+        }
+        Command::Offer { folder } => {
+            let api = std::sync::Arc::new(Api::new(store, &[])?);
+            api.reload()?;
+            let host = evoker::host::Host::new(api, &cli.data, None)?;
+            host.offer_folder(&folder)?;
+            println!("Offered. Say yes or no in Evoker.");
         }
         Command::Say { text } => {
             store.say(&host, &text)?;

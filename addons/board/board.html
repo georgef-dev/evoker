@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Board</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <link rel="stylesheet" href="kit.css" />
+  <script src="/add-on.js"></script>
+  <script src="kit.js"></script>
+  <style>
+    #lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); align-items: start; gap: var(--space-5) var(--space-4); }
+    h2 { display: flex; justify-content: space-between; margin: 0 0 var(--space-3); font-size: var(--text-m); }
+    .one { display: block; width: 100%; margin-bottom: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--panel); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .one:hover { border-color: var(--line-strong); }
+    .one.asks { border-color: var(--need-line); background: var(--need-surface); }
+    .one p { margin: 0; overflow-wrap: anywhere; }
+    .used { height: 4px; margin-top: var(--space-2); border-radius: 2px; background: var(--raised); overflow: hidden; }
+    .used i { display: block; height: 100%; background: var(--ink-soft); }
+    .used.near i { background: var(--need); }
+    #detail > * + * { margin-top: var(--space-4); }
+    .proof { margin: 0; padding: 0; list-style: none; }
+    .proof li + li { margin-top: var(--space-3); }
+  </style>
+  <body>
+    <p id="wrong" class="wrong" hidden></p>
+    <div id="lanes"></div>
+    <div id="detail" hidden></div>
+    <script>
+      const LANES = [["Now", ["ASKING", "WORKING"]], ["Next", ["WAITING", "HELD"]], ["Finished", ["DONE", "FAILED", "STOPPED"]]];
+      const STATE = { WAITING: "Waiting", WORKING: "Working", ASKING: "Asks you", HELD: "Being checked", DONE: "Done", FAILED: "Failed", STOPPED: "Stopped" };
+      const HOW = { TESTS: "Tested", REVIEW: "Reviewed", MODEL: "Proven", NONE: "Not checked" };
+      const OPEN = ["WAITING", "WORKING", "ASKING", "HELD"];
+      const FIELDS = "id title state spentCents limitCents createdAt startedAt endedAt agent { name } repository { name }";
+      let stop;
+
+      const one = (work) => {
+        const { title, state, spentCents, limitCents, startedAt, endedAt, agent, parts } = work;
+        const done = parts.nodes.filter((part) => !OPEN.includes(part.state)).length;
+        const share = limitCents ? Math.min(100, (spentCents / limitCents) * 100) : 0;
+        const words = [state === "WORKING" ? agent?.name : STATE[state], startedAt && lasted(startedAt, endedAt ?? Date.now()),
+          parts.nodes.length && `${done} of ${parts.nodes.length} parts`, money(spentCents)];
+        return el("button", { type: "button", className: state === "ASKING" ? "one asks" : "one", on: { click: () => open(work.id) } },
+          el("p", {}, el("span", { className: state === "WORKING" ? "dot live" : state === "ASKING" ? "dot need" : "dot" }), " ", el("strong", { textContent: title })),
+          el("p", { className: state === "FAILED" ? "wrong" : "meta", textContent: words.filter(Boolean).join(" · ") }),
+          OPEN.includes(state) && share ? el("div", { className: share > 80 ? "used near" : "used", title: `${Math.round(share)}% of ${money(limitCents)}` }, el("i", { style: `width:${share}%` })) : null);
+      };
+
+      function board() {
+        stop?.();
+        get("detail").hidden = true;
+        get("lanes").hidden = false;
+        stop = evoker.live(`{ allWork(first: 60) { nodes { ${FIELDS} partOf { id } parts(first: 30) { nodes { state } } } } }`, {}, ({ allWork }) => {
+          wrong();
+          const all = allWork.nodes.filter(({ partOf }) => !partOf);
+          get("lanes").replaceChildren(...LANES.map(([title, states]) => {
+            const here = all.filter(({ state }) => states.includes(state));
+            // What asks for the person is first.
+            here.sort((a, b) => states.indexOf(a.state) - states.indexOf(b.state) || 0);
+            const list = title === "Finished" ? all.filter(({ state }) => states.includes(state)).slice(0, 12) : here;
+            return el("section", {}, el("h2", {}, title, el("span", { className: "meta", textContent: here.length || "" })),
+              ...(list.length ? list.map(one) : [el("p", { className: "meta", textContent: title === "Now" ? "Nobody works now." : title === "Next" ? "Nothing waits." : "Nothing yet." })]));
+          }));
+        }, wrong);
+      }
+
+      function open(id) {
+        stop?.();
+        get("lanes").hidden = true;
+        get("detail").hidden = false;
+        get("detail").replaceChildren(el("p", { className: "meta", textContent: "Looking it up…" }));
+        stop = evoker.live(`query ($id: ID!) { work(id: $id) { ${FIELDS} ask answer link partOf { id } parts(first: 50) { nodes { ${FIELDS} parts(first: 30) { nodes { state } } } }
+          proof(first: 50) { nodes { claim how held evidence } } } }`, { id }, ({ work }) => {
+          wrong();
+          if (!work) return board();
+          const { title, state, agent, repository, spentCents, limitCents, answer, ask, link, parts, proof, partOf } = work;
+          get("detail").replaceChildren(...[
+            el("button", { type: "button", className: "button", textContent: "Back", on: { click: () => (partOf ? open(partOf.id) : board()) } }),
+            el("div", {}, el("h2", { textContent: title }), el("p", { className: "meta", textContent: [STATE[state], agent?.name, repository?.name, `${money(spentCents)} of ${money(limitCents)}`].filter(Boolean).join(" · ") })),
+            OPEN.includes(state) && el("button", { type: "button", className: "button", textContent: "Stop it", on: { click: ({ currentTarget }) => {
+              if (currentTarget.dataset.sure) return void evoker.ask("mutation ($id: ID!) { stopWork(id: $id) { id } }", { id }).catch(wrong);
+              currentTarget.dataset.sure = "yes";
+              currentTarget.textContent = "Press again to stop it";
+            } } }),
+            answer && markdown(answer),
+            link && el("p", { className: "meta", textContent: `Pull request: ${link}` }),
+            parts.nodes.length && el("div", {}, el("h2", { textContent: "Parts" }), ...[...parts.nodes].reverse().map(one)),
+            proof.nodes.length && el("div", {}, el("h2", { textContent: "What was checked" }), el("ul", { className: "proof" }, ...[...proof.nodes].reverse().map(({ claim, how, held, evidence }) =>
+              el("li", {}, el("strong", { className: held === false ? "wrong" : "", textContent: `${HOW[how]}${held === false ? ", and it failed" : ""}: ` }), claim, evidence ? el("p", { className: "meta", textContent: evidence }) : null)))),
+            el("details", {}, el("summary", { className: "meta", textContent: "What was asked" }), markdown(ask)),
+          ].filter(Boolean));
+        }, wrong);
+      }
+      board();
+    </script>
+  </body>
+</html>

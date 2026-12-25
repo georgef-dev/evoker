@@ -21,7 +21,7 @@ export function Settings({ me, renew, at }: Screen & { at: string }) {
       <Building me={me} renew={renew} />
       <Group title="Add-ons">
         {!me.addOns.length && <Row title="None yet" about="Ask for something new in the chat, and Evoker builds it." />}
-        {me.addOns.map((addOn) => <AddOnRow key={addOn.name} addOn={addOn} renew={renew} />)}
+        {me.addOns.map((addOn) => <AddOnRow key={addOn.name} me={me} addOn={addOn} renew={renew} />)}
       </Group>
       <Notify me={me} renew={renew} />
       <Look me={me} renew={renew} />
@@ -72,7 +72,9 @@ function Note({ me, renew }: Screen) {
   );
 }
 
-function AddOnRow({ addOn, renew }: { addOn: AddOn; renew: () => Promise<void> }) {
+const PLACES: Record<string, string> = { chat: "your chat", work: "your list of work", repositories: "your list of what you’ve made", home: "your home" };
+
+function AddOnRow({ me, addOn, renew }: { me: Me; addOn: AddOn; renew: () => Promise<void> }) {
   const [removing, setRemoving] = useState(false);
   const [said, keep] = useKeep();
   const act = (what: Parameters<typeof own>[0]) => own(what).then(renew);
@@ -94,6 +96,16 @@ function AddOnRow({ addOn, renew }: { addOn: AddOn; renew: () => Promise<void> }
               : Promise.reject(new Error("write a number, or leave it empty")))} />
         </Row>
       )}
+      {addOn.on && [...addOn.cards, ...addOn.pages].filter(({ replaces }) => replaces).map(({ title, replaces }) => {
+        const place = replaces!;
+        const inUse = !!me.screens[place]?.startsWith(`${addOn.name}/`);
+        return (
+          <Row key={place} title={`Its “${title}” as ${PLACES[place]}`} about="Off, Evoker’s own is there. If it breaks, too.">
+            <label class="switch"><input type="checkbox" role="switch" aria-label={`${title} as ${PLACES[place]}`} checked={inUse}
+              onChange={() => void keep(act({ do: "setScreen", place, addOn: inUse ? null : addOn.name }))} /><span /></label>
+          </Row>
+        );
+      })}
       {addOn.keys.map((key) => <KeyField key={key.name} addOn={addOn.name} of={key} renew={renew} />)}
       {removing ? (
         <div class="need-box">

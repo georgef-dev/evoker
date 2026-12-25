@@ -1,0 +1,14 @@
+{
+  "name": "talk",
+  "title": "Talk",
+  "version": "0.1.0",
+  "api": 0,
+  "cards": [{ "name": "chat", "title": "Talk", "page": "chat.html", "size": [12, 44], "replaces": "chat" }],
+  "wants": [
+    { "permission": "replace", "why": "To be your chat, with days, search and work where it was asked for" },
+    { "permission": "chat.read", "why": "To show what was said" },
+    { "permission": "chat.speak", "why": "To send what you type" },
+    { "permission": "work.read", "why": "To show how work stands inside the talk" },
+    { "permission": "agents.read", "why": "To say which agent works" }
+  ]
+}

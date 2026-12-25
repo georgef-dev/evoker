@@ -3,6 +3,7 @@
 import type { ComponentChildren } from "preact";
 import type { Me } from "./api";
 import { Logo } from "./Logo";
+import { useQuestions } from "./Questions";
 
 function Icon({ to, title, at, children }: { to: string; title: string; at: string; children: ComponentChildren }) {
   return (
@@ -12,15 +13,23 @@ function Icon({ to, title, at, children }: { to: string; title: string; at: stri
   );
 }
 
-export function Bar({ me, at, children }: { me: Me; at: string; children?: ComponentChildren }) {
+/** There while something waits for the person's word, wherever the chat that shows it is not. */
+function Asks() {
+  const count = useQuestions()?.length;
+  return count ? <a class="asks" href="#/questions"><span class="dot need" />{count === 1 ? "A question for you" : `${count} questions for you`}</a> : null;
+}
+
+/** `asked` when the questions are shown below anyway. */
+export function Bar({ me, at, asked, children }: { me: Me; at: string; asked?: boolean; children?: ComponentChildren }) {
   return (
     <header>
       <a class="logo" href="#/" aria-label="Evoker, home"><Logo /></a>
       <nav class="pages" aria-label="Add-ons">
-        {me.addOns.filter(({ on }) => on).map(({ name, pages }) => pages.filter(({ path }) => path === "/").map(({ title }) => (
+        {me.addOns.filter(({ on }) => on).map(({ name, pages }) => pages.filter(({ path, replaces }) => path === "/" && !(replaces && me.screens[replaces]?.startsWith(`${name}/`))).map(({ title }) => (
           <a key={name} href={`#/add-on/${name}/`} aria-current={at.startsWith(`#/add-on/${name}/`) ? "page" : undefined}>{title}</a>
         )))}
       </nav>
+      {!asked && at !== "#/questions" && <Asks />}
       <Icon to="#/agents" title="Agents" at={at}>
         <circle cx="9" cy="8" r="3.4" /><path d="M2.8 19.5c.5-3.6 2.900-5.600 6.200-5.600s5.700 2 6.200 5.600M15.800 4.900a3.400 3.400 0 0 1 0 6.200M18 14.400c1.900.8 3 2.500 3.300 5.100" />
       </Icon>

@@ -48,6 +48,9 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
   pixels. The person can make them any size, so they must work narrow and low.
 - `pages`: whole pages. The one at `/` gets a link at the top of the screen. A page also gets every path
   below its own that no other page has: with a page at `/project`, `evoker.path` may be `/project/12`.
+- `replaces`: on a card, `"chat"`, `"work"` or `"repositories"`; on a page, `"home"`. It can then stand in
+  for that screen of Evoker, once the person switches it on in Settings. It needs the permission
+  `replace`. See [standing in for a screen](#standing-in-for-a-screen).
 - `abilities`: what the lead can do, as a tool called `notes_keep`. Agents doing work that your add-on
   started have them too. They need a program.
 - `wants`: what it needs beyond its own things, each with a reason the person reads. Ask for little.
@@ -58,6 +61,7 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
 | `chat.speak` | Say something in the chat, with `say`. The lead does not answer it |
 | `work.start` | Start work, `may` `READ` or `CHANGE`. With `CHANGE` also make repositories |
 | `work.read` | See all work. What it started itself it always sees |
+| `replace` | Stand in for a screen of Evoker, once the person switches that on |
 | `work.steer` | Stop work it did not start |
 | `repositories.read` | See the repositories, and link to them |
 | `agents.read` | See the agents, and choose who does work it starts |
@@ -165,6 +169,22 @@ by relative addresses, and the two of Evoker's above. They give:
 - `evoker.path`: where the person is within the add-on.
 
 Text from people and agents goes in with `textContent`, never as HTML. An agent's text is Markdown.
+
+## Standing in for a screen
+
+A card or page with `replaces` takes the whole place of Evoker's own, for a person who chose that.
+
+- **Load `/add-on.js`.** It says when the page is there. If it is not within ten seconds, or has an error
+  that nothing catches, Evoker's own screen comes back, with a word about why.
+- **What the person types is theirs.** Where it stands in for the chat or the home, `say` speaks as the
+  person, and the lead answers. It needs `chat.speak`. Send only what they typed and sent themselves.
+- **Files**, in the chat only: `await evoker.addFiles()` lets the person choose some and gives
+  `[{ id, name }]`, whose ids go with `say(text: "…", files: [ID])`. `evoker.openFile(id)` opens one of a message.
+- **Not yours to show:** questions that need the person's yes. Evoker says at the top of the screen that
+  something waits. Settings, agents and the top of the screen are always Evoker's.
+- It does all that the screen it stands in for does, or says where to go for it.
+
+`evoker try` shows it in its place. `addons/talk`, `addons/board` and `addons/today` are examples.
 
 ## The look, and themes
 

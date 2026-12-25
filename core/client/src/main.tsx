@@ -1,11 +1,13 @@
-import { render } from "preact";
+import { type ComponentChildren, render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { listen, type Me, me as readMe, onChange, own, SignedOut } from "./api";
 import { Canvas } from "./Canvas";
 import { Agents } from "./Agents";
 import { Bar } from "./Bar";
 import { Frame, pageOf } from "./Frame";
+import { type Stands, standsIn } from "./Instead";
 import { Logo } from "./Logo";
+import { QuestionsPage } from "./Questions";
 import { Settings } from "./Settings";
 import { wear } from "./themes";
 import "./tokens.css";
@@ -62,6 +64,7 @@ function App() {
   }
   if (me && at === "#/settings") return <Settings me={me} renew={renew} at={at} />;
   if (me && at === "#/agents") return <Agents me={me} renew={renew} at={at} />;
+  if (me && at === "#/questions") return <QuestionsPage me={me} at={at} />;
   const [, name, path] = at.match(/^#\/add-on\/([^/]+)(\/.*)?$/) ?? [];
   if (me && name) {
     const addOn = me.addOns.find((one) => one.name === name && one.on);
@@ -74,7 +77,20 @@ function App() {
       </main>
     );
   }
-  return me ? <Canvas me={me} renew={renew} there={there} /> : null;
+  if (!me) return null;
+  const canvas = <Canvas me={me} renew={renew} there={there} />;
+  const home = standsIn(me, "home");
+  return home ? <Home key={home.piece} me={me} home={home}>{canvas}</Home> : canvas;
+}
+
+/** An add-on's own home, under the core's top of the screen. */
+function Home({ me, home, children }: { me: Me; home: Stands; children: ComponentChildren }) {
+  const [why, setWhy] = useState<string>();
+  if (why !== undefined) {
+    return <><p class="fell-back" role="status"><span>{home.addOn.title} could not show your home, so this is Evoker’s own. <span class="meta">{why}</span></span>
+      <button type="button" class="text-control" onClick={() => setWhy(undefined)}>Try it again</button></p>{children}</>;
+  }
+  return <main class="whole"><Bar me={me} at="#/" /><Frame addOn={home.addOn} file={home.page} title="Home" within="page" place="home" broke={setWhy} /></main>;
 }
 
 render(<App />, document.getElementById("app")!);

@@ -19,8 +19,8 @@ export async function ask<T>(query: string, variables?: object): Promise<T> {
 }
 
 /** Asks in the name of an add-on, with no more than it may. */
-export async function askAs(addOn: string, query: string, variables?: object): Promise<unknown> {
-  const answer = await post("/graphql", { query, variables }, { headers: { ...headers, "x-evoker-add-on": addOn } });
+export async function askAs(addOn: string, query: string, variables?: object, place?: string): Promise<unknown> {
+  const answer = await post("/graphql", { query, variables }, { headers: { ...headers, "x-evoker-add-on": addOn, ...(place && { "x-evoker-place": place }) } });
   const { data, errors, error } = await answer.json();
   if (errors?.length || error) throw new Error(errors?.[0].message ?? error);
   // Whoever else shows this sees it at once.
@@ -90,8 +90,8 @@ export interface AddOn {
   name: string; title: string; on: boolean; why: string | null; base: string; wants: string[];
   startsWork: boolean; dayCents: number | null; spentDayCents: number;
   keys: { name: string; title: string; site: string; help: string; given: boolean }[];
-  cards: { name: string; title: string; page: string; size: [number, number] | null }[];
-  pages: { path: string; title: string; page: string }[];
+  cards: { name: string; title: string; page: string; size: [number, number] | null; replaces?: string }[];
+  pages: { path: string; title: string; page: string; replaces?: string }[];
 }
 interface Window { used: number; until: number }
 export interface Me {
@@ -100,6 +100,8 @@ export interface Me {
   settings: Record<string, number | string | null>;
   spent: { day: number; week: number };
   devices: { id: string; name: string | null; seenAt: number | null; here: boolean; kinds: string[] | null }[];
+  /** What of an add-on stands in for screens of the core. */
+  screens: Record<string, string>;
   pushKey: string;
   github: "token" | "computer" | null;
   version: string; addOns: AddOn[]; name: string; theme: string; canvas: Record<string, unknown> }

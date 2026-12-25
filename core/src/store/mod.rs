@@ -365,6 +365,17 @@ impl Store {
         })
     }
 
+    pub fn repository_named(&self, name: &str) -> Result<Option<i64>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id FROM repositories WHERE name = ?",
+                [name],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
     pub fn add_repository(&mut self, by: &Caller, name: &str, about: &str) -> Result<i64> {
         self.write(|tx| {
             tx.execute(

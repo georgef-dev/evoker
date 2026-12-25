@@ -1,14 +1,15 @@
 // The core's own cards.
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { ask, changed, type Me, own, useAsk } from "./api";
+import { type AddOn, ask, changed, type Me, own, useAsk } from "./api";
 import { Files, type Given, Going, Made, useFiles } from "./Files";
 import { Frame } from "./Frame";
+import { Instead, standsIn } from "./Instead";
 import { Markdown } from "./Markdown";
 import { Do, money, when } from "./parts";
+import { Questions } from "./Questions";
 import { Repositories } from "./Repositories";
 
-interface Question { id: string; text: string; choices: string[]; answer: string | null; work: { id: string } | null }
 interface Work {
   id: string; title: string; ask: string; state: string; spentCents: number; limitCents: number; createdAt: string;
   answer: string | null; agent: { name: string } | null; repository: { id: string; name: string } | null; partOf: { id: string } | null;
@@ -21,32 +22,6 @@ const OPEN = ["WAITING", "WORKING", "ASKING", "HELD"];
 const states: Record<string, string> = {
   WAITING: "Waiting", WORKING: "Working", ASKING: "Asks you", HELD: "Going in", DONE: "Done", FAILED: "Failed", STOPPED: "Stopped",
 };
-
-function Questions() {
-  const data = useAsk<{ questions: { nodes: Question[] } }>("{ questions(first: 50) { nodes { id text choices answer work { id } } } }");
-  const open = data?.questions.nodes.filter(({ answer }) => answer === null) ?? [];
-  return <>{open.map((question) => <Asked key={question.id} question={question} />)}</>;
-}
-
-function Asked({ question: { id, text, choices, work } }: { question: Question }) {
-  const [words, setWords] = useState("");
-  const answer = (answer: string) => own({ do: "answer", question: Number(id), answer }).then(changed);
-  return (
-    <section class="need-box" aria-label="A question for you">
-      {work && <p class="meta">Work {work.id} asks</p>}
-      <Markdown text={text} />
-      <div class="buttons">
-        {choices.map((choice, index) => <Do key={choice} solid={index === 0} what={() => answer(choice)}>{choice}</Do>)}
-      </div>
-      <form class="line" onSubmit={(event) => {
-        event.preventDefault();
-        if (words.trim()) void answer(words);
-      }}>
-        <input value={words} onInput={(event) => setWords(event.currentTarget.value)} placeholder="Or say it yourself" aria-label="Your answer" />
-      </form>
-    </section>
-  );
-}
 
 interface Message { id: string; by: string; text: string; createdAt: string; files: { nodes: Given[] } }
 
@@ -226,11 +201,15 @@ export const cards: Record<string, CardKind> = {
   repositories: { title: "What you’ve made", about: "Your apps and everything else that was built", show: (me) => <Repositories me={me} /> },
 };
 
-/** Every card there is now: the core's, and those of add-ons that are on. */
+const framed = (addOn: AddOn, { name, title, page, size }: AddOn["cards"][number]): CardKind =>
+  ({ title, about: addOn.title, size, show: () => <Frame key={`${addOn.base}${name}`} addOn={addOn} file={page} title={title} within="card" /> });
+
+/** Every card there is now: the core's, or what stands in for them, and those of add-ons that are on. */
 export const allCards = (me: Me): Record<string, CardKind> => Object.fromEntries([
-  ...Object.entries(cards),
-  ...me.addOns.filter(({ on }) => on).flatMap((addOn) => addOn.cards.map(({ name, title, page, size }): [string, CardKind] => [
-    `${addOn.name}/${name}`,
-    { title, about: addOn.title, size, show: () => <Frame key={addOn.base} addOn={addOn} file={page} title={title} within="card" /> },
-  ])),
+  ...Object.entries(cards).map(([place, kind]): [string, CardKind] => {
+    const found = standsIn(me, place);
+    return [place, found ? { ...kind, show: (me, renew) => <Instead key={found.piece} of={found} place={place} title={kind.title}>{kind.show(me, renew)}</Instead> } : kind];
+  }),
+  ...me.addOns.filter(({ on }) => on).flatMap((addOn) => addOn.cards.filter(({ replaces }) => !replaces)
+    .map((card): [string, CardKind] => [`${addOn.name}/${card.name}`, framed(addOn, card)])),
 ]);

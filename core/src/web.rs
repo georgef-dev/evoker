@@ -18,11 +18,14 @@ use crate::api::Api;
 use crate::caller::Caller;
 use crate::error::{Error, Result};
 use crate::host::Host;
+use crate::store::Store;
 
 const COOKIE: &str = "evoker";
 /// A page of another site cannot send it.
 const HEADER: &str = "x-evoker";
 const ADD_ON: &str = "x-evoker-add-on";
+/// Which screen of the core a frame of an add-on stands in for.
+const PLACE: &str = "x-evoker-place";
 
 #[derive(Clone)]
 struct Server {
@@ -99,12 +102,13 @@ impl Server {
 async fn graphql(
     State(server): State<Server>,
     headers: HeaderMap,
-    Json(request): Json<async_graphql::Request>,
+    Json(mut request): Json<async_graphql::Request>,
 ) -> Response {
     let caller = match server.own_page(&headers) {
         Ok(caller) => caller,
         Err(refused) => return refused,
     };
+    let person = caller.clone();
     // A frame of an add-on asks through the page around it, which says whose it is.
     let caller = match headers.get(ADD_ON).and_then(|name| name.to_str().ok()) {
         None => caller,
@@ -112,7 +116,20 @@ async fn graphql(
             let add_on = server.api.store().add_on(name);
             match add_on.map(|found| found.filter(|add_on| add_on.on)) {
                 Ok(Some(add_on)) => match add_on.caller(false) {
-                    Ok(caller) => caller,
+                    Ok(caller) => {
+                        // Only where one stands in for the chat or the home, what is said is the person's.
+                        let place = headers.get(PLACE).and_then(|place| place.to_str().ok());
+                        let typed = place.is_some_and(|place| {
+                            ["chat", crate::add_on::HOME].contains(&place)
+                                && stands_in(&server.api.store(), &person, place).is_ok_and(
+                                    |found| found.is_some_and(|(whose, _)| whose == name),
+                                )
+                        });
+                        if typed {
+                            request = request.data(crate::api::Typed(person));
+                        }
+                        caller
+                    }
                     Err(error) => return answer(Err(error)),
                 },
                 Ok(None) => return answer(Err(Error::Missing(format!("add-on {name}")))),
@@ -188,6 +205,11 @@ enum Own {
     },
     SetTheme {
         theme: String,
+    },
+    /// Has a card or page of an add-on stand in for one of the core's, or that one again.
+    SetScreen {
+        place: String,
+        add_on: Option<String>,
     },
     Arrange {
         device: String,
@@ -453,6 +475,7 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         Own::Set { name, value } => store.change_setting(&by, &name, &value),
         Own::SignOutDevice { id } => store.sign_out_device(&by, &id),
         Own::SetTheme { theme } => store.set(&by, &personal(&by, "theme"), &theme),
+        Own::SetScreen { place, add_on } => set_screen(&mut store, &by, &place, add_on),
         Own::Arrange { device, cards }
             if ["phone", "wide"].contains(&device.as_str()) && cards.len() <= 100 =>
         {
@@ -655,6 +678,31 @@ fn device(headers: &HeaderMap) -> String {
     }
 }
 
+/// The add-on whose card or page stands in for this one of the core, and what the canvas calls it.
+fn stands_in(store: &Store, by: &Caller, place: &str) -> Result<Option<(String, String)>> {
+    let Some(name) = store.setting(&personal(by, &format!("screen.{place}")))? else {
+        return Ok(None);
+    };
+    // Off, gone or changed, the core's own is there again.
+    Ok(store
+        .add_on(&name)?
+        .filter(|add_on| add_on.on)
+        .and_then(|add_on| Some((name, add_on.manifest.instead_of(place)?))))
+}
+
+fn set_screen(store: &mut Store, by: &Caller, place: &str, add_on: Option<String>) -> Result<()> {
+    let name = add_on.unwrap_or_default();
+    if !name.is_empty() {
+        let found = store.add_on(&name)?.ok_or(Error::Missing(name.clone()))?;
+        if found.manifest.instead_of(place).is_none() {
+            return Err(Error::Refused(format!("{name} has nothing for that")));
+        }
+    } else if !crate::add_on::CARDS.contains(&place) && place != crate::add_on::HOME {
+        return Err(Error::Missing(place.into()));
+    }
+    store.set(by, &personal(by, &format!("screen.{place}")), &name)
+}
+
 fn personal(by: &Caller, name: &str) -> String {
     format!("{}/{name}", by.key())
 }
@@ -708,6 +756,15 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
                 })
             })
             .collect();
+        let mut screens = serde_json::Map::new();
+        for place in crate::add_on::CARDS
+            .into_iter()
+            .chain([crate::add_on::HOME])
+        {
+            if let Some((_, piece)) = stands_in(&store, &by, place)? {
+                screens.insert(place.into(), piece.into());
+            }
+        }
         Ok(json!({
             "addOns": add_ons,
             "name": match by { Caller::Person(id) => store.person_name(id)?, _ => None },
@@ -719,6 +776,7 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "pushKey": push_key,
             "github": crate::landing::signed_in(&store)?,
             "version": env!("CARGO_PKG_VERSION"),
+            "screens": screens,
             "canvas": { "phone": cards("phone")?, "wide": cards("wide")? },
         }))
     };

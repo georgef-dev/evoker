@@ -172,10 +172,16 @@ impl Store {
             let title = if manifest.title.is_empty() { &name } else { &manifest.title };
             let title: String = title.chars().filter(|c| !"*_[]()<>`\n".contains(*c)).take(60).collect();
             let mut text = format!("**{title}** is installed.");
+            let can = |replaces: &Option<String>| replaces.is_some();
+            if manifest.cards.iter().any(|card| can(&card.replaces))
+                || manifest.pages.iter().any(|page| can(&page.replaces))
+            {
+                text += " In Settings you can have it take the place of a screen of mine.";
+            }
             if manifest.pages.iter().any(|page| page.path == "/") {
                 text += " Its page is at the top.";
             }
-            if !manifest.cards.is_empty() {
+            if manifest.cards.iter().any(|card| !can(&card.replaces)) {
                 text += " The pencil puts its cards on your screen.";
             }
             if manifest.work().is_some() {

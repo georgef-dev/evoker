@@ -20,11 +20,13 @@ pub enum Permission {
     Network,
     /// Have the person's devices tell them something.
     Notify,
+    /// Take the place of a screen of the core, once the person chooses that.
+    Replace,
     /// Read what the add-on of this name stores.
     Stored(String),
 }
 
-const FIXED: [(&str, Permission); 10] = [
+const FIXED: [(&str, Permission); 11] = [
     ("chat.read", Permission::ChatRead),
     ("chat.speak", Permission::ChatSpeak),
     ("work.read", Permission::WorkRead),
@@ -35,6 +37,7 @@ const FIXED: [(&str, Permission); 10] = [
     ("rules.set", Permission::RulesSet),
     ("network", Permission::Network),
     ("notify", Permission::Notify),
+    ("replace", Permission::Replace),
 ];
 /// What no add-on may be called: the first words of the permissions, and of what the core keeps.
 pub const TAKEN: [&str; 11] = [

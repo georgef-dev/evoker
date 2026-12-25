@@ -131,7 +131,7 @@ export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void
           <button type="button" class="button solid" onClick={() => setEditing(false)}>Done</button>
         </header>
       ) : (
-        <Bar me={me} at="#/">
+        <Bar me={me} at="#/" asked={!me.screens.chat && cards.some(({ piece }) => piece === "chat")}>
           {!there && <span class="meta">Reconnecting…</span>}
           <button type="button" class="icon" title="Arrange this screen" aria-label="Arrange this screen" onClick={() => setEditing(true)}>
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">

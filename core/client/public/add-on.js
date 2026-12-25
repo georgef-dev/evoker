@@ -25,15 +25,21 @@
     else one.resolve(data.data);
   });
 
+  const tell = (what) => new Promise((resolve, reject) => {
+    const id = ++last;
+    waiting.set(id, { resolve, reject });
+    parent.postMessage({ id, ...what }, "*");
+  });
+
   const evoker = {
     /** Where the person is within the add-on: "/" or whatever was opened. */
     path: given.path ?? "/",
     /** Asks the API, and gives its data. Throws what went wrong, in words to show. */
-    ask: (query, variables) => new Promise((resolve, reject) => {
-      const id = ++last;
-      waiting.set(id, { resolve, reject });
-      parent.postMessage({ id, ask: { query, variables } }, "*");
-    }),
+    ask: (query, variables) => tell({ ask: { query, variables } }),
+    /** Where it stands in for the chat: has the person choose files, and gives `[{ id, name }]` for `say`. */
+    addFiles: () => tell({ addFiles: true }),
+    /** Where it stands in for the chat: opens a file of a message. */
+    openFile: (id) => parent.postMessage({ openFile: String(id) }, "*"),
     /** Asks now, and again whenever something changed. `show` gets the data when it is new. */
     live(query, variables, show, failed = (error) => console.error(error)) {
       let before;
@@ -58,4 +64,8 @@
     open: (path) => parent.postMessage({ open: String(path) }, "*"),
   };
   window.evoker = evoker;
+
+  // The page around it shows Evoker's own again when what stands in for it breaks.
+  addEventListener("error", ({ message }) => parent.postMessage({ broke: message || "It has an error." }, "*"));
+  addEventListener("load", () => parent.postMessage({ up: true }, "*"));
 })();
