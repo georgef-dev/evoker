@@ -67,6 +67,11 @@ const NETWORK: &str = r#"(allow network-outbound (remote ip "*:*"))
   (global-name "com.apple.SystemConfiguration.configd"))
 "#;
 
+/// For a program that listens for itself: only this computer reaches it, and it reaches nobody.
+const LISTENS: &str = r#"(allow network-bind (local ip "localhost:*"))
+(allow network-inbound (local ip "localhost:*"))
+"#;
+
 /// What one program may reach beyond the system.
 #[derive(Default)]
 pub struct Reach {
@@ -75,6 +80,8 @@ pub struct Reach {
     pub writes: Vec<PathBuf>,
     pub socket: Option<PathBuf>,
     pub network: bool,
+    /// Without the network, whether it may still listen on this computer.
+    pub listens: bool,
 }
 
 /// As a rule has a path: in quotes, and as the system itself calls it.
@@ -88,6 +95,8 @@ pub fn profile(reach: &Reach) -> String {
     let mut rules = BASE.to_owned();
     if reach.network {
         rules.push_str(NETWORK);
+    } else if reach.listens {
+        rules.push_str(LISTENS);
     }
     let mut allow = |line: String| {
         rules.push_str(&line);
@@ -202,6 +211,7 @@ impl Sandbox {
             writes: vec![home.clone(), temporary.clone(), cache.clone()],
             socket: Some(self.ours.join("sock")),
             network: self.runs.is_some(),
+            listens: false,
         };
         if let Some(runs) = &self.runs {
             let at = home.join(runs.connector.runtime.login().0);
@@ -303,6 +313,7 @@ mod tests {
             writes: vec![odd],
             socket: Some(folder.path().join("sock")),
             network: false,
+            listens: true,
         };
         let rules = profile(&reach);
         assert!(rules.starts_with("(version 1)\n(deny default)\n"));
@@ -312,7 +323,9 @@ mod tests {
             "(allow file-read* file-write* (subpath {odd}))\n(deny file-write* (literal {odd}))"
         )));
         assert!(rules.contains(&format!("(literal \"{}/sock\")", real.display())));
-        assert!(!rules.contains("remote ip") && !rules.contains("\"/Users\""));
+        assert!(
+            !rules.contains("remote ip") && !rules.contains("*:*") && !rules.contains("\"/Users\"")
+        );
         assert!(
             !rules.contains("SecurityServer"),
             "it leads to the keychain"

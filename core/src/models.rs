@@ -354,6 +354,8 @@ fn boxed(folder: &Path, tool: &Tool) -> Command {
         let reach = crate::sandbox::mac::Reach {
             reads: tool.sees.clone(),
             writes: vec![folder.into()],
+            // The tool opens a port for its own parts, also when it works alone.
+            listens: true,
             ..Default::default()
         };
         // Java does not go by TMPDIR here.
