@@ -1,0 +1,8 @@
+#!/bin/sh
+# Scan staged changes for secrets. Installed by the dev shell (core.hooksPath).
+# Bypassing it with --no-verify is caught later by the gitleaks job in CI.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks not found; enter the dev shell (direnv allow, or nix develop)." >&2
+  exit 1
+fi
+exec gitleaks git --staged --redact --no-banner --verbose --config "$(git rev-parse --show-toplevel)/.gitleaks.toml"

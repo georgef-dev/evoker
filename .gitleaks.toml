@@ -1,0 +1,5 @@
+# Keep the default rules, and add only confirmed false positives, each for one path and one rule.
+title = "evoker"
+
+[extend]
+useDefault = true

@@ -1,0 +1,253 @@
+//! Reading. Whatever way a query takes, a thing is loaded by [`load`] or [`page`] only.
+
+use async_graphql::dynamic::{
+    Field, FieldFuture, FieldValue, InputValue, Object, ResolverContext, TypeRef,
+};
+use async_graphql::{Error as GraphError, PathSegment, ServerError, Value};
+
+use super::{Asking, Core, given, root_name, type_ref};
+use crate::add_on::{many, one};
+use crate::error::{Error, Result, refused};
+use crate::shape::{self, Shape, THING, TypeOf};
+use crate::store::Row;
+
+const PAGE: usize = 20;
+const MAX_PAGE: usize = 100;
+
+/// A thing on its way through a query.
+pub struct Thing {
+    pub id: i64,
+    pub row: Row,
+}
+
+pub struct Page {
+    nodes: Vec<(i64, Row)>,
+    next: Option<i64>,
+}
+
+pub fn object(core: &Core, shape: &Shape) -> Result<Object> {
+    let mut object =
+        Object::new(&shape.name).field(Field::new("id", TypeRef::named_nn(TypeRef::ID), |ctx| {
+            FieldFuture::new(async move {
+                let thing = ctx.parent_value.try_downcast_ref::<Thing>()?;
+                Ok(Some(Value::from(thing.id.to_string())))
+            })
+        }));
+    for (name, field) in &shape.fields {
+        object = object.field(match field {
+            shape::Field::Kept(ty) => kept(core, name, ty),
+            shape::Field::Leading { of, field } => leading(core, name, of, field),
+        });
+    }
+    Ok(object)
+}
+
+pub fn page_object(shape: &Shape) -> Object {
+    let of = shape.name.clone();
+    Object::new(format!("{of}Page"))
+        .field(Field::new("nodes", TypeRef::named_nn_list_nn(&of), |ctx| {
+            FieldFuture::new(async move {
+                let page = ctx.parent_value.try_downcast_ref::<Page>()?;
+                Ok(Some(FieldValue::list(page.nodes.iter().map(
+                    |(id, row)| {
+                        FieldValue::owned_any(Thing {
+                            id: *id,
+                            row: row.clone(),
+                        })
+                    },
+                ))))
+            })
+        }))
+        .field(Field::new("next", TypeRef::named(TypeRef::ID), |ctx| {
+            FieldFuture::new(async move {
+                let page = ctx.parent_value.try_downcast_ref::<Page>()?;
+                Ok(page.next.map(|next| Value::from(next.to_string())))
+            })
+        }))
+}
+
+/// One by its id, and pages of them.
+pub fn roots(query: Object, core: &Core, shape: &Shape) -> Object {
+    let (core_of_one, of_one) = (core.clone(), shape.name.clone());
+    let (core_of_many, of_many) = (core.clone(), shape.name.clone());
+    query
+        .field(
+            Field::new(
+                root_name(shape, one),
+                TypeRef::named(&shape.name),
+                move |ctx| {
+                    let (core, of) = (core_of_one.clone(), of_one.clone());
+                    FieldFuture::new(async move {
+                        let id = given(&ctx.args.try_get("id")?)?;
+                        let thing = load(&core, asking(&ctx)?, &of, id);
+                        Ok(or_empty(&ctx, thing.map_err(GraphError::from))?
+                            .map(FieldValue::owned_any))
+                    })
+                },
+            )
+            .argument(InputValue::new("id", TypeRef::named_nn(TypeRef::ID))),
+        )
+        .field(paged(root_name(shape, many), &shape.name, move |ctx| {
+            page(&core_of_many, ctx, &of_many, None)
+        }))
+}
+
+fn leading(core: &Core, name: &str, of: &'static str, field: &'static str) -> Field {
+    let core = core.clone();
+    paged(name.into(), of, move |ctx| {
+        let to = ctx.parent_value.try_downcast_ref::<Thing>()?.id;
+        page(&core, ctx, of, Some((field, to)))
+    })
+}
+
+fn paged(
+    name: String,
+    of: &str,
+    page: impl Fn(&ResolverContext) -> std::result::Result<Page, GraphError> + Send + Sync + 'static,
+) -> Field {
+    // It may be empty, so that what may not be seen takes nothing else with it.
+    Field::new(name, TypeRef::named(format!("{of}Page")), move |ctx| {
+        let page = page(&ctx);
+        FieldFuture::new(
+            async move { Ok(or_empty(&ctx, page.map(Some))?.map(FieldValue::owned_any)) },
+        )
+    })
+    .argument(InputValue::new("first", TypeRef::named(TypeRef::INT)))
+    .argument(InputValue::new("after", TypeRef::named(TypeRef::ID)))
+}
+
+/// A field kept in the row. A link leads on to the thing itself.
+fn kept(core: &Core, name: &str, ty: &TypeOf) -> Field {
+    let plain = !core.shapes.contains_key(&ty.name) && ty.name != THING;
+    let (core, field, of) = (core.clone(), name.to_owned(), ty.clone());
+    Field::new(name, type_ref(ty, &ty.name), move |ctx| {
+        let (core, field, of) = (core.clone(), field.clone(), of.clone());
+        FieldFuture::new(async move {
+            let thing = ctx.parent_value.try_downcast_ref::<Thing>()?;
+            let value = thing.row.get(&field).unwrap_or(&serde_json::Value::Null);
+            // A list added to a type later is empty in what was kept before.
+            if of.list && value.is_null() {
+                return Ok(of
+                    .required
+                    .then(|| FieldValue::list(Vec::<FieldValue>::new())));
+            }
+            if value.is_null() {
+                return Ok(None);
+            }
+            if plain {
+                return Ok(Some(FieldValue::value(Value::from_json(value.clone())?)));
+            }
+            let asking = asking(&ctx)?;
+            if let Some(links) = value.as_array() {
+                let mut things = Vec::new();
+                for link in links {
+                    match follow(&core, asking, &of.name, link) {
+                        Ok(Some(thing)) => things.push(thing),
+                        Ok(None) => {}
+                        Err(error) => {
+                            say(&ctx, error.to_string());
+                            break;
+                        }
+                    }
+                }
+                return Ok(Some(FieldValue::list(things)));
+            }
+            or_empty(
+                &ctx,
+                follow(&core, asking, &of.name, value).map_err(GraphError::from),
+            )
+        })
+    })
+}
+
+/// Loads what a link leads to. One that leads to what is gone is empty.
+fn follow(
+    core: &Core,
+    asking: &Asking,
+    of: &str,
+    link: &serde_json::Value,
+) -> Result<Option<FieldValue<'static>>> {
+    if of == THING {
+        let (Some(ty), Some(id)) = (link["type"].as_str(), link["id"].as_i64()) else {
+            return refused("a link leads nowhere");
+        };
+        // The type goes when its add-on does.
+        if !core.shapes.contains_key(ty) {
+            return Ok(None);
+        }
+        return Ok(load(core, asking, ty, id)?
+            .map(|thing| FieldValue::owned_any(thing).with_type(ty.to_owned())));
+    }
+    let Some(id) = link.as_i64() else {
+        return refused("a link leads nowhere");
+    };
+    Ok(load(core, asking, of, id)?.map(FieldValue::owned_any))
+}
+
+pub fn load(core: &Core, asking: &Asking, of: &str, id: i64) -> Result<Option<Thing>> {
+    asking.take(1)?;
+    let row = core.store().read(&asking.caller, core.shape(of)?, id)?;
+    Ok(row.map(|row| Thing { id, row }))
+}
+
+fn page(
+    core: &Core,
+    ctx: &ResolverContext,
+    of: &str,
+    leading: Option<(&str, i64)>,
+) -> std::result::Result<Page, GraphError> {
+    let first = match ctx.args.get("first").filter(|first| !first.is_null()) {
+        Some(first) => first.i64()?,
+        None => PAGE as i64,
+    };
+    let first = usize::try_from(first)
+        .ok()
+        .filter(|first| (1..=MAX_PAGE).contains(first))
+        .ok_or_else(|| Error::Refused(format!("first is between 1 and {MAX_PAGE}")))?;
+    let after = match ctx.args.get("after").filter(|after| !after.is_null()) {
+        Some(after) => Some(given(&after)?),
+        None => None,
+    };
+    let asking = asking(ctx)?;
+    // What it may load counts, not what is there, so that asking wide is never free.
+    asking.take(first)?;
+    // One more tells whether there is a next page.
+    let mut nodes =
+        core.store()
+            .page(&asking.caller, core.shape(of)?, leading, after, first + 1)?;
+    let more = nodes.len() > first;
+    nodes.truncate(first);
+    let next = nodes.last().filter(|_| more).map(|(id, _)| *id);
+    Ok(Page { nodes, next })
+}
+
+pub fn asking<'a>(ctx: &'a ResolverContext) -> std::result::Result<&'a Asking, GraphError> {
+    ctx.data::<Asking>()
+}
+
+/// Makes a field that may be empty empty when it cannot be read, and says why. The library would
+/// leave it out of the answer.
+fn or_empty<T>(
+    ctx: &ResolverContext,
+    read: std::result::Result<Option<T>, GraphError>,
+) -> std::result::Result<Option<T>, GraphError> {
+    Ok(read.unwrap_or_else(|error| {
+        say(ctx, error.message);
+        None
+    }))
+}
+
+/// Says what went wrong beside an answer that has the rest.
+fn say(ctx: &ResolverContext, why: String) {
+    let mut error = ServerError::new(why, Some(ctx.item.pos));
+    error.path = ctx
+        .path_node
+        .map(|node| {
+            node.to_string_vec()
+                .into_iter()
+                .map(PathSegment::Field)
+                .collect()
+        })
+        .unwrap_or_default();
+    ctx.add_error(error);
+}

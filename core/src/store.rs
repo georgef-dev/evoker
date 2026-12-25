@@ -1,0 +1,344 @@
+//! What Evoker keeps, in one SQLite database.
+
+use std::path::Path;
+
+use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
+use serde_json::{Map, Value};
+
+use crate::caller::{Caller, Permission};
+use crate::error::{Error, Result, refused};
+use crate::shape::Shape;
+
+/// A thing as it is kept: its fields by the names the API gives them. A link is an id.
+pub type Row = Map<String, Value>;
+
+const MAX_ROW: usize = 256 * 1024;
+const MAX_TEXT: usize = 100_000;
+const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+/// In order. New ones go last.
+const MIGRATIONS: [&str; 1] = [include_str!("schema.sql")];
+
+pub struct Store {
+    conn: Connection,
+}
+
+/// What starts work.
+pub struct StartWork {
+    pub ask: String,
+    pub may: String,
+    pub limit_cents: i64,
+    pub repository: Option<i64>,
+    pub about: Option<(String, i64)>,
+}
+
+/// Where a core type is kept, and its row as JSON.
+fn table(name: &str) -> Option<(&'static str, &'static str)> {
+    Some(match name {
+        "Work" => (
+            "work",
+            "json_object('ask', ask, 'state', state, 'may', may, 'by', by, 'agent', agent,
+              'repository', repository, 'about', CASE WHEN about IS NULL THEN NULL
+                ELSE json_object('type', about_type, 'id', about) END,
+              'partOf', part_of, 'limitCents', limit_cents, 'spentCents', spent_cents,
+              'answer', answer, 'createdAt', created_at, 'startedAt', started_at,
+              'endedAt', ended_at)",
+        ),
+        "Repository" => (
+            "repositories",
+            "json_object('name', name, 'about', about, 'createdAt', created_at)",
+        ),
+        "Agent" => (
+            "agents",
+            "json_object('name', name, 'runtime', runtime, 'model', model, 'effort', effort,
+              'atOnce', at_once)",
+        ),
+        "Message" => (
+            "messages",
+            "json_object('by', by, 'text', text, 'createdAt', created_at)",
+        ),
+        _ => return None,
+    })
+}
+
+/// The column behind a field that leads to another thing.
+fn column(field: &str) -> Result<&'static str> {
+    match field {
+        "partOf" => Ok("part_of"),
+        "repository" => Ok("repository"),
+        _ => refused(format!("nothing is found by {field}")),
+    }
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Store> {
+        Self::ready(Connection::open(path)?)
+    }
+
+    pub fn in_memory() -> Result<Store> {
+        Self::ready(Connection::open_in_memory()?)
+    }
+
+    fn ready(mut conn: Connection) -> Result<Store> {
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let done: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        let done = usize::try_from(done).unwrap_or(usize::MAX);
+        let Some(ahead) = MIGRATIONS.get(done..) else {
+            return refused("a newer Evoker wrote this database");
+        };
+        for migration in ahead {
+            tx.execute_batch(migration)?;
+        }
+        tx.pragma_update(None, "user_version", MIGRATIONS.len() as i64)?;
+        tx.commit()?;
+        Ok(Store { conn })
+    }
+
+    /// Reads one thing for a caller. Every way through the API to a thing goes through here or
+    /// through [`Store::page`], and both refuse what the caller may not see.
+    pub fn read(&self, caller: &Caller, shape: &Shape, id: i64) -> Result<Option<Row>> {
+        let limit = sight(caller, shape)?;
+        let (from, value) = source(shape);
+        let mut bound = vec![Value::from(id)];
+        let mut sql = format!("SELECT {value} FROM {from} WHERE id = ?");
+        limit.add(&mut sql, &mut bound);
+        let row: Option<String> = self
+            .conn
+            .query_row(&sql, params_from_iter(bound.iter().map(bind)), |row| {
+                row.get(0)
+            })
+            .optional()?;
+        Ok(row.map(|row| serde_json::from_str(&row)).transpose()?)
+    }
+
+    /// A page of things, newest first, from before the id `after`.
+    pub fn page(
+        &self,
+        caller: &Caller,
+        shape: &Shape,
+        leading: Option<(&str, i64)>,
+        after: Option<i64>,
+        first: usize,
+    ) -> Result<Vec<(i64, Row)>> {
+        let limit = sight(caller, shape)?;
+        let (from, value) = source(shape);
+        let mut bound = Vec::new();
+        let mut sql = format!("SELECT id, {value} FROM {from} WHERE 1");
+        limit.add(&mut sql, &mut bound);
+        if let Some((field, to)) = leading {
+            sql += &format!(" AND {} = ?", column(field)?);
+            bound.push(to.into());
+        }
+        if let Some(after) = after {
+            sql += " AND id < ?";
+            bound.push(after.into());
+        }
+        sql += " ORDER BY id DESC LIMIT ?";
+        bound.push(first.into());
+        let mut statement = self.conn.prepare_cached(&sql)?;
+        let rows = statement
+            .query_map(params_from_iter(bound.iter().map(bind)), |row| {
+                Ok((row.get(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<(i64, String)>>>()?;
+        rows.into_iter()
+            .map(|(id, row)| Ok((id, serde_json::from_str(&row)?)))
+            .collect()
+    }
+
+    /// Keeps a thing of an add-on, new or in place of the one with this id.
+    pub fn put(&mut self, by: &Caller, shape: &Shape, id: Option<i64>, row: &Row) -> Result<i64> {
+        own(by, shape)?;
+        let value = serde_json::to_string(row)?;
+        if value.len() > MAX_ROW {
+            return refused(format!(
+                "one {} may take at most {MAX_ROW} bytes",
+                shape.name
+            ));
+        }
+        self.write(|tx| {
+            let id = match id {
+                None => {
+                    tx.execute(
+                        "INSERT INTO rows (type, value) VALUES (?, ?)",
+                        params![shape.name, value],
+                    )?;
+                    tx.last_insert_rowid()
+                }
+                Some(id) => {
+                    let changed = tx.execute(
+                        "UPDATE rows SET value = ? WHERE id = ? AND type = ?",
+                        params![value, id, shape.name],
+                    )?;
+                    if changed == 0 {
+                        return Err(Error::Missing(format!("{} {id}", shape.name)));
+                    }
+                    id
+                }
+            };
+            record(tx, by, "row.changed", &shape.name, id)?;
+            Ok(id)
+        })
+    }
+
+    /// Whether there was one to remove.
+    pub fn remove(&mut self, by: &Caller, shape: &Shape, id: i64) -> Result<bool> {
+        own(by, shape)?;
+        self.write(|tx| {
+            let gone = tx.execute(
+                "DELETE FROM rows WHERE id = ? AND type = ?",
+                params![id, shape.name],
+            )? > 0;
+            if gone {
+                record(tx, by, "row.changed", &shape.name, id)?;
+            }
+            Ok(gone)
+        })
+    }
+
+    pub fn say(&mut self, by: &Caller, text: &str) -> Result<i64> {
+        by.check(&Permission::ChatSpeak)?;
+        check_text(text)?;
+        self.write(|tx| {
+            tx.execute(
+                &format!("INSERT INTO messages (by, text, created_at) VALUES (?, ?, {NOW})"),
+                params![by.key(), text],
+            )?;
+            let id = tx.last_insert_rowid();
+            record(tx, by, "message.said", "Message", id)?;
+            Ok(id)
+        })
+    }
+
+    pub fn start_work(&mut self, by: &Caller, work: &StartWork) -> Result<i64> {
+        by.check(&Permission::WorkStart)?;
+        check_text(&work.ask)?;
+        if work.limit_cents <= 0 {
+            return refused("work needs a spending limit above 0");
+        }
+        self.write(|tx| {
+            tx.execute(
+                &format!(
+                    "INSERT INTO work (ask, state, may, by, repository, about_type, about,
+                                       limit_cents, created_at)
+                     VALUES (?, 'WAITING', ?, ?, ?, ?, ?, ?, {NOW})"
+                ),
+                params![
+                    work.ask,
+                    work.may,
+                    by.key(),
+                    work.repository,
+                    work.about.as_ref().map(|(ty, _)| ty),
+                    work.about.as_ref().map(|(_, id)| id),
+                    work.limit_cents
+                ],
+            )?;
+            let id = tx.last_insert_rowid();
+            record(tx, by, "work.waiting", "Work", id)?;
+            Ok(id)
+        })
+    }
+
+    pub fn add_repository(&mut self, by: &Caller, name: &str, about: &str) -> Result<i64> {
+        self.write(|tx| {
+            tx.execute(
+                &format!("INSERT INTO repositories (name, about, created_at) VALUES (?, ?, {NOW})"),
+                params![name, about],
+            )?;
+            let id = tx.last_insert_rowid();
+            record(tx, by, "repository.changed", "Repository", id)?;
+            Ok(id)
+        })
+    }
+
+    fn write<T>(&mut self, change: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let made = change(&tx)?;
+        tx.commit()?;
+        Ok(made)
+    }
+}
+
+/// Which things of a type a caller sees.
+enum Sight {
+    All,
+    /// Only what it did itself.
+    Own(String),
+    /// Only what its own work is on.
+    Worked(String),
+}
+
+impl Sight {
+    fn add(&self, sql: &mut String, bound: &mut Vec<Value>) {
+        let (more, key) = match self {
+            Sight::All => return,
+            Sight::Own(key) => (" AND by = ?", key),
+            Sight::Worked(key) => (" AND id IN (SELECT repository FROM work WHERE by = ?)", key),
+        };
+        *sql += more;
+        bound.push(key.as_str().into());
+    }
+}
+
+fn sight(caller: &Caller, shape: &Shape) -> Result<Sight> {
+    if caller.may(&shape.need) {
+        return Ok(Sight::All);
+    }
+    // Whoever may start work follows its own, and the repositories it is on.
+    if caller.may(&Permission::WorkStart) {
+        match shape.name.as_str() {
+            "Work" => return Ok(Sight::Own(caller.key())),
+            "Repository" => return Ok(Sight::Worked(caller.key())),
+            _ => {}
+        }
+    }
+    caller.check(&shape.need).map(|()| Sight::All)
+}
+
+fn source(shape: &Shape) -> (String, &'static str) {
+    match (&shape.add_on, table(&shape.name)) {
+        (None, Some((table, value))) => (table.into(), value),
+        // The names of types have letters, digits and `_` only.
+        _ => (
+            format!("(SELECT id, value FROM rows WHERE type = '{}')", shape.name),
+            "value",
+        ),
+    }
+}
+
+fn own(by: &Caller, shape: &Shape) -> Result<()> {
+    match &shape.add_on {
+        Some(add_on) if by.owns(add_on) => Ok(()),
+        _ => refused(format!("{by} may not change a {}", shape.name)),
+    }
+}
+
+fn check_text(text: &str) -> Result<()> {
+    if text.trim().is_empty() {
+        return refused("say something");
+    }
+    if text.len() > MAX_TEXT {
+        return refused(format!("that is longer than {MAX_TEXT} bytes"));
+    }
+    Ok(())
+}
+
+fn record(tx: &Transaction, by: &Caller, what: &str, ty: &str, id: i64) -> Result<()> {
+    tx.execute(
+        &format!("INSERT INTO events (at, by, what, type, thing) VALUES ({NOW}, ?, ?, ?, ?)"),
+        params![by.key(), what, ty, id],
+    )?;
+    Ok(())
+}
+
+fn bind(value: &Value) -> rusqlite::types::Value {
+    match value {
+        Value::Number(number) => number.as_i64().unwrap_or_default().into(),
+        Value::String(text) => text.clone().into(),
+        _ => rusqlite::types::Value::Null,
+    }
+}

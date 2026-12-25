@@ -1,0 +1,192 @@
+//! The GraphQL door (`docs/api.md`). The schema is made from shapes ([`crate::shape`]) while Evoker
+//! runs, and made again when an add-on comes, changes or goes.
+
+mod read;
+mod write;
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use async_graphql::dynamic::{Enum, Object, Scalar, Schema, TypeRef, Union, ValueAccessor};
+use async_graphql::{Request, Response};
+
+use crate::add_on::Manifest;
+use crate::caller::Caller;
+use crate::error::{Error, Result, refused};
+use crate::shape::{self, ENUMS, Shape, THING, TypeOf};
+use crate::store::Store;
+
+/// How much one request may ask for.
+const MAX_DEPTH: usize = 15;
+const MAX_FIELDS: usize = 400;
+const MAX_THINGS: usize = 2000;
+const MAX_TIME: Duration = Duration::from_secs(5);
+
+type Shapes = Arc<BTreeMap<String, Shape>>;
+
+/// What every resolver works with.
+#[derive(Clone)]
+struct Core {
+    store: Arc<Mutex<Store>>,
+    shapes: Shapes,
+}
+
+impl Core {
+    fn store(&self) -> MutexGuard<'_, Store> {
+        // A write that panicked was rolled back.
+        self.store.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn shape(&self, name: &str) -> Result<&Shape> {
+        self.shapes
+            .get(name)
+            .ok_or_else(|| Error::Missing(format!("type {name}")))
+    }
+}
+
+/// Who asks in one request, and how much more it may load.
+struct Asking {
+    caller: Caller,
+    left: AtomicUsize,
+    until: Instant,
+}
+
+impl Asking {
+    /// Counts things about to be loaded.
+    fn take(&self, things: usize) -> Result<()> {
+        if Instant::now() > self.until {
+            return refused("this took too long: ask for less at once");
+        }
+        self.left
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
+                left.checked_sub(things)
+            })
+            .map(|_| ())
+            .or_else(|_| {
+                refused(format!(
+                    "one request may load at most {MAX_THINGS} things: ask for less"
+                ))
+            })
+    }
+}
+
+pub struct Api {
+    store: Arc<Mutex<Store>>,
+    schema: Schema,
+}
+
+impl Api {
+    pub fn new(store: Store, add_ons: &[Manifest]) -> Result<Api> {
+        let store = Arc::new(Mutex::new(store));
+        let schema = build(&store, add_ons)?;
+        Ok(Api { store, schema })
+    }
+
+    /// Makes the schema again, for the add-ons there are now. If it cannot, the old one stays.
+    pub fn renew(&mut self, add_ons: &[Manifest]) -> Result<()> {
+        self.schema = build(&self.store, add_ons)?;
+        Ok(())
+    }
+
+    pub async fn ask(&self, caller: Caller, request: impl Into<Request>) -> Response {
+        let asking = Asking {
+            caller,
+            left: AtomicUsize::new(MAX_THINGS),
+            until: Instant::now() + MAX_TIME,
+        };
+        self.schema.execute(request.into().data(asking)).await
+    }
+
+    /// The schema as text.
+    pub fn describe(&self) -> String {
+        self.schema.sdl()
+    }
+}
+
+fn build(store: &Arc<Mutex<Store>>, add_ons: &[Manifest]) -> Result<Schema> {
+    let mut shapes = BTreeMap::new();
+    let mut all = shape::core();
+    for add_on in add_ons {
+        all.extend(add_on.shapes()?);
+    }
+    for shape in all {
+        if let Some(twice) = shapes.insert(shape.name.clone(), shape) {
+            return refused(format!("two add-ons have a type {}", twice.name));
+        }
+    }
+    let core = Core {
+        store: store.clone(),
+        shapes: Arc::new(shapes),
+    };
+
+    let mut query = Object::new("Query");
+    let mut mutation = Object::new("Mutation");
+    let mut thing = Union::new(THING);
+    let mut builder = Schema::build("Query", Some("Mutation"), None)
+        .limit_depth(MAX_DEPTH)
+        .limit_complexity(MAX_FIELDS)
+        .register(Scalar::new("Time"))
+        .register(Scalar::new("JSON"));
+    for (name, items) in ENUMS {
+        builder = builder.register(Enum::new(name).items(items.iter().copied()));
+    }
+    for shape in core.shapes.values() {
+        thing = thing.possible_type(&shape.name);
+        builder = builder
+            .register(read::object(&core, shape)?)
+            .register(read::page_object(shape));
+        query = read::roots(query, &core, shape);
+        if shape.add_on.is_some() {
+            builder = builder.register(write::input(shape)?);
+            mutation = write::stored(mutation, &core, shape);
+        }
+    }
+    for input in write::inputs() {
+        builder = builder.register(input);
+    }
+    builder
+        .register(thing)
+        .register(query)
+        .register(write::core(mutation, &core))
+        .finish()
+        .map_err(|error| Error::Refused(format!("the schema: {error}")))
+}
+
+/// How a field's type is written in the schema, with `name` for the type itself.
+fn type_ref(ty: &TypeOf, name: &str) -> TypeRef {
+    match (ty.list, ty.required) {
+        (false, false) => TypeRef::named(name),
+        (false, true) => TypeRef::named_nn(name),
+        (true, false) => TypeRef::named_nn_list(name),
+        (true, true) => TypeRef::named_nn_list_nn(name),
+    }
+}
+
+/// The name of a type in the schema's roots: `ideas_idea` for `ideas_Idea`.
+fn root_name(shape: &Shape, name: impl Fn(&str) -> String) -> String {
+    match &shape.add_on {
+        Some(add_on) => format!("{add_on}_{}", name(own_name(shape))),
+        None => name(&shape.name),
+    }
+}
+
+/// The name an add-on gave its type.
+fn own_name(shape: &Shape) -> &str {
+    shape.name.rsplit('_').next().unwrap_or(&shape.name)
+}
+
+fn number(id: &str) -> Result<i64> {
+    id.parse()
+        .map_err(|_| Error::Refused(format!("{id:?} is not an id")))
+}
+
+/// The id a caller gave, which GraphQL lets them write as a number or as text.
+fn given(id: &ValueAccessor) -> Result<i64> {
+    match id.as_value() {
+        async_graphql::Value::String(id) => number(id),
+        async_graphql::Value::Number(id) => number(&id.to_string()),
+        _ => refused("that is not an id"),
+    }
+}
