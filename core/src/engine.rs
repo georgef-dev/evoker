@@ -35,9 +35,11 @@ impl Engine {
     pub fn start(api: Arc<Api>, data: &Path) -> Result<Arc<Engine>> {
         crate::sandbox::check_available()?;
         api.store().recover()?;
+        let data = std::path::absolute(data)?;
+        crate::sandbox::keep_program(&data.join("bin").join("evoker"))?;
         let engine = Arc::new(Engine {
             api,
-            data: std::path::absolute(data)?,
+            data,
             stopping: AtomicBool::new(false),
             running: AtomicUsize::new(0),
         });
@@ -111,6 +113,7 @@ impl Engine {
         }
         let sandbox = Sandbox {
             runtime,
+            program: self.data.join("bin").join("evoker"),
             workspace,
             repository,
             state: home.join("state"),
@@ -194,6 +197,9 @@ impl Engine {
                             Seen::Said(text) => {
                                 said = Some(text);
                                 continue;
+                            }
+                            Seen::NoTools => {
+                                return Ok(Outcome::Broke("its tools did not start".into()));
                             }
                             Seen::Limited(at) => {
                                 limited = limited.or(Some(at));

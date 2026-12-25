@@ -7,7 +7,7 @@
 
 use std::ffi::OsString;
 use std::io::{Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -103,6 +103,8 @@ pub fn check_available() -> Result<()> {
 /// The sandbox of one turn.
 pub struct Sandbox {
     pub runtime: Runtime,
+    /// Evoker's own program, as [`keep_program`] kept it.
+    pub program: PathBuf,
     pub workspace: PathBuf,
     /// The repository the workspace borrows objects from, which the agent only reads.
     pub repository: Option<PathBuf>,
@@ -175,7 +177,7 @@ impl Sandbox {
         }
         mount("--bind", &self.workspace, &self.workspace);
         mount("--ro-bind", &self.ours, Path::new(EVOKER_DIR));
-        mount("--ro-bind", &own_binary()?, Path::new(&evoker()));
+        mount("--ro-bind", &self.program, Path::new(&evoker()));
         for (name, value) in self.environment(command) {
             wrapped.arg("--setenv").arg(name).arg(value);
         }
@@ -361,20 +363,17 @@ fn replace(dir: &Path, name: &str, content: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// This build of `evoker`. A deploy may replace the file while a session runs, and `/proc` still
-/// has the one running. A test's own binary is not `evoker`, which Cargo puts one directory up.
-fn own_binary() -> Result<PathBuf> {
-    let exe = std::env::current_exe()?;
-    if cfg!(debug_assertions)
-        && let Some(deps) = exe.parent().filter(|dir| dir.ends_with("deps"))
-    {
-        return Ok(deps.with_file_name("evoker"));
-    }
-    Ok(if exe.exists() {
-        exe
-    } else {
-        PathBuf::from("/proc/self/exe")
-    })
+/// Keeps a copy of the program that runs, for agents. An update replaces the file it came from.
+pub fn keep_program(to: &Path) -> Result<()> {
+    let mut from = std::fs::File::open("/proc/self/exe")?;
+    let dir = to.parent().unwrap_or(Path::new("."));
+    crate::private::create_dir_all(dir)?;
+    let mut copy = tempfile::NamedTempFile::new_in(dir)?;
+    std::io::copy(&mut from, &mut copy)?;
+    copy.as_file()
+        .set_permissions(std::fs::Permissions::from_mode(0o700))?;
+    copy.persist(to).map_err(|error| error.error)?;
+    Ok(())
 }
 
 fn host_home() -> PathBuf {

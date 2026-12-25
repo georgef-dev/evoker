@@ -44,6 +44,8 @@ pub enum Seen {
     /// What the whole session has cost, which may have begun before this turn.
     SessionCost(f64),
     Limited(Option<i64>),
+    /// It runs without Evoker's tools, so nothing it does would count.
+    NoTools,
     Finished {
         failed: Option<String>,
     },
@@ -142,11 +144,19 @@ impl Reader {
             .unwrap_or_default()
             .to_owned();
         match line["type"].as_str() {
-            Some("system") if line["subtype"] == "init" => line["session_id"]
-                .as_str()
-                .map(|id| Seen::Session(id.into()))
-                .into_iter()
-                .collect(),
+            Some("system") if line["subtype"] == "init" => {
+                let failed = line["mcp_servers"]
+                    .as_array()
+                    .is_some_and(|all| all.iter().any(|one| one["status"] == "failed"));
+                if failed {
+                    return vec![Seen::NoTools];
+                }
+                line["session_id"]
+                    .as_str()
+                    .map(|id| Seen::Session(id.into()))
+                    .into_iter()
+                    .collect()
+            }
             Some("stream_event") => {
                 let event = &line["event"];
                 match event["type"].as_str() {
@@ -275,4 +285,22 @@ fn codex_millionths(model: &str, usage: &Value) -> f64 {
         + read * cached
         + wrote * written
         + count(usage, "output_tokens") * output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_turn_without_its_tools_is_seen() {
+        let init = |status: &str| {
+            format!(
+                r#"{{"type":"system","subtype":"init","session_id":"a","mcp_servers":[{{"name":"evoker","status":"{status}"}}]}}"#
+            )
+        };
+        let mut reader = Reader::new(Runtime::Claude, "opus");
+        assert_eq!(reader.read(&init("failed")), [Seen::NoTools]);
+        assert_eq!(reader.read(&init("connected")), [Seen::Session("a".into())]);
+        assert_eq!(reader.read(&init("pending")), [Seen::Session("a".into())]);
+    }
 }
