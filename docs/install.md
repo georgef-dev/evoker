@@ -26,7 +26,7 @@ the program in `~/.local/bin` and three files beside it in `~/.local/share/evoke
 - **Fedora:** `sudo dnf install bubblewrap git nodejs java-latest-openjdk-headless`
 - **Windows:** in WSL 2, as on Debian
 
-It is tried on Debian 13, Arch and NixOS.
+It is tried on Debian 13, Ubuntu 24.04, Arch, NixOS and macOS.
 
 ## Start it
 
@@ -63,14 +63,14 @@ sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d
 sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
 ```
 
-We have not tried this ourselves yet. If it does not help,
+If it does not help,
 [tell us](https://github.com/georgef-dev/evoker/issues) what `evoker check` says.
 
 ## macOS
 
-The Mac version is new, and **has not run on a real Mac yet**. It is built and signed for Apple silicon and for
-Intel, and its rules for the sandbox are tested only as text. So that this is safe to try, Evoker tests the sandbox
-when it starts: if a program in it can read a file it should not, no agent runs.
+The Mac version is new. It installs and starts on Apple silicon and Intel, and its sandbox holds there, but **no agent
+has done real work on a Mac yet**. Evoker tests the sandbox each time it starts: if a program in it can read a file it
+should not, no agent runs.
 
 - Claude Code keeps its sign-in in the keychain, which the sandbox does not open. Run `claude setup-token`, and add
   what it gives as a connector under **Agents**. Codex and Pi work as they are signed in.
