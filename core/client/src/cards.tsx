@@ -191,17 +191,19 @@ interface Agent { id: string; name: string; runtime: string; model: string; effo
 const EFFORTS: Record<string, string[]> = { claude: ["low", "medium", "high", "xhigh", "max"], codex: ["low", "medium", "high", "xhigh"] };
 const effortName: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Most" };
 
-function Agents() {
+/** A page of its own, like the settings. */
+export function Agents() {
   const data = useAsk<{ agents: { nodes: Agent[] } }>("{ agents(first: 50) { nodes { id name runtime model effort atOnce leads retired pausedUntil } } }");
   const [adding, setAdding] = useState(false);
   return (
-    <>
-      <h2>Agents</h2>
+    <main class="page">
+      <header><a class="back" href="#/">‹ Back</a></header>
+      <h1>Agents</h1>
       <ul class="rows" role="list">
         {data && [...data.agents.nodes].reverse().filter(({ retired }) => !retired).map((agent) => <AgentRow key={agent.id} agent={agent} />)}
       </ul>
       {adding ? <AddAgent done={() => setAdding(false)} /> : <button type="button" class="button" onClick={() => setAdding(true)}>Add an agent</button>}
-    </>
+    </main>
   );
 }
 
@@ -287,7 +289,6 @@ export function Settings({ me, renew }: { me: Me; renew: () => Promise<void> }) 
     <main class="page">
       <header><a class="back" href="#/">‹ Back</a></header>
       <h1>Settings</h1>
-      <section><Agents /></section>
       <section><h2>Add-ons</h2>
         {!me.addOns.length && <p class="meta">None yet. Ask for something new in the chat, and Evoker builds it.</p>}
         <ul class="rows" role="list">{me.addOns.map((addOn) => <AddOnRow key={addOn.name} addOn={addOn} renew={renew} />)}</ul>
@@ -320,7 +321,6 @@ export const cards: Record<string, CardKind> = {
   chat: { title: "Chat", about: "Say what you want", show: () => <Chat /> },
   work: { title: "Work", about: "What agents do and did", show: () => <WorkCard /> },
   repositories: { title: "What you’ve made", about: "Your apps and everything else that was built", show: () => <Repositories /> },
-  agents: { title: "Agents", about: "Who works for you", show: () => <Agents /> },
 };
 
 /** Every card there is now: the core's, and those of add-ons that are on. */

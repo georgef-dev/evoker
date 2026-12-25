@@ -1,7 +1,7 @@
 main { padding: 0 max(var(--space-2), env(safe-area-inset-right)) var(--space-4) max(var(--space-2), env(safe-area-inset-left)); max-width: 120rem; margin-inline: auto; }
 main.out { max-width: 34rem; padding-top: var(--space-8); }
 main.out p + p { margin-top: var(--space-4); }
-header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding-inline: var(--space-2); background: var(--page); }
+header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: flex; align-items: center; gap: var(--space-1); min-height: 56px; padding-inline: var(--space-2); background: var(--page); }
 .space { flex: 1; }
 .logo { display: flex; align-items: center; gap: 10px; font-size: var(--text-l); font-weight: 700; letter-spacing: -0.02em; }
 .logo .ring { fill: none; stroke: var(--ink); stroke-width: 2.4; }
@@ -57,7 +57,7 @@ main.page { max-width: 44rem; padding-inline: max(var(--gutter), env(safe-area-i
 .page section { margin-top: var(--section); }
 .page section > h2 { margin-bottom: var(--space-2); color: var(--ink); font-size: var(--text-l); font-weight: 650; }
 
-.pages { display: flex; flex: 1; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.pages { margin-left: var(--space-2); display: flex; flex: 1; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .pages a { display: inline-flex; align-items: center; min-height: var(--tap); padding-inline: var(--space-3); border-radius: var(--radius); color: var(--ink-soft); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .pages a:hover { background: var(--raised); color: var(--ink); }
 .card-frame { padding: 0; overflow: hidden; }
@@ -65,3 +65,4 @@ main.page { max-width: 44rem; padding-inline: max(var(--gutter), env(safe-area-i
 main.whole { display: flex; flex-direction: column; max-width: none; height: calc(100dvh - env(safe-area-inset-top)); padding: 0; }
 .whole > header { padding-inline: var(--gutter); }
 .whole > .lede { padding-inline: var(--gutter); }
+.page > .rows { margin-top: var(--space-4); }

@@ -2,7 +2,7 @@ import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { listen, type Me, me as readMe, onChange, SignedOut } from "./api";
 import { Canvas } from "./Canvas";
-import { Settings } from "./cards";
+import { Agents, Settings } from "./cards";
 import { Frame, pageOf } from "./Frame";
 import { Logo } from "./Logo";
 import { wear } from "./themes";
@@ -46,6 +46,7 @@ function App() {
       <p>You are not signed in on this device. On the computer Evoker runs on, make a link with <code>evoker invite your-name</code> and open it here.</p></main>;
   }
   if (me && at === "#/settings") return <Settings me={me} renew={renew} />;
+  if (me && at === "#/agents") return <Agents />;
   const [, name, path] = at.match(/^#\/add-on\/([^/]+)(\/.*)?$/) ?? [];
   if (me && name) {
     const addOn = me.addOns.find((one) => one.name === name && one.on);

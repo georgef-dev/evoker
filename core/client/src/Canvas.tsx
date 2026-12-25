@@ -15,15 +15,13 @@ function first(columns: number, rows: number): Card[] {
       { piece: "chat", x: 0, y: 0, w: 12, h: rows },
       { piece: "repositories", x: 0, y: rows, w: 12, h: 24 },
       { piece: "work", x: 0, y: rows + 24, w: 12, h: 26 },
-      { piece: "agents", x: 0, y: rows + 50, w: 12, h: 34 },
     ];
   }
   const half = Math.floor(rows / 2);
   return [
     { piece: "chat", x: 0, y: 0, w: 12, h: rows },
     { piece: "work", x: 12, y: 0, w: 12, h: half },
-    { piece: "repositories", x: 12, y: half, w: 6, h: rows - half },
-    { piece: "agents", x: 18, y: half, w: 6, h: rows - half },
+    { piece: "repositories", x: 12, y: half, w: 12, h: rows - half },
   ];
 }
 
@@ -132,6 +130,13 @@ export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void
           put(past.at(-1)!);
           setPast(past.slice(0, -1));
         }}>Undo</button>}
+        {!editing && (
+          <a class="pencil" href="#/agents" title="Agents" aria-label="Agents">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <circle cx="9" cy="8" r="3.4" /><path d="M2.8 19.5c.5-3.6 2.9-5.6 6.2-5.6s5.700 2 6.200 5.600M15.800 4.900a3.400 3.400 0 0 1 0 6.200M18 14.400c1.900.8 3 2.500 3.300 5.100" />
+            </svg>
+          </a>
+        )}
         {!editing && (
           <a class="pencil" href="#/settings" title="Settings" aria-label="Settings">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
