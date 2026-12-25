@@ -16,7 +16,6 @@ function first(columns: number, rows: number): Card[] {
       { piece: "repositories", x: 0, y: rows, w: 12, h: 24 },
       { piece: "work", x: 0, y: rows + 24, w: 12, h: 26 },
       { piece: "agents", x: 0, y: rows + 50, w: 12, h: 34 },
-      { piece: "settings", x: 0, y: rows + 84, w: 12, h: 26 },
     ];
   }
   const half = Math.floor(rows / 2);
@@ -25,7 +24,6 @@ function first(columns: number, rows: number): Card[] {
     { piece: "work", x: 12, y: 0, w: 12, h: half },
     { piece: "repositories", x: 12, y: half, w: 6, h: rows - half },
     { piece: "agents", x: 18, y: half, w: 6, h: rows - half },
-    { piece: "settings", x: 0, y: rows, w: 8, h: 24 },
   ];
 }
 
@@ -127,6 +125,13 @@ export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void
           put(past.at(-1)!);
           setPast(past.slice(0, -1));
         }}>Undo</button>}
+        {!editing && (
+          <a class="pencil" href="#/settings" title="Settings" aria-label="Settings">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" />
+            </svg>
+          </a>
+        )}
         {editing ? <button type="button" class="button solid" onClick={() => setEditing(false)}>Done</button> : (
           <button type="button" class="pencil" title="Arrange this screen" aria-label="Arrange this screen" onClick={() => setEditing(true)}>
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">

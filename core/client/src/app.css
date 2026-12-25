@@ -71,3 +71,9 @@ summary { min-height: var(--tap); padding-block: var(--space-3); cursor: pointer
 .fields.add { display: grid; justify-items: start; margin-bottom: var(--space-4); }
 .fields label { display: grid; gap: var(--space-1); color: var(--ink-soft); font-size: var(--text-s); }
 input[type="number"] { width: 6rem; }
+
+main.page { max-width: 44rem; padding-inline: max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-right)); padding-bottom: var(--space-8); }
+.page > header { padding-inline: 0; }
+.back { display: inline-flex; align-items: center; min-height: var(--tap); text-decoration: none; color: var(--ink-soft); font-weight: 600; }
+.page section { margin-top: var(--section); }
+.page section > h2 { margin-bottom: var(--space-2); color: var(--ink); font-size: var(--text-l); font-weight: 650; }

@@ -252,27 +252,35 @@ function AddAgent({ done }: { done: () => void }) {
   );
 }
 
-function Settings({ me, renew }: { me: Me; renew: () => Promise<void> }) {
+/** A page of its own, so that it is always in the same place. */
+export function Settings({ me, renew }: { me: Me; renew: () => Promise<void> }) {
   const [limit, setLimit] = useState(String(me.limitCents / 100));
   const save = (what: Parameters<typeof own>[0]) => own(what).then(renew);
   return (
-    <>
-      <h2>Settings</h2>
+    <main class="page">
+      <header><a class="back" href="#/">‹ Back</a></header>
+      <h1>Settings</h1>
+      <section><Agents /></section>
+      <section><h2>Limits</h2>
+      <div class="fields add">
+        <label>Work may cost up to, in dollars
+          <input type="number" min={1} value={limit} onInput={(event) => setLimit(event.currentTarget.value)}
+            onBlur={() => void save({ do: "setLimit", cents: Math.round(Number(limit) * 100) })} />
+        </label>
+        <p class="meta">Work that reaches this stops and asks you.</p>
+      </div></section>
+      <section><h2>Look</h2>
       <div class="fields add">
         <label>Theme
           <select value={me.theme} onChange={(event) => void save({ do: "setTheme", theme: event.currentTarget.value })}>
             {Object.entries(themes).map(([name, { title }]) => <option key={name} value={name}>{title}</option>)}
           </select>
         </label>
-        <label>Work may cost up to, in dollars
-          <input type="number" min={1} value={limit} onInput={(event) => setLimit(event.currentTarget.value)}
-            onBlur={() => void save({ do: "setLimit", cents: Math.round(Number(limit) * 100) })} />
-        </label>
-        <p class="meta">Work that reaches this stops and asks you.</p>
-      </div>
+      </div></section>
+      <section><h2>This device</h2>
       <p class="meta">Signed in as {me.name}.</p>
-      <Do what={() => own({ do: "signOut" }).then(() => location.reload())}>Sign out</Do>
-    </>
+      <Do what={() => own({ do: "signOut" }).then(() => location.reload())}>Sign out</Do></section>
+    </main>
   );
 }
 
@@ -282,5 +290,4 @@ export const cards: Record<string, CardKind> = {
   work: { title: "Work", about: "What agents do and did", show: () => <WorkCard /> },
   repositories: { title: "What you’ve made", about: "Your apps and everything else that was built", show: () => <Repositories /> },
   agents: { title: "Agents", about: "Who works for you", show: () => <Agents /> },
-  settings: { title: "Settings", about: "The theme and your limits", show: (me, renew) => <Settings me={me} renew={renew} /> },
 };
