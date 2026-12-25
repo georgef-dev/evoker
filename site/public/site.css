@@ -33,3 +33,5 @@ img, video { display: block; max-width: 100%; }
 footer { display: flex; flex-wrap: wrap; gap: 8px 32px; align-items: center; padding: 28px max(20px, calc((100vw - 1200px) / 2)) 40px; border-top: 1px solid var(--line); color: var(--ink-soft); font-size: 0.9375rem; }
 footer span { margin-right: auto; }
 footer a { display: inline-flex; align-items: center; min-height: 44px; }
+.mark { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin-right: -11px; color: inherit; }
+.mark svg { display: block; }

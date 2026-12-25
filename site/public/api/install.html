@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install – Evoker docs</title>
+<meta name="description" content="One line on Linux or a Mac. Nothing has to be compiled, and it needs no root.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../themes.css">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button><a class="mark" href="https://github.com/georgef-dev/evoker" aria-label="Evoker on GitHub"><svg viewBox="0 0 16 16" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Docs"><details open><summary>Install</summary><div><p>Get started</p><a href="index.html">Introduction</a><a href="install.html" aria-current="page">Install</a><a href="first-add-on.html">Your first add-on</a><p>Guides</p><a href="evoker-json.html">evoker.json</a><a href="screens.html">Cards and pages</a><a href="design.html">Designing a page</a><a href="requests.html">Making requests</a><a href="storing.html">Storing data</a><a href="repositories.html">Repositories</a><a href="programs.html">Programs</a><a href="internet.html">The internet</a><a href="permissions.html">Permissions</a><p>API reference</p><a href="reference.html">Overview</a><a href="events.html">Events</a><a href="scalars.html">Scalars</a><a href="thing.html">Thing</a><details><summary>Queries</summary><a href="queries/work.html">work</a><a href="queries/allWork.html">allWork</a><a href="queries/repository.html">repository</a><a href="queries/repositories.html">repositories</a><a href="queries/message.html">message</a><a href="queries/messages.html">messages</a><a href="queries/file.html">file</a><a href="queries/files.html">files</a><a href="queries/agent.html">agent</a><a href="queries/agents.html">agents</a><a href="queries/question.html">question</a><a href="queries/questions.html">questions</a><a href="queries/proof.html">proof</a><a href="queries/allProof.html">allProof</a><a href="queries/artifact.html">artifact</a><a href="queries/artifacts.html">artifacts</a><a href="queries/formalModel.html">formalModel</a><a href="queries/formalModels.html">formalModels</a><a href="queries/owners.html">owners</a></details><details><summary>Mutations</summary><a href="mutations/startWork.html">startWork</a><a href="mutations/stopWork.html">stopWork</a><a href="mutations/newRepository.html">newRepository</a><a href="mutations/putOnGithub.html">putOnGithub</a><a href="mutations/setRule.html">setRule</a><a href="mutations/release.html">release</a><a href="mutations/sendBack.html">sendBack</a><a href="mutations/wakeAt.html">wakeAt</a><a href="mutations/say.html">say</a><a href="mutations/notify.html">notify</a></details><details><summary>Subscriptions</summary><a href="subscriptions/events.html">events</a></details><details><summary>Objects</summary><a href="objects/Work.html">Work</a><a href="objects/Repository.html">Repository</a><a href="objects/Owner.html">Owner</a><a href="objects/Message.html">Message</a><a href="objects/File.html">File</a><a href="objects/Agent.html">Agent</a><a href="objects/Question.html">Question</a><a href="objects/Proof.html">Proof</a><a href="objects/FormalModel.html">FormalModel</a><a href="objects/Artifact.html">Artifact</a><a href="objects/Event.html">Event</a></details><details><summary>Inputs</summary><a href="inputs/StartWork.html">StartWork</a><a href="inputs/ThingInput.html">ThingInput</a></details><details><summary>Enums</summary><a href="enums/WorkState.html">WorkState</a><a href="enums/May.html">May</a><a href="enums/Check.html">Check</a><a href="enums/ModelState.html">ModelState</a></details></div></details></nav>
+<main id="content">
+<article><h1>Install Evoker</h1>
+<p class="lede">One line on Linux or a Mac. Nothing has to be compiled, and it needs no root.</p>
+<div class="note"><b>Only for testers so far.</b> While the repository is private, the install line does not work yet, and the links to GitHub work only for people who were let in.</div>
+<figure class="code"><figcaption>In a terminal<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">curl</i> -fsSL https://evoker.run/install.sh | sh
+<i class="word">evoker</i> service</code></pre></figure>
+<p>The first line puts one program in <code>~/.local/bin</code> and says what your computer still lacks. The second starts Evoker, now and with your computer, and prints a link that signs you in.</p>
+<h2 id="what-it-needs">What it needs<a class="here" href="#what-it-needs" aria-label="Link to What it needs">#</a></h2>
+<div class="scroll"><table><thead><tr><th>Your computer</th><th>First</th></tr></thead><tbody>
+<tr><td>Omarchy, Arch</td><td><code>sudo pacman -S bubblewrap git nodejs</code></td></tr>
+<tr><td>Debian, Ubuntu, Windows with WSL 2</td><td><code>sudo apt install bubblewrap git nodejs</code></td></tr>
+<tr><td>Fedora</td><td><code>sudo dnf install bubblewrap git nodejs</code></td></tr>
+<tr><td>macOS</td><td><code>xcode-select --install</code> and <code>brew install node</code></td></tr>
+<tr><td>Anywhere with Nix</td><td>Nothing: <code>nix run github:georgef-dev/evoker</code></td></tr>
+</tbody></table></div>
+<p>Agents work with Claude Code, Codex or Pi. One is enough, installed and signed in. Formal checks also need Java. <code>evoker check</code> says at any time what is there and what is missing.</p>
+<div class="note"><b>New on the Mac.</b> The Mac version has not run on a real Mac yet. Evoker tests its sandbox when it starts, and runs no agent if that does not hold.</div>
+<h2 id="downloads">Downloads<a class="here" href="#downloads" aria-label="Link to Downloads">#</a></h2>
+<p>The install line gets the right one by itself. To do it by hand, unpack one of these and put <code>evoker</code> on your <code>PATH</code>.</p>
+<div class="scroll"><table><thead><tr><th>Your computer</th><th>Download</th></tr></thead><tbody>
+<tr><td>Linux, Intel or AMD</td><td><a href="https://github.com/georgef-dev/evoker/releases/latest/download/evoker-linux-x86_64.tar.gz">evoker-linux-x86_64.tar.gz</a></td></tr>
+<tr><td>Linux, ARM</td><td><a href="https://github.com/georgef-dev/evoker/releases/latest/download/evoker-linux-aarch64.tar.gz">evoker-linux-aarch64.tar.gz</a></td></tr>
+<tr><td>Mac, Apple silicon</td><td><a href="https://github.com/georgef-dev/evoker/releases/latest/download/evoker-macos-aarch64.tar.gz">evoker-macos-aarch64.tar.gz</a></td></tr>
+<tr><td>Mac, Intel</td><td><a href="https://github.com/georgef-dev/evoker/releases/latest/download/evoker-macos-x86_64.tar.gz">evoker-macos-x86_64.tar.gz</a></td></tr>
+</tbody></table></div>
+<p>On a Mac, use the install line: macOS may refuse to open one that a browser downloaded. <a href="https://github.com/georgef-dev/evoker/releases">All releases</a>, with <code>SHA256SUMS</code> to check them, are on GitHub, and so is <a href="https://github.com/georgef-dev/evoker">the source</a>.</p>
+<h2 id="sandbox">When there is no sandbox<a class="here" href="#sandbox" aria-label="Link to When there is no sandbox">#</a></h2>
+<p>Agents only run in a sandbox. Ubuntu 24.04 keeps most programs from making one. Load the rules Ubuntu has for bubblewrap:</p>
+<figure class="code"><figcaption>Ubuntu 24.04<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">sudo</i> apt install apparmor-profiles
+<i class="word">sudo</i> cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+<i class="word">sudo</i> apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict</code></pre></figure>
+<h2 id="from-your-phone">From your phone<a class="here" href="#from-your-phone" aria-label="Link to From your phone">#</a></h2>
+<p>Evoker listens only to your own computer. Do not open its port to the internet. With <a href="https://tailscale.com">Tailscale</a> on both, this lets your phone in:</p>
+<figure class="code"><figcaption>In a terminal<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">tailscale</i> serve --bg 7778</code></pre></figure>
+<p>Open the address it gives, and add the phone in Evoker under Settings, Devices.</p>
+<h2 id="update-it-or-take-it-off">Update it, or take it off<a class="here" href="#update-it-or-take-it-off" aria-label="Link to Update it, or take it off">#</a></h2>
+<p>To update, run the install line again and then <code>evoker service</code>. Evoker copies all it keeps before a new version touches it.</p>
+<p>To take it off, run <code>evoker service --remove</code>, and remove <code>~/.local/bin/evoker</code> and <code>~/.local/share/evoker</code>. The second holds everything you made.</p>
+</article>
+<nav class="steps" aria-label="Previous and next"><a href="index.html"><span>Previous</span>Introduction</a><a href="first-add-on.html"><span>Next</span>Your first add-on</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#what-it-needs">What it needs</a><a href="#downloads">Downloads</a><a href="#sandbox">When there is no sandbox</a><a href="#from-your-phone">From your phone</a><a href="#update-it-or-take-it-off">Update it, or take it off</a></nav>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="https://github.com/georgef-dev/evoker">GitHub</a><a href="../index.html">Home</a>
+  <a href="../api/index.html">Docs</a>
+</footer>
+<script src="../docs.js"></script>
+</body>
+</html>

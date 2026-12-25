@@ -110,28 +110,29 @@ const write = (to, more) => {
   writeFileSync(join(here, "public", to), fill(read("src/frame.html"), more));
 };
 
-// Whether people can get Evoker. While its repository is private, nothing here promises a download. With true the
-// home page leads to the page about installing, and install.sh is served.
+// Whether everybody can get Evoker. While its repository is private, the page about installing says that the
+// downloads are only for testers.
 const OPEN = false;
-parts.GET = OPEN ? '<a class="button solid" href="api/install.html">Install it</a><a class="button" href="api/index.html">Read the docs</a>'
-  : '<a class="button solid" href="api/index.html">Read the docs</a>';
-if (OPEN) copyFileSync(join(here, "../install.sh"), join(here, "public/install.sh"));
-else rmSync(join(here, "public/install.sh"), { force: true });
+const MARK = '<svg viewBox="0 0 16 16" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>';
+const GITHUB = `<a class="mark" href="https://github.com/georgef-dev/evoker" aria-label="Evoker on GitHub">${MARK}</a>`;
+parts.NOT_YET = OPEN ? "" : '<div class="note"><b>Only for testers so far.</b> While the repository is private, the install line does not work yet, and the links to GitHub work only for people who were let in.</div>';
+parts.GET = '<a class="button solid" href="api/install.html">Install it</a><a class="button" href="api/index.html">Read the docs</a>';
+copyFileSync(join(here, "../install.sh"), join(here, "public/install.sh"));
 
-parts.SOURCE = OPEN ? '<a href="https://github.com/georgef-dev/evoker">GitHub</a>' : "";
+parts.SOURCE = '<a href="https://github.com/georgef-dev/evoker">GitHub</a>';
 
 // The home page.
 const [head, home] = read("src/home.html").split("<!-- page -->\n");
 write("index.html", {
-  ROOT: "", KIND: "home", ROOT_LOOK: ' data-look="dark"', HEAD: head, PAGE: fill(home), FOOT: `Evoker is early. ${OPEN ? "" : "There is nothing to download yet. "}The projects shown here are made up.`,
-  TOP: `<nav aria-label="Pages"><a href="api/index.html">Docs</a>${OPEN ? '<a href="api/install.html">Install</a>' : ""}${parts.SOURCE}</nav>`,
+  ROOT: "", KIND: "home", ROOT_LOOK: ' data-look="dark"', HEAD: head, PAGE: fill(home), FOOT: `Evoker is early. ${OPEN ? "" : "Downloads are only for testers so far. "}The projects shown here are made up.`,
+  TOP: `<nav aria-label="Pages"><a href="api/index.html">Docs</a><a href="api/install.html">Install</a>${GITHUB}</nav>`,
 });
 
 rmSync(join(here, "public/api"), { recursive: true, force: true });
 
 // The docs: what is in the side bar, in this order.
 const DOCS = {
-  "Get started": [["index", "Introduction"], ...(OPEN ? [["install", "Install"]] : []), ["first-add-on", "Your first add-on"]],
+  "Get started": [["index", "Introduction"], ["install", "Install"], ["first-add-on", "Your first add-on"]],
   "Guides": [["evoker-json", "evoker.json"], ["screens", "Cards and pages"], ["design", "Designing a page"], ["requests", "Making requests"], ["storing", "Storing data"], ["repositories", "Repositories"], ["programs", "Programs"], ["internet", "The internet"], ["permissions", "Permissions"]],
   "API reference": [["reference", "Overview"], ["events", "Events"], ["scalars", "Scalars"], ["thing", "Thing"]],
 };
@@ -170,7 +171,7 @@ every.forEach(({ file, title, group, body: ready, aside }, i) => {
     HEAD: `<title>${title === "Introduction" ? "Evoker docs" : `${title}${kind && ` (${kind})`} – Evoker docs`}</title>
 <meta name="description" content="${safe(lede)}">
 `,
-    TOP: '<span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>',
+    TOP: `<span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>${GITHUB}`,
     PAGE: `<div class="docs${group ? " made" : ""}">
 <nav class="side" aria-label="Docs"><details open><summary>${title}</summary><div>${from(side)}</div></details></nav>
 <main id="content">
