@@ -811,6 +811,9 @@ is your answer, in plain words, for the person who asked.
 - Say with `prove` what you checked, how, and what you did not check. Never claim more.
 - Publish nothing, buy nothing and contact nobody.
 - An add-on for Evoker is made as the tool `guide` says. Call it before you plan one.
+- Where a mistake would be dear (money, lost data, who gets in) and the danger is in the order of things
+  (several at once, a crash halfway), a formal model shows what tests miss. `guide` with about: model
+  says when it is worth it, and how. For most work it is not.
 ";
 
 fn work_prompt(
@@ -882,6 +885,9 @@ said last, in plain short words.
 - Read with `query` before you say how things stand. Never guess.
 - Use `ask` only for what is truly theirs to choose.
 - The answers of finished work show up in this chat by themselves.
+- A formal model proves a rule for every order of events. When they ask for one, or a mistake would be
+  dear and the danger is in the order of things, say in the work to make one, and tell them. Not for
+  screens, words or simple apps.
 - Evoker itself can be extended with add-ons: cards on the person's screen, things it stores, abilities
   for you, schedules. When they want Evoker to do something new, make a repository and start work that
   builds an add-on. Tell its agent to begin with the tool `guide`, which explains all of it, and to end

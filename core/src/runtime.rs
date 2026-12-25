@@ -106,6 +106,8 @@ pub fn command(
                 "shell_environment_policy.inherit=\"all\"".into(),
                 format!("mcp_servers.evoker.command={}", json!(evoker)),
                 "mcp_servers.evoker.args=[\"tools\"]".into(),
+                // Checking a model takes a while.
+                "mcp_servers.evoker.tool_timeout_sec=1800".into(),
                 "mcp_servers.evoker.env_vars=[\"EVOKER_SOCKET\"]".into(),
             ];
             if let Some(effort) = &agent.effort {

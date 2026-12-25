@@ -54,6 +54,7 @@ pub fn move_along(host: &Host) -> Result<()> {
             // Not lost and not tried forever: the person says.
             host.api.store().ask_held(
                 held.id,
+                held.round,
                 &format!("The change is done, but it could not go in: {error}"),
                 &[SEND_AGAIN, "Leave it out"],
                 "send",
@@ -67,12 +68,15 @@ fn step(host: &Host, held: &Held) -> Result<()> {
     let store = || host.api.store();
     match held.stage.as_str() {
         "CHECK" => {
-            if !git::has_line(&host.data, held.repository, &held.line)
-                || git::is_in(&host.data, held.repository, &held.line, MAIN)?
-            {
+            let line = format!("refs/heads/{}", held.line);
+            let tip = git::tip(&host.data, held.repository, &line);
+            let Some(tip) = tip
+                .filter(|tip| !git::is_in(&host.data, held.repository, tip, MAIN).unwrap_or(false))
+            else {
                 // It changed nothing.
                 return store().landed(held.id, None);
-            }
+            };
+            store().look_at(held.id, held.round, &tip)?;
             let needs = store().needs(held.id)?;
             let lacks = store().lacks(held.id, &needs.proof)?;
             if !lacks.is_empty() {
@@ -85,12 +89,12 @@ fn step(host: &Host, held: &Held) -> Result<()> {
                     })
                     .collect();
                 let why = format!("This may only go in with {}.", how.join(" and "));
-                return store().send_back(held.id, &why);
+                return store().send_back(held.id, held.round, &why);
             }
             if needs.reviewers.is_empty() {
-                return store().passed(held.id);
+                return store().passed(held.id, held.round);
             }
-            store().review(held.id, &needs.reviewers)
+            store().review(held.id, held.round, &needs.reviewers)
         }
         "REVIEW" => {
             let reviews = store().reviews(held.id)?;
@@ -100,6 +104,7 @@ fn step(host: &Host, held: &Held) -> Result<()> {
             if reviews.is_empty() || reviews.iter().any(|review| review.passes.is_none()) {
                 return store().ask_held(
                     held.id,
+                    held.round,
                     "Its review ended without a result.",
                     &["Take it as it is", "Stop it"],
                     "review",
@@ -116,7 +121,7 @@ fn step(host: &Host, held: &Held) -> Result<()> {
                      a finding is wrong, say why in your answer.\n\n{}",
                     findings.join("\n\n")
                 );
-                return store().send_back(held.id, &why);
+                return store().send_back(held.id, held.round, &why);
             }
             for review in &reviews {
                 store().prove(
@@ -127,9 +132,9 @@ fn step(host: &Host, held: &Held) -> Result<()> {
                     &review.said,
                 )?;
             }
-            store().passed(held.id)
+            store().passed(held.id, held.round)
         }
-        "PASSED" => store().passed(held.id),
+        "PASSED" => store().passed(held.id, held.round),
         "LAND" => land(host, held),
         _ => Ok(()),
     }
@@ -137,12 +142,15 @@ fn step(host: &Host, held: &Held) -> Result<()> {
 
 fn land(host: &Host, held: &Held) -> Result<()> {
     let id = held.repository;
+    let Some(tip) = held.tip.as_deref() else {
+        return refused("it was never looked at");
+    };
     let remote = host.api.store().remote(id)?;
     if let Some(remote) = &remote {
         sync(host, remote)?;
     }
     let _lock = host.repository(id);
-    let merged = git::merge(&host.data, id, MAIN, &held.line, &held.title)?;
+    let merged = git::merge(&host.data, id, MAIN, tip, &held.title)?;
     let commit = match merged {
         Merged::As(commit) => commit,
         Merged::Not(files) => {
@@ -151,11 +159,11 @@ fn land(host: &Host, held: &Held) -> Result<()> {
                  `git fetch && git merge origin/{MAIN}`, solve it, check your work again, commit and \
                  submit. It is in: {files}"
             );
-            return host.api.store().send_back(held.id, &why);
+            return host.api.store().send_back(held.id, held.round, &why);
         }
     };
     if let Some(remote) = remote.as_ref().filter(|one| one.sends == "PULL_REQUEST") {
-        let link = pull_request(host, remote, held)?;
+        let link = pull_request(host, remote, held, tip)?;
         return host.api.store().landed(held.id, Some(&link));
     }
     git::move_main(&host.data, id, &commit)?;
@@ -436,14 +444,14 @@ fn words(said: &Value) -> String {
 }
 
 /// Sends a branch and asks for it to be taken in. Said again, the same request has the new state.
-fn pull_request(host: &Host, remote: &Remote, held: &Held) -> Result<String> {
+fn pull_request(host: &Host, remote: &Remote, held: &Held, tip: &str) -> Result<String> {
     let login = login(host, &remote.url)?;
     let line = own_line(held.id);
     git::push(
         &host.data,
         remote.repository,
         &remote.url,
-        &format!("+refs/heads/{line}:refs/heads/{line}"),
+        &format!("+{tip}:refs/heads/{line}"),
         login.as_deref(),
     )?;
     let place = remote.url.trim_start_matches(GITHUB);

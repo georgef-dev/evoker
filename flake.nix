@@ -13,6 +13,8 @@
         name = "evoker";
         packages = with pkgs; [ cargo rustc clippy rustfmt nodejs git gitleaks tlaplus ]
           ++ lib.optional stdenv.hostPlatform.isLinux bubblewrap;
+        # Evoker checks formal models with this. A build keeps where it is.
+        EVOKER_TLC = "${pkgs.tlaplus}/bin/tlc";
         # The commit hook keeps secrets out.
         shellHook = ''
           if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then

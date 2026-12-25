@@ -33,6 +33,10 @@ pub struct Held {
     pub answer: String,
     pub repository: i64,
     pub line: String,
+    /// The version this is about.
+    pub tip: Option<String>,
+    /// What is decided counts only for the round it was looked at in: `core/tla/Landing.tla`.
+    pub round: i64,
 }
 
 /// One review of the round that runs.
@@ -50,7 +54,7 @@ impl Store {
         Ok(self
             .conn
             .prepare_cached(
-                "SELECT id, stage, title, coalesce(answer, ''), repository, line FROM work
+                "SELECT id, stage, title, coalesce(answer, ''), repository, line, tip, rounds FROM work
                   WHERE state = 'HELD' AND stage <> 'HOLD' ORDER BY id",
             )?
             .query_map([], |row| {
@@ -61,6 +65,8 @@ impl Store {
                     answer: row.get(3)?,
                     repository: row.get(4)?,
                     line: row.get(5)?,
+                    tip: row.get(6)?,
+                    round: row.get(7)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?)
@@ -86,11 +92,20 @@ impl Store {
         Ok(lacks)
     }
 
-    fn step(&mut self, work: i64, stage: &str, what: &str) -> Result<()> {
+    /// Notes which version is looked at from here on.
+    pub fn look_at(&mut self, work: i64, round: i64, tip: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE work SET tip = ? WHERE id = ? AND state = 'HELD' AND rounds = ?",
+            params![tip, work, round],
+        )?;
+        Ok(())
+    }
+
+    fn step(&mut self, work: i64, round: i64, stage: &str, what: &str) -> Result<()> {
         self.write(|tx| {
             let there = tx.execute(
-                "UPDATE work SET stage = ? WHERE id = ? AND state = 'HELD'",
-                params![stage, work],
+                "UPDATE work SET stage = ? WHERE id = ? AND state = 'HELD' AND rounds = ?",
+                params![stage, work, round],
             )?;
             if there > 0 {
                 record(tx, &Caller::Agent(Some(work)), what, "Work", work)?;
@@ -100,23 +115,28 @@ impl Store {
     }
 
     /// Its proof and its reviews are good: it goes in, or waits for a word.
-    pub fn passed(&mut self, work: i64) -> Result<()> {
+    pub fn passed(&mut self, work: i64, round: i64) -> Result<()> {
         if self.needs(work)?.hold {
-            self.step(work, "HOLD", "work.held")
+            self.step(work, round, "HOLD", "work.held")
         } else {
-            self.step(work, "LAND", "work.landing")
+            self.step(work, round, "LAND", "work.landing")
         }
     }
 
     /// Has other agents look at what some work changed.
-    pub fn review(&mut self, work: i64, by: &[i64]) -> Result<()> {
+    pub fn review(&mut self, work: i64, rounds: i64, by: &[i64]) -> Result<()> {
         self.write(|tx| {
-            let (ask, answer, title, rounds): (String, String, String, i64) = tx.query_row(
-                "SELECT ask, coalesce(answer, ''), title, rounds FROM work
-                  WHERE id = ? AND state = 'HELD'",
-                [work],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-            )?;
+            let found: Option<(String, String, String)> = tx
+                .query_row(
+                    "SELECT ask, coalesce(answer, ''), title FROM work
+                      WHERE id = ? AND state = 'HELD' AND rounds = ?",
+                    [work, rounds],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .optional()?;
+            let Some((ask, answer, title)) = found else {
+                return Ok(());
+            };
             let before: Option<String> = tx
                 .query_row(
                     "SELECT group_concat(answer, char(10)) FROM work
@@ -213,13 +233,13 @@ impl Store {
     }
 
     /// Has its agent go on. After some rounds the person is asked instead.
-    pub fn send_back(&mut self, work: i64, why: &str) -> Result<()> {
+    pub fn send_back(&mut self, work: i64, round: i64, why: &str) -> Result<()> {
         self.write(|tx| {
             let rounds: Option<i64> = tx
                 .query_row(
                     "UPDATE work SET back = ?, rounds = rounds + 1, state = 'WAITING', stage = NULL
-                      WHERE id = ? AND state = 'HELD' RETURNING rounds",
-                    params![why, work],
+                      WHERE id = ? AND state = 'HELD' AND rounds = ? RETURNING rounds",
+                    params![why, work, round],
                     |row| row.get(0),
                 )
                 .optional()?;
@@ -238,8 +258,23 @@ impl Store {
     }
 
     /// Asks the person what is to become of held work.
-    pub fn ask_held(&mut self, work: i64, text: &str, choices: &[&str], does: &str) -> Result<()> {
-        self.write(|tx| ask(tx, work, text, choices, does))
+    pub fn ask_held(
+        &mut self,
+        work: i64,
+        round: i64,
+        text: &str,
+        choices: &[&str],
+        does: &str,
+    ) -> Result<()> {
+        self.write(|tx| {
+            let there = tx
+                .prepare("SELECT 1 FROM work WHERE id = ? AND state = 'HELD' AND rounds = ?")?
+                .exists([work, round])?;
+            if !there {
+                return Ok(());
+            }
+            ask(tx, work, text, choices, does)
+        })
     }
 
     /// Its changes are in.

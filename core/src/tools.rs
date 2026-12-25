@@ -23,6 +23,8 @@ const MAX_FILE: u64 = 50 * 1024 * 1024;
 const MAX_ANSWER: usize = 60_000;
 /// How an add-on is made. An agent reads it before it makes one.
 const GUIDE: &str = include_str!("../../docs/add-ons.md");
+/// How a formal model is made, and when.
+const MODELS: &str = include_str!("../../docs/models.md");
 /// Asked by the relay, and no tool.
 const LIST: &str = "tools/list";
 
@@ -105,10 +107,17 @@ fn list() -> Value {
             "prove",
             "Says what you claim about your work and how you checked it. Say with NONE what you did not check.",
             json!({ "claim": text("In plain words"),
-                "how": { "type": "string", "enum": ["TESTS", "REVIEW", "MODEL", "NONE"] },
+                "how": { "type": "string", "enum": ["TESTS", "NONE"] },
                 "held": { "type": "boolean", "description": "Whether it turned out true. Leave it out when not checked" },
                 "evidence": text("What you ran or read, and what came out") }),
             &["claim", "how"]
+        ),
+        tool(
+            "check_model",
+            "Has Evoker check a formal model in your folder `tla`, and notes the proof if it holds. See `guide` with about: model.",
+            json!({ "name": text("Its name: tla/Name.tla, tla/Name.cfg and tla/Name.broken.cfg"),
+                "shows": text("The rule it shows, in one plain sentence") }),
+            &["name", "shows"]
         ),
         tool(
             "judge",
@@ -131,8 +140,8 @@ fn list() -> Value {
         ),
         tool(
             "guide",
-            "How to make an add-on, which gives Evoker itself something new: cards, pages, things it stores, abilities, schedules. Read it before you plan or build one.",
-            json!({}),
+            "How to make an add-on, which gives Evoker itself something new: cards, pages, things it stores, abilities, schedules. With about: model, how to make a formal model of a rule, and when that is worth it. Read it before you plan or build one.",
+            json!({ "about": { "type": "string", "enum": ["add-on", "model"] } }),
             &[]
         ),
         tool(
@@ -195,6 +204,12 @@ fn pass_on(socket: &Path, params: &Value) -> Result<Answer> {
     let with = params["arguments"].clone();
     let file = match tool.as_str() {
         "submit" => Some(bundle()?),
+        "check_model" => {
+            let name = with["name"].as_str().unwrap_or_default();
+            let folder = Path::new(crate::models::FOLDER);
+            let model = crate::models::read_one(folder, name)?;
+            Some(serde_json::to_vec(&model)?)
+        }
         "attach" => {
             let path = with["path"].as_str().unwrap_or_default();
             let mut content = Vec::new();
@@ -373,8 +388,10 @@ impl Desk {
             }
             "prove" => {
                 let how = needed("how")?;
-                if !["TESTS", "REVIEW", "MODEL", "NONE"].contains(&how) {
-                    return refused("how is TESTS, REVIEW, MODEL or NONE");
+                if !["TESTS", "NONE"].contains(&how) {
+                    return refused(
+                        "how is TESTS or NONE. Reviews and models are noted by Evoker itself: a model with `check_model`",
+                    );
                 }
                 let held = call.with["held"].as_bool().filter(|_| how != "NONE");
                 self.host.api.store().prove(
@@ -427,6 +444,26 @@ impl Desk {
                 }
                 Ok(all.to_string())
             }
+            "check_model" => {
+                let work = self.mine()?;
+                let shows = needed("shows")?;
+                let model: crate::models::Model = serde_json::from_slice(&file()?)?;
+                match crate::models::check(&model, crate::models::Place::Boxed)? {
+                    crate::models::Outcome::Holds { states } => {
+                        let found = format!(
+                            "The model {} holds in each of {states} states, and fails with its protection left out.",
+                            model.name
+                        );
+                        self.host
+                            .api
+                            .store()
+                            .prove(work, shows, "MODEL", Some(true), &found)?;
+                        Ok(format!("{found} Noted as proof."))
+                    }
+                    crate::models::Outcome::Fails(why) => refused(why),
+                }
+            }
+            "guide" if text("about") == Some("model") => Ok(MODELS.into()),
             "guide" => Ok(GUIDE.into()),
             "offer_add_on" => {
                 let given = call.with["repository"].as_i64();
