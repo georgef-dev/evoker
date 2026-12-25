@@ -1,6 +1,8 @@
 //! What Evoker keeps, in one SQLite database.
 
 mod add_ons;
+mod back;
+mod notify;
 mod settings;
 mod sign_in;
 mod work;
@@ -8,7 +10,9 @@ mod work;
 use std::path::Path;
 
 pub use add_ons::{Installed, Rule};
+pub use notify::{Note, Push};
 pub use settings::Waits;
+pub(crate) use work::person;
 pub use work::{Agent, Due, Outcome, Turn};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
@@ -25,12 +29,13 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 5] = [
+const MIGRATIONS: [&str; 6] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
     include_str!("../devices.sql"),
     include_str!("../spending.sql"),
+    include_str!("../notify.sql"),
 ];
 
 pub struct Store {
@@ -124,17 +129,22 @@ impl Store {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let done: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        let done = usize::try_from(done).unwrap_or(usize::MAX);
-        let Some(ahead) = MIGRATIONS.get(done..) else {
-            return refused("a newer Evoker wrote this database");
-        };
-        for migration in ahead {
+        for migration in Self::check_version(&tx)? {
             tx.execute_batch(migration)?;
         }
         tx.pragma_update(None, "user_version", MIGRATIONS.len() as i64)?;
         tx.commit()?;
         Ok(Store { conn })
+    }
+
+    /// What is still to be done to a database to bring it here.
+    pub fn check_version(conn: &Connection) -> Result<&'static [&'static str]> {
+        let done: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        let done = usize::try_from(done).unwrap_or(usize::MAX);
+        match MIGRATIONS.get(done..) {
+            Some(ahead) => Ok(ahead),
+            None => refused("a newer Evoker wrote this database"),
+        }
     }
 
     /// Reads one thing for a caller. Every way through the API to a thing goes through here or

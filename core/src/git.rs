@@ -34,6 +34,11 @@ fn run(dir: &Path, args: &[&str]) -> Result<Vec<u8>> {
             "core.hooksPath=/dev/null",
             "-c",
             "transfer.fsckObjects=true",
+            // Backups link objects, and rely on none being taken away.
+            "-c",
+            "gc.auto=0",
+            "-c",
+            "maintenance.auto=false",
         ])
         .args([
             "-c",
@@ -68,6 +73,13 @@ pub fn create(data: &Path, id: i64) -> Result<()> {
         &["update-ref", &format!("refs/heads/{MAIN}"), &first],
     )?;
     Ok(())
+}
+
+/// Gives a repository from elsewhere the settings of one Evoker made, and no hooks.
+pub fn plain_settings(path: &Path) -> Result<()> {
+    let _ = std::fs::remove_dir_all(path.join("hooks"));
+    let settings = "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = true\n";
+    Ok(crate::private::write(&path.join("config"), settings)?)
 }
 
 /// Makes it, if it was only named so far.

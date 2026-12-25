@@ -90,7 +90,7 @@ fn with_keys(text: &str, host: &str, keys: &[Key]) -> Result<Option<String>> {
     Ok(Some(text))
 }
 
-pub fn fetch(asked: &Fetch, sites: &[String], keys: &[Key]) -> Result<Value> {
+fn agent() -> ureq::Agent {
     let config = Config::builder()
         .https_only(true)
         .http_status_as_error(false)
@@ -100,7 +100,34 @@ pub fn fetch(asked: &Fetch, sites: &[String], keys: &[Key]) -> Result<Value> {
         .timeout_global(Some(TIME))
         .user_agent("Evoker")
         .build();
-    let agent = ureq::Agent::with_parts(config, DefaultConnector::default(), Outside::default());
+    ureq::Agent::with_parts(config, DefaultConnector::default(), Outside::default())
+}
+
+/// Sends something to an address on the internet, and gives the status with the beginning of what
+/// it answered.
+pub fn post(url: &str, headers: &[(&str, String)], body: &[u8]) -> Result<(u16, String)> {
+    let host = host_of(url)?;
+    let mut request = agent().post(url);
+    for (name, value) in headers {
+        request = request.header(*name, value);
+    }
+    let mut answer = request
+        .send(body)
+        .map_err(|error| Error::Refused(format!("{host}: {error}")))?;
+    let mut said = Vec::new();
+    answer
+        .body_mut()
+        .as_reader()
+        .take(300)
+        .read_to_end(&mut said)?;
+    Ok((
+        answer.status().as_u16(),
+        String::from_utf8_lossy(&said).into_owned(),
+    ))
+}
+
+pub fn fetch(asked: &Fetch, sites: &[String], keys: &[Key]) -> Result<Value> {
+    let agent = agent();
     let mut method = asked
         .method
         .as_deref()

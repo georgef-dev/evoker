@@ -1,6 +1,6 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { listen, type Me, me as readMe, onChange, SignedOut } from "./api";
+import { listen, type Me, me as readMe, onChange, own, SignedOut } from "./api";
 import { Canvas } from "./Canvas";
 import { Agents } from "./Agents";
 import { Bar } from "./Bar";
@@ -44,6 +44,18 @@ function App() {
     void renew().then(() => listen(setThere));
     return onChange(() => void renew());
   }, []);
+  // No notifications while the person looks at a page.
+  useEffect(() => {
+    if (!me) return;
+    const tell = () => void own({ do: "there", there: document.visibilityState === "visible" }).catch(() => undefined);
+    const again = setInterval(() => document.visibilityState === "visible" && tell(), 20_000);
+    tell();
+    document.addEventListener("visibilitychange", tell);
+    return () => {
+      clearInterval(again);
+      document.removeEventListener("visibilitychange", tell);
+    };
+  }, [!me]);
   if (out) {
     return <main class="out"><p class="logo"><Logo /></p>
       <p>You are not signed in on this device. On the computer Evoker runs on, make a link with <code>evoker invite your-name</code> and open it here.</p></main>;

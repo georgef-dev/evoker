@@ -209,7 +209,32 @@ pub fn core(mutation: Object, core: &Core) -> Object {
 fn managing(mutation: Object, core: &Core) -> Object {
     let (of_stop, of_rule, of_wake, of_new) =
         (core.clone(), core.clone(), core.clone(), core.clone());
+    let of_notify = core.clone();
     mutation
+        .field(
+            Field::new("notify", TypeRef::named_nn(TypeRef::BOOLEAN), move |ctx| {
+                let core = of_notify.clone();
+                FieldFuture::new(async move {
+                    let text = |name: &str| -> std::result::Result<String, async_graphql::Error> {
+                        match ctx.args.get(name).filter(|v| !v.is_null()) {
+                            Some(text) => Ok(text.string()?.into()),
+                            None => Ok(String::new()),
+                        }
+                    };
+                    let caller = &asking(&ctx)?.caller;
+                    let sent = core.store().notify(
+                        caller,
+                        &text("title")?,
+                        &text("text")?,
+                        &text("open")?,
+                    )?;
+                    Ok(Some(Value::from(sent)))
+                })
+            })
+            .argument(InputValue::new("title", TypeRef::named_nn(TypeRef::STRING)))
+            .argument(InputValue::new("text", TypeRef::named(TypeRef::STRING)))
+            .argument(InputValue::new("open", TypeRef::named(TypeRef::STRING))),
+        )
         .field(
             Field::new("stopWork", TypeRef::named_nn("Work"), move |ctx| {
                 let core = of_stop.clone();

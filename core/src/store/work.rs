@@ -543,7 +543,7 @@ fn left_by_rule(tx: &Transaction, work: i64) -> Result<Option<i64>> {
     )?)
 }
 
-pub(super) fn person(by: &Caller) -> Result<()> {
+pub(crate) fn person(by: &Caller) -> Result<()> {
     match by {
         Caller::Person(_) => Ok(()),
         _ => refused(format!("only a person may do this, not {by}")),

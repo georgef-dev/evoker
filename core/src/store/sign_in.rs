@@ -22,7 +22,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn hash(secret: &str) -> String {
+pub(super) fn hash(secret: &str) -> String {
     hex(ring::digest::digest(&ring::digest::SHA256, secret.as_bytes()).as_ref())
 }
 
@@ -96,13 +96,16 @@ impl Store {
         Ok(self
             .conn
             .prepare(
-                "SELECT substr(hash, 1, 16), device, seen_at, hash = ?2 FROM sign_ins
+                "SELECT substr(hash, 1, 16), device, seen_at, hash = ?2, (SELECT kinds FROM pushes WHERE sign_in = hash)
+                   FROM sign_ins
                   WHERE person = ?1 AND NOT once AND until > unixepoch()
                   ORDER BY hash = ?2 DESC, seen_at DESC",
             )?
             .query_map(params![person, hash(secret)], |row| {
                 Ok(json!({ "id": row.get::<_, String>(0)?, "name": row.get::<_, Option<String>>(1)?,
-                    "seenAt": row.get::<_, Option<i64>>(2)?, "here": row.get::<_, bool>(3)? }))
+                    "seenAt": row.get::<_, Option<i64>>(2)?, "here": row.get::<_, bool>(3)?,
+                    "kinds": row.get::<_, Option<String>>(4)?
+                        .and_then(|kinds| serde_json::from_str::<Value>(&kinds).ok()) }))
             })?
             .collect::<rusqlite::Result<_>>()?)
     }

@@ -3,13 +3,16 @@
 pub mod add_on;
 pub mod api;
 pub mod attempt;
+pub mod backup;
 pub mod caller;
+pub mod chores;
 pub mod engine;
 pub mod error;
 pub mod git;
 pub mod host;
 pub mod outside;
 pub mod private;
+pub mod push;
 pub mod runtime;
 pub mod sandbox;
 pub mod shape;

@@ -100,12 +100,24 @@ export interface Me {
   settings: Record<string, number | string | null>;
   spent: { day: number; week: number };
   allowance: { hours: Window | null; week: Window | null } | null;
-  devices: { id: string; name: string | null; seenAt: number | null; here: boolean }[];
+  devices: { id: string; name: string | null; seenAt: number | null; here: boolean; kinds: string[] | null }[];
+  pushKey: string;
   version: string; addOns: AddOn[]; name: string; theme: string; canvas: Record<string, unknown> }
 export async function me(): Promise<Me> {
   const answer = await fetch("/me", { headers });
   if (answer.status === 401) throw new SignedOut("Sign in first");
   return answer.json();
+}
+
+export interface Backup { id: string; at: number; why: "asked" | "file" | "time" | "update" | "addOn" | "goingBack"; bytes: number }
+export async function backups(): Promise<{ all: Backup[]; failed: string | null }> {
+  const answer = await fetch("/backups", { headers });
+  if (!answer.ok) throw new Error("That did not work");
+  return answer.json();
+}
+export async function addBackup(file: File) {
+  const answer = await fetch("/backups", { method: "POST", headers: { ...headers, "content-type": "application/gzip" }, body: file });
+  if (!answer.ok) throw new Error((await answer.json().catch(() => ({}))).error ?? "That did not work");
 }
 
 /** A link that signs another device in, once. */

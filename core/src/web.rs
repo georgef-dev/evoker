@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use async_graphql::futures_util::StreamExt;
 use axum::Router;
-use axum::extract::{Json, Path, State};
+use axum::extract::{DefaultBodyLimit, Json, Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -38,6 +38,13 @@ pub fn router(host: Arc<Host>, open: bool) -> Router {
         .route("/own", post(own))
         .route("/me", get(me))
         .route("/invite", post(invite))
+        .route(
+            "/backups",
+            get(backups)
+                .post(add_backup)
+                .layer(DefaultBodyLimit::disable()),
+        )
+        .route("/backups/{id}", get(backup))
         .route("/artifacts/{id}", get(artifact))
         .route("/repositories/{id}", get(repository))
         .fallback(get(screen))
@@ -174,6 +181,26 @@ enum Own {
         name: String,
         cents: Option<i64>,
     },
+    /// Has this device told of some kinds of things.
+    Notify {
+        endpoint: String,
+        key: String,
+        auth: String,
+        kinds: Vec<String>,
+    },
+    NotifyNoMore,
+    TryNotify,
+    /// A page is in front of the person, or no longer.
+    There {
+        there: bool,
+    },
+    MakeBackup,
+    RemoveBackup {
+        id: String,
+    },
+    GoBack {
+        id: String,
+    },
     RemoveAddOn {
         name: String,
         things: bool,
@@ -193,6 +220,44 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
     };
     // These make the API anew, which takes the store by itself.
     match &own {
+        Own::There { there } => {
+            server
+                .host
+                .seen(secret(&headers).unwrap_or_default(), *there);
+            return answer(Ok(()));
+        }
+        Own::TryNotify => {
+            let (host, secret) = (
+                server.host.clone(),
+                secret(&headers).unwrap_or_default().to_owned(),
+            );
+            return slowly(move || {
+                let push = host.api.store().push_of(&secret)?;
+                let note = crate::store::Note {
+                    kind: "needs",
+                    title: "This is how it looks".into(),
+                    text: "Evoker tells you here when it needs you.".into(),
+                    open: "/".into(),
+                    name: "try".into(),
+                };
+                crate::push::send(&host, &push, &note)
+            })
+            .await;
+        }
+        Own::MakeBackup => {
+            let host = server.host.clone();
+            return slowly(move || {
+                crate::backup::make(&host.data, crate::backup::Why::Asked).map(drop)
+            })
+            .await;
+        }
+        Own::RemoveBackup { id } => {
+            return answer(crate::backup::remove(&server.host.data, &by, id));
+        }
+        Own::GoBack { id } => {
+            let (host, id) = (server.host.clone(), id.clone());
+            return slowly(move || crate::backup::restore(&host, &by, &id)).await;
+        }
         Own::SwitchAddOn { name, on } => return answer(server.host.switch(&by, name, *on)),
         Own::RemoveAddOn { name, things } => {
             return answer(server.host.uninstall(&by, name, *things));
@@ -219,7 +284,13 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
             name,
             value,
         } => store.set_key(&by, &add_on, &name, &value),
-        Own::SwitchAddOn { .. } | Own::RemoveAddOn { .. } => Ok(()),
+        Own::SwitchAddOn { .. }
+        | Own::RemoveAddOn { .. }
+        | Own::MakeBackup
+        | Own::TryNotify
+        | Own::There { .. }
+        | Own::RemoveBackup { .. }
+        | Own::GoBack { .. } => Ok(()),
         Own::LimitAddOn { name, cents } => store.limit_add_on(&by, &name, cents),
         Own::Answer { question, answer } => store.answer(&by, question, &answer),
         Own::StopWork { id } => store.stop_work(&by, id),
@@ -250,6 +321,22 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
             leads,
             retired,
         ),
+        Own::Notify {
+            endpoint,
+            key,
+            auth,
+            kinds,
+        } => {
+            let push = crate::store::Push {
+                sign_in: String::new(),
+                endpoint,
+                key,
+                auth,
+                kinds,
+            };
+            store.set_push(secret(&headers).unwrap_or_default(), Some(&push))
+        }
+        Own::NotifyNoMore => store.set_push(secret(&headers).unwrap_or_default(), None),
         Own::Set { name, value } => store.change_setting(&by, &name, &value),
         Own::SignOutDevice { id } => store.sign_out_device(&by, &id),
         Own::SetTheme { theme } => store.set(&by, &personal(&by, "theme"), &theme),
@@ -263,6 +350,116 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         Own::SignOut => store.sign_out(secret(&headers).unwrap_or_default()),
     };
     answer(done)
+}
+
+/// Does what takes a while, beside the rest.
+async fn slowly(what: impl FnOnce() -> Result<()> + Send + 'static) -> Response {
+    let done = tokio::task::spawn_blocking(what).await;
+    answer(done.unwrap_or_else(|error| Err(Error::Refused(error.to_string()))))
+}
+
+async fn backups(State(server): State<Server>, headers: HeaderMap) -> Response {
+    if let Err(refused) = server.own_page(&headers) {
+        return refused;
+    }
+    let failed = server
+        .host
+        .no_backup
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    match crate::backup::list(&server.host.data) {
+        Ok(all) => Json(json!({ "failed": failed, "all": all })).into_response(),
+        Err(error) => answer(Err(error)),
+    }
+}
+
+/// One as a file.
+async fn backup(
+    State(server): State<Server>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    let by = match server.person(&headers) {
+        Ok(by) => by,
+        Err(refused) => return refused,
+    };
+    let (host, name) = (server.host.clone(), format!("evoker-{id}.tar.gz"));
+    let packed =
+        tokio::task::spawn_blocking(move || crate::backup::pack(&host.data, &by, &id)).await;
+    let file = match packed {
+        Ok(Ok(file)) => file,
+        Ok(Err(error)) => return answer(Err(error)),
+        Err(error) => return answer(Err(Error::Refused(error.to_string()))),
+    };
+    let size = file.metadata().map(|meta| meta.len()).unwrap_or_default();
+    let pieces = async_graphql::futures_util::stream::unfold(file, |mut file| async move {
+        let mut piece = vec![0; 256 * 1024];
+        match std::io::Read::read(&mut file, &mut piece) {
+            Ok(0) => None,
+            Ok(read) => {
+                piece.truncate(read);
+                Some((Ok::<_, std::io::Error>(piece), file))
+            }
+            Err(error) => Some((Err(error), file)),
+        }
+    });
+    (
+        [
+            (header::CONTENT_TYPE, "application/gzip".to_owned()),
+            (header::CONTENT_LENGTH, size.to_string()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{name}\""),
+            ),
+        ],
+        axum::body::Body::from_stream(pieces),
+    )
+        .into_response()
+}
+
+async fn add_backup(
+    State(server): State<Server>,
+    headers: HeaderMap,
+    body: axum::body::Body,
+) -> Response {
+    let by = match server.own_page(&headers) {
+        Ok(by) => by,
+        Err(refused) => return refused,
+    };
+    let file = match keep_body(&server.host.data, body, u64::MAX).await {
+        Ok(file) => file,
+        Err(error) => return answer(Err(error)),
+    };
+    let host = server.host.clone();
+    slowly(move || {
+        let file = std::io::BufReader::new(file.reopen()?);
+        crate::backup::unpack(&host.data, &by, file).map(drop)
+    })
+    .await
+}
+
+/// What a page sends, as a file.
+async fn keep_body(
+    data: &std::path::Path,
+    body: axum::body::Body,
+    most: u64,
+) -> Result<tempfile::NamedTempFile> {
+    let mut file = tempfile::NamedTempFile::new_in(data)?;
+    let mut pieces = body.into_data_stream();
+    let mut size = 0;
+    while let Some(piece) = pieces.next().await {
+        let piece = piece.map_err(|_| Error::Refused("it did not arrive whole".into()))?;
+        size += piece.len() as u64;
+        if size > most {
+            return Err(Error::Refused(format!(
+                "it may have at most {} MB",
+                most / 1024 / 1024
+            )));
+        }
+        std::io::Write::write_all(&mut file, &piece)?;
+    }
+    Ok(file)
 }
 
 fn answer(done: Result<()>) -> Response {
@@ -355,7 +552,8 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
         Ok(by) => by,
         Err(refused) => return refused,
     };
-    let store = server.api.store();
+    let mut store = server.api.store();
+    let push_key = crate::push::public_key(&mut store).ok();
     if let Some(secret) = secret(&headers) {
         let _ = store.here(secret, &device(&headers));
     }
@@ -406,6 +604,7 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "spent": { "day": store.spent_lately()?.0, "week": store.spent_lately()?.1 },
             "waits": store.waits()?.map(crate::store::Waits::name),
             "devices": store.devices(&by, secret(&headers).unwrap_or_default())?,
+            "pushKey": push_key,
             "version": env!("CARGO_PKG_VERSION"),
             "canvas": { "phone": cards("phone")?, "wide": cards("wide")? },
         }))

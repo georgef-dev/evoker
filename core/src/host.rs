@@ -7,6 +7,7 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -35,6 +36,23 @@ pub struct Host {
     awake: Mutex<HashSet<String>>,
     /// One run at a time for each add-on.
     turns: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    /// Nothing begins, and what runs ends, while a person goes back to a backup.
+    resting: AtomicBool,
+    /// How many turns of agents run.
+    pub running: AtomicUsize,
+    /// Why the last backup was not made.
+    pub no_backup: Mutex<Option<String>>,
+    /// Which devices have a page of Evoker in front of a person, and since when that is known.
+    pub(crate) there: Mutex<HashMap<String, Instant>>,
+}
+
+/// While it lives, nothing runs.
+pub struct Rest<'a>(&'a Host);
+
+impl Drop for Rest<'_> {
+    fn drop(&mut self) {
+        self.0.resting.store(false, Ordering::Relaxed);
+    }
 }
 
 impl Host {
@@ -48,7 +66,31 @@ impl Host {
             pretend_web: None,
             awake: Mutex::default(),
             turns: Mutex::default(),
+            resting: AtomicBool::new(false),
+            running: AtomicUsize::new(0),
+            no_backup: Mutex::default(),
+            there: Mutex::default(),
         })
+    }
+
+    pub fn is_resting(&self) -> bool {
+        self.resting.load(Ordering::Relaxed)
+    }
+
+    /// Lets everything that runs end, and nothing begin.
+    pub fn rest(&self) -> Result<Rest<'_>> {
+        if self.resting.swap(true, Ordering::Relaxed) {
+            return refused("it is already going back to a backup");
+        }
+        let rest = Rest(self);
+        let until = Instant::now() + Duration::from_secs(40);
+        while self.running.load(Ordering::Relaxed) > 0 || !self.awake().is_empty() {
+            if Instant::now() > until {
+                return refused("something still runs: try again in a minute");
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        Ok(rest)
     }
 
     pub fn folder(&self, add_on: &Installed) -> PathBuf {
@@ -91,6 +133,9 @@ impl Host {
             all.push(add_on.manifest);
         }
         self.api.check(&all)?;
+        if on {
+            self.back_up_first()?;
+        }
         self.api.store().switch(by, name, on)?;
         self.api.reload()
     }
@@ -140,12 +185,35 @@ impl Host {
     pub fn install(&self, by: &Caller, repository: i64, commit: &str) -> Result<()> {
         let manifest = self.read(repository, commit)?;
         let text = crate::git::read(&self.data, repository, commit, MANIFEST)?;
-        let to = self.data.join("add-ons").join(&manifest.name).join(commit);
-        if !to.exists() {
-            crate::git::unpack(&self.data, repository, commit, &to)?;
-        }
+        self.unpack(&manifest.name, repository, commit)?;
+        self.back_up_first()?;
         self.api.store().install(by, &text, repository, commit)?;
         self.api.reload()
+    }
+
+    /// An add-on that is let in may change much, so how it was before is kept, if the person wants.
+    fn back_up_first(&self) -> Result<()> {
+        if self.api.store().number("backup.addOns")? != Some(0) {
+            crate::backup::make(&self.data, crate::backup::Why::AddOn)?;
+        }
+        Ok(())
+    }
+
+    fn unpack(&self, name: &str, repository: i64, commit: &str) -> Result<()> {
+        let to = self.data.join("add-ons").join(name).join(commit);
+        if to.exists() {
+            return Ok(());
+        }
+        crate::git::unpack(&self.data, repository, commit, &to)
+    }
+
+    /// Puts the files of all that is installed where they belong, if they are not there.
+    pub fn unpack_add_ons(&self) -> Result<()> {
+        let all = self.api.store().add_ons()?;
+        for one in all {
+            self.unpack(&one.manifest.name, one.repository, &one.version)?;
+        }
+        Ok(())
     }
 
     /// Wakes the programs that have something to hear. One that is awake is told when it has ended.
@@ -364,6 +432,7 @@ pub fn in_words(want: &crate::add_on::Want) -> String {
         "work.steer" => "stop work it did not start".into(),
         "repositories.read" => "see everything you have made".into(),
         "agents.read" => "see your agents".into(),
+        "notify" => "send you notifications".into(),
         "network" if want.sites.iter().any(|site| site == "*") => {
             "reach any site on the internet, and send it what it knows".into()
         }

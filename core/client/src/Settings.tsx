@@ -1,8 +1,10 @@
 // Everything about Evoker itself that is the person's to set. Agents have a screen of their own.
 import { useEffect, useState } from "preact/hooks";
 import { type AddOn, invite, type Me, own } from "./api";
+import { Backups } from "./Backups";
 import { Bar } from "./Bar";
 import { Group, Kept, Row, useKeep } from "./fields";
+import { Notify } from "./Notify";
 import { Do, money, when } from "./parts";
 import { themes } from "./themes";
 
@@ -19,8 +21,10 @@ export function Settings({ me, renew, at }: Screen & { at: string }) {
         {!me.addOns.length && <Row title="None yet" about="Ask for something new in the chat, and Evoker builds it." />}
         {me.addOns.map((addOn) => <AddOnRow key={addOn.name} addOn={addOn} renew={renew} />)}
       </Group>
+      <Notify me={me} renew={renew} />
       <Look me={me} renew={renew} />
       <Devices me={me} renew={renew} />
+      <Backups me={me} renew={renew} />
       <p class="meta about">Evoker {me.version}{me.name && ` · Signed in as ${me.name}`}</p>
     </main>
   );

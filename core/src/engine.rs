@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
@@ -25,7 +25,6 @@ const END_TIME: Duration = Duration::from_secs(10);
 pub struct Engine {
     host: Arc<Host>,
     stopping: AtomicBool,
-    running: AtomicUsize,
 }
 
 impl Engine {
@@ -35,12 +34,15 @@ impl Engine {
         let engine = Arc::new(Engine {
             host,
             stopping: AtomicBool::new(false),
-            running: AtomicUsize::new(0),
         });
         std::thread::spawn({
             let engine = engine.clone();
             move || {
                 while !engine.stopping.load(Ordering::Relaxed) {
+                    if engine.host.is_resting() {
+                        std::thread::sleep(LOOK_EVERY);
+                        continue;
+                    }
                     if let Err(error) = engine.look().and_then(|()| engine.host.look()) {
                         eprintln!("evoker: {error}");
                     }
@@ -55,7 +57,7 @@ impl Engine {
     pub fn stop(&self) {
         self.stopping.store(true, Ordering::Relaxed);
         let until = Instant::now() + Duration::from_secs(20);
-        while self.running.load(Ordering::Relaxed) > 0 && Instant::now() < until {
+        while self.host.running.load(Ordering::Relaxed) > 0 && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -64,12 +66,17 @@ impl Engine {
         loop {
             let turn = {
                 let mut store = self.host.api.store();
+                if self.host.is_resting() {
+                    return Ok(());
+                }
                 let Some(due) = store.due()? else {
                     return Ok(());
                 };
-                store.begin(due)?
+                // Counted while nobody else can look.
+                let turn = store.begin(due)?;
+                self.host.running.fetch_add(1, Ordering::Relaxed);
+                turn
             };
-            self.running.fetch_add(1, Ordering::Relaxed);
             let engine = self.clone();
             std::thread::spawn(move || {
                 let mut end = End::default();
@@ -85,7 +92,7 @@ impl Engine {
                 if let Err(error) = ended {
                     eprintln!("evoker: turn {}: {error}", turn.id);
                 }
-                engine.running.fetch_sub(1, Ordering::Relaxed);
+                engine.host.running.fetch_sub(1, Ordering::Relaxed);
             });
         }
     }
@@ -232,6 +239,7 @@ impl Engine {
                 Err(RecvTimeoutError::Timeout) => {}
             }
             if self.stopping.load(Ordering::Relaxed)
+                || self.host.is_resting()
                 || self.host.api.store().is_stopped(turn.work)?
             {
                 return Ok(Outcome::Stopped);

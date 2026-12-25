@@ -63,6 +63,7 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
 | `agents.read` | See the agents, and choose who does work it starts |
 | `rules.set` | Set limits for all work about one of its things |
 | `network` | Reach the `sites` it names, from its program. See "The internet" |
+| `notify` | Send notifications to the person's devices, with `notify` |
 | `<add-on>.read` | Read what another add-on stores |
 
 ## The API
@@ -101,6 +102,7 @@ newRepository(name: "small-letters", about: "One line"): ID!
 setRule(about: { type: "notes_Note", id: 3 }, limitCents: 5000, atOnce: 2): Boolean!
 wakeAt(name: "every-morning", at: "2027-01-31T08:00:00Z"): Boolean!
 say(text: String!): ID!
+notify(title: "Rain at five", text: "Take a coat", open: "/today"): Boolean!
 ```
 
 - **Work** is `WAITING`, `WORKING`, `ASKING` (the person is asked something), `DONE`, `FAILED` or
@@ -113,6 +115,9 @@ say(text: String!): ID!
   parts, may cost `limitCents` in all, and at most `atOnce` agents do it at a time. The rest waits. Work
   over the limit ends as `FAILED` and says so. Set the rule before you start the work. For something that
   runs again and again, store each run as a thing of its own, and set the rule on that.
+- **A notification** goes to the devices the person chose, and only while Evoker is not open in front of
+  them. `open` is a path of one of your pages. It gives `false` when no device takes any. Send one only for
+  what the person would want to be interrupted for: more than 20 an hour are refused.
 - **An agent's answer is text.** When you need something structured from an agent, give it an ability
   to hand it in with, such as `notes_keep`, and tell it in `ask` to use that. Check what it gives: the
   program may refuse with a reason, and the agent tries again.

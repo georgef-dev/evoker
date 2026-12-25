@@ -9,7 +9,7 @@ use crate::error::{Result, refused};
 use crate::runtime::Runtime;
 
 /// The numbers: a name, the least and most, and what holds when nothing is set.
-const NUMBERS: [(&str, i64, i64, Option<i64>); 5] = [
+const NUMBERS: [(&str, i64, i64, Option<i64>); 7] = [
     // The most one piece of work may cost before it asks, in cents.
     ("limit.work", 1, 10_000_000, Some(2500)),
     // The most one answer in the chat may cost.
@@ -20,6 +20,10 @@ const NUMBERS: [(&str, i64, i64, Option<i64>); 5] = [
     ("allowance.keep", 1, 95, None),
     // How long an agent may go on at a stretch, in minutes.
     ("time.work", 5, 24 * 60, Some(180)),
+    // A backup every so many hours. 0 makes none.
+    ("backup.hours", 0, 30 * 24, Some(24)),
+    // Whether to make one before an add-on is installed or switched on.
+    ("backup.addOns", 0, 1, Some(1)),
 ];
 /// What every agent is told.
 const NOTE: &str = "note";
@@ -40,7 +44,7 @@ impl Store {
         self.keep(name, value)
     }
 
-    fn keep(&mut self, name: &str, value: &str) -> Result<()> {
+    pub(crate) fn keep(&mut self, name: &str, value: &str) -> Result<()> {
         self.conn.execute(
             "INSERT INTO settings VALUES (?1, ?2) ON CONFLICT DO UPDATE SET value = ?2",
             [name, value],

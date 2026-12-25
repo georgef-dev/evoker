@@ -109,6 +109,9 @@ fn run(cli: Cli) -> Result<()> {
         return evoker::attempt::run(&folder, port, agent, web);
     }
     evoker::private::create_dir_all(&cli.data)?;
+    if let Command::Serve { .. } = cli.command {
+        evoker::backup::before_update(&cli.data)?;
+    }
     let mut store = Store::open(&cli.data.join("evoker.db"))?;
     // Whoever can run this has the host, and all of Evoker with it.
     let host = Caller::Person(0);
@@ -143,6 +146,8 @@ fn run(cli: Cli) -> Result<()> {
             }
             let host = Arc::new(Host::new(api, &cli.data, None)?);
             let engine = Engine::start(host.clone())?;
+            evoker::chores::start(host.clone());
+            evoker::push::start(host.clone());
             tokio::runtime::Runtime::new()?.block_on(async {
                 let listener = tokio::net::TcpListener::bind(&listen).await?;
                 eprintln!("evoker: on http://{listen}");
