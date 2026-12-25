@@ -5,7 +5,7 @@
 
 body { padding: var(--space-4); background: var(--panel); }
 body::before { content: none; }
-html[data-in="page"] body { max-width: 60rem; margin-inline: auto; padding: 0 var(--gutter) var(--space-8); background: var(--page); }
+html[data-in="page"] body { max-width: 60rem; margin-inline: auto; padding: var(--space-5) var(--gutter) var(--space-8); background: var(--page); }
 html[data-in="page"] { background: var(--page); }
 html[data-in="page"] h2 { margin-top: var(--section); }
 h2 { margin-bottom: var(--space-3); color: var(--ink); font-size: var(--text-l); font-weight: 650; }
