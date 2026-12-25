@@ -22,7 +22,8 @@ chooses which agents and how many.
 | Part | What it does |
 | --- | --- |
 | **Chat** | The one place to say anything, with files and pictures, and where answers and questions come back |
-| **Agents** | One entry for each model: its account, its effort, and how many may work at once |
+| **Connectors** | What offers models: Claude Code, Codex, Pi, a service with an API token, or one of your own such as Ollama. Signed in as Evoker's computer is, or with a token |
+| **Agents** | Somebody with a name who uses a model of a connector: its effort, and how many things it may do at once |
 | **Building** | Agents work in a sandbox, each on a copy of its own. What they make lives in a repository of its own |
 | **What you've made** | A plain list of your repositories. Bring in one you have on GitHub: changes go back as pull requests, right away, or not at all |
 | **Proof** | Checks, a review by another agent, and [formal models](models.md) that Evoker checks itself |

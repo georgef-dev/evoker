@@ -16,7 +16,7 @@ contents of files go beside it: the API gives a private address to upload to or 
 | **Artifact** | Something a piece of work hands back: a report, a screenshot, a file |
 | **Proof** | What is claimed about work, how it was checked, and the result. "Not checked" is a result |
 | **Question** | Something that waits for a person |
-| **Agent** | One you set up: its model, effort, how many at once, and whether it is free |
+| **Agent** | One you set up: its connector and model, effort, how many at once, and whether it is free |
 | **Rule** | How work must be managed |
 
 What add-ons store joins these as types of their own.

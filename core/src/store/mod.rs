@@ -2,6 +2,7 @@
 
 mod add_ons;
 mod back;
+mod connectors;
 mod files;
 mod held;
 mod notify;
@@ -35,7 +36,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 8] = [
+const MIGRATIONS: [&str; 9] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -44,6 +45,7 @@ const MIGRATIONS: [&str; 8] = [
     include_str!("../notify.sql"),
     include_str!("../files.sql"),
     include_str!("../landing.sql"),
+    include_str!("../connectors.sql"),
 ];
 
 pub struct Store {
@@ -87,7 +89,8 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
         ),
         "Agent" => (
             "agents",
-            "json_object('name', name, 'runtime', runtime, 'model', model, 'effort', effort,
+            "json_object('name', name, 'runtime', runtime,
+              'connector', (SELECT name FROM connectors WHERE id = agents.connector), 'model', model, 'effort', effort,
               'atOnce', at_once, 'leads', json(iif(leads, 'true', 'false')),
               'retired', json(iif(retired, 'true', 'false')), 'pausedUntil', paused_until,
               'spentWeekCents', (SELECT coalesce(sum(spent_cents), 0) FROM turns WHERE agent = agents.id

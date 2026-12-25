@@ -161,6 +161,7 @@ pub fn core() -> Vec<Shape> {
             vec![
                 ("name", kept("String!")),
                 ("runtime", kept("String!")),
+                ("connector", kept("String")),
                 ("model", kept("String!")),
                 ("effort", kept("String")),
                 ("atOnce", kept("Int!")),

@@ -99,11 +99,33 @@ export interface Me {
   waits: "day" | "allowance" | null;
   settings: Record<string, number | string | null>;
   spent: { day: number; week: number };
-  allowance: { hours: Window | null; week: Window | null } | null;
   devices: { id: string; name: string | null; seenAt: number | null; here: boolean; kinds: string[] | null }[];
   pushKey: string;
   github: "token" | "computer" | null;
   version: string; addOns: AddOn[]; name: string; theme: string; canvas: Record<string, unknown> }
+export interface Connector {
+  id: number; name: string; runtime: string; service: string | null; url: string | null; token: boolean;
+  problem: string | null; efforts: string[]; allowance: { hours: Window | null; week: Window | null } | null;
+}
+export interface Connectors { all: Connector[]; services: { name: string; title: string }[] }
+/** What offers models, kept as it is now. */
+export function useConnectors(): Connectors | undefined {
+  const [data, setData] = useState<Connectors>();
+  useEffect(() => {
+    let here = true;
+    const read = () => void fetch("/connectors", { headers }).then(async (answer) => {
+      const next = await answer.json();
+      if (here && answer.ok) setData(next);
+    }, () => undefined);
+    read();
+    listeners.add(read);
+    return () => {
+      here = false;
+      listeners.delete(read);
+    };
+  }, []);
+  return data;
+}
 export async function me(): Promise<Me> {
   const answer = await fetch("/me", { headers });
   if (answer.status === 401) throw new SignedOut("Sign in first");

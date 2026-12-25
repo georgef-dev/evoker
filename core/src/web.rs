@@ -37,6 +37,8 @@ pub fn router(host: Arc<Host>, open: bool) -> Router {
         .route("/graphql", post(graphql))
         .route("/own", post(own))
         .route("/me", get(me))
+        .route("/connectors", get(connectors))
+        .route("/connectors/{id}/models", get(models))
         .route("/invite", post(invite))
         .route(
             "/backups",
@@ -145,9 +147,24 @@ enum Own {
     StopWork {
         id: i64,
     },
-    AddAgent {
+    AddConnector {
         name: String,
         runtime: String,
+        service: Option<String>,
+        url: Option<String>,
+        key: Option<String>,
+    },
+    ChangeConnector {
+        id: i64,
+        name: String,
+        key: Option<String>,
+    },
+    RemoveConnector {
+        id: i64,
+    },
+    AddAgent {
+        name: String,
+        connector: i64,
         model: String,
         effort: Option<String>,
         at_once: i64,
@@ -155,6 +172,7 @@ enum Own {
     ChangeAgent {
         id: i64,
         name: String,
+        connector: Option<i64>,
         model: String,
         effort: Option<String>,
         at_once: i64,
@@ -362,18 +380,44 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         Own::LimitAddOn { name, cents } => store.limit_add_on(&by, &name, cents),
         Own::Answer { question, answer } => store.answer(&by, question, &answer),
         Own::StopWork { id } => store.stop_work(&by, id),
-        Own::AddAgent {
+        Own::AddConnector {
             name,
             runtime,
+            service,
+            url,
+            key,
+        } => runtime.parse().and_then(|runtime| {
+            let given = |text: Option<String>| {
+                text.map(|text| text.trim().to_owned())
+                    .filter(|text| !text.is_empty())
+            };
+            let new = crate::connector::Connector {
+                id: 0,
+                name,
+                runtime,
+                service,
+                url: given(url),
+                key: given(key),
+            };
+            store.add_connector(&by, &new).map(|_| ())
+        }),
+        Own::ChangeConnector { id, name, key } => {
+            store.change_connector(&by, id, &name, key.as_deref())
+        }
+        Own::RemoveConnector { id } => store.remove_connector(&by, id),
+        Own::AddAgent {
+            name,
+            connector,
             model,
             effort,
             at_once,
         } => store
-            .add_agent(&by, &name, &runtime, &model, effort.as_deref(), at_once)
+            .add_agent(&by, &name, connector, &model, effort.as_deref(), at_once)
             .map(|_| ()),
         Own::ChangeAgent {
             id,
             name,
+            connector,
             model,
             effort,
             at_once,
@@ -383,6 +427,7 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
             &by,
             id,
             &name,
+            connector,
             &model,
             effort.as_deref(),
             at_once,
@@ -668,7 +713,6 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "name": match by { Caller::Person(id) => store.person_name(id)?, _ => None },
             "theme": kept("theme")?.unwrap_or_else(|| "dark".into()),
             "settings": store.settings()?,
-            "allowance": store.allowance(crate::runtime::Runtime::Claude)?,
             "spent": { "day": store.spent_lately()?.0, "week": store.spent_lately()?.1 },
             "waits": store.waits()?.map(crate::store::Waits::name),
             "devices": store.devices(&by, secret(&headers).unwrap_or_default())?,
@@ -681,6 +725,64 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
     match read() {
         Ok(me) => Json(me).into_response(),
         Err(error) => answer(Err(error)),
+    }
+}
+
+/// What offers models, for the person's own page. A token is never shown again.
+async fn connectors(State(server): State<Server>, headers: HeaderMap) -> Response {
+    if let Err(refused) = server.own_page(&headers) {
+        return refused;
+    }
+    let read = || -> Result<serde_json::Value> {
+        let store = server.api.store();
+        let all: Result<Vec<serde_json::Value>> = store
+            .connectors()?
+            .into_iter()
+            .map(|one| {
+                Ok(json!({
+                    "id": one.id,
+                    "name": one.name,
+                    "runtime": one.runtime.to_string(),
+                    "service": one.service,
+                    "url": one.url,
+                    "token": one.key.is_some(),
+                    "problem": one.problem(),
+                    "efforts": crate::runtime::efforts(one.runtime),
+                    "allowance": store.allowance(one.id)?,
+                }))
+            })
+            .collect();
+        let services: Vec<serde_json::Value> = crate::connector::SERVICES
+            .iter()
+            .map(|(name, title, _)| json!({ "name": name, "title": title }))
+            .collect();
+        Ok(json!({ "all": all?, "services": services }))
+    };
+    match read() {
+        Ok(all) => Json(all).into_response(),
+        Err(error) => answer(Err(error)),
+    }
+}
+
+async fn models(State(server): State<Server>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
+    if let Err(refused) = server.own_page(&headers) {
+        return refused;
+    }
+    let found = tokio::task::spawn_blocking(move || {
+        let connector = server.api.store().connector(id)?;
+        connector.models()
+    })
+    .await;
+    match found {
+        Ok(Ok(models)) => Json(
+            models
+                .into_iter()
+                .map(|(id, title)| json!({ "id": id, "title": title }))
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
+        Ok(Err(error)) => answer(Err(error)),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
 

@@ -25,7 +25,7 @@ fn place() -> Place {
     let data = tempfile::tempdir().unwrap();
     let mut store = Store::in_memory().unwrap();
     store
-        .add_agent(&PERSON, "opus", "claude", "opus", None, 2)
+        .add_agent(&PERSON, "opus", 1, "opus", None, 2)
         .unwrap();
     store.add_repository(&PERSON, "notes", "Notes").unwrap();
     let api = Arc::new(Api::new(store, &[]).unwrap());

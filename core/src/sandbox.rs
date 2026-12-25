@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::connector::Connector;
 use crate::error::{Result, refused};
 use crate::runtime::Runtime;
 
@@ -57,27 +58,21 @@ const ENVIRONMENT: [&str; 9] = [
     "TZDIR",
 ];
 
-/// Where a runtime keeps what it needs, under the home folder: its folder, and the file in it that
-/// holds its login.
-struct Needs {
-    dir: &'static str,
-    login: &'static str,
-    settings: &'static [&'static str],
+/// What else of its folder on this computer goes with a sign-in.
+fn settings(runtime: Runtime) -> &'static [&'static str] {
+    match runtime {
+        Runtime::Claude => &[],
+        Runtime::Codex => &["models_cache.json"],
+        // Services the person added to it.
+        Runtime::Pi => &["models.json"],
+    }
 }
 
-fn needs(runtime: Runtime) -> Needs {
-    match runtime {
-        Runtime::Claude => Needs {
-            dir: ".claude",
-            login: ".credentials.json",
-            settings: &[],
-        },
-        Runtime::Codex => Needs {
-            dir: ".codex",
-            login: "auth.json",
-            settings: &["models_cache.json"],
-        },
-    }
+/// The program that runs an agent, and what it is given.
+pub struct Runs {
+    pub connector: Connector,
+    /// Put into its folder.
+    pub files: Vec<(&'static str, String)>,
 }
 
 /// `evoker` as the sandbox has it.
@@ -105,7 +100,7 @@ pub fn check_available() -> Result<()> {
 /// The sandbox of one turn.
 pub struct Sandbox {
     /// None runs the program of an add-on: with no login, no network, and its folder read-only.
-    pub runtime: Option<Runtime>,
+    pub runs: Option<Runs>,
     /// Evoker's own program, as [`keep_program`] kept it.
     pub program: PathBuf,
     pub workspace: PathBuf,
@@ -119,10 +114,13 @@ pub struct Sandbox {
 
 impl Sandbox {
     fn runtime_dir(&self) -> PathBuf {
-        self.state.join(match self.runtime {
-            Some(Runtime::Claude) => "claude",
-            Some(Runtime::Codex) => "codex",
-            None => "none",
+        self.state.join(match &self.runs {
+            // One with a token never finds the sign-in of this computer there.
+            Some(Runs { connector, .. }) if !connector.is_computers() => {
+                format!("{}-{}", connector.runtime, connector.id)
+            }
+            Some(Runs { connector, .. }) => connector.runtime.to_string(),
+            None => "none".into(),
         })
     }
 
@@ -142,13 +140,21 @@ impl Sandbox {
             crate::private::create_dir_all(dir)?;
         }
         crate::private::write(&self.ours.join("gitconfig"), git_settings())?;
-        if let Some(runtime) = self.runtime {
-            let needs = needs(runtime);
-            let host = host_home().join(needs.dir);
-            for name in needs.settings {
-                if let Ok(content) = std::fs::read(host.join(name)) {
+        if let Some(runs) = &self.runs {
+            let runtime = runs.connector.runtime;
+            let host = host_home().join(runtime.login().0);
+            for name in settings(runtime) {
+                if runs.connector.is_computers()
+                    && let Ok(content) = std::fs::read(host.join(name))
+                {
                     replace(&self.runtime_dir(), name, &content)?;
                 }
+            }
+            for (name, content) in &runs.files {
+                replace(&self.runtime_dir(), name, content.as_bytes())?;
+            }
+            if let Some((_, key)) = runs.connector.secret() {
+                crate::private::write(&self.ours.join("key"), key)?;
             }
         }
         // Its first process is bubblewrap's own, whose environment the agent can read there. So
@@ -167,7 +173,7 @@ impl Sandbox {
             "--new-session",
             "--clearenv",
         ]);
-        if self.runtime.is_none() {
+        if self.runs.is_none() {
             wrapped.arg("--unshare-net");
         }
         for path in SYSTEM {
@@ -180,17 +186,17 @@ impl Sandbox {
         let home = Path::new(HOME);
         mount("--bind", &temporary, Path::new("/tmp"));
         mount("--bind", &self.state.join("cache"), &home.join(".cache"));
-        if let Some(runtime) = self.runtime {
+        if let Some(runs) = &self.runs {
             mount(
                 "--bind",
                 &self.runtime_dir(),
-                &home.join(needs(runtime).dir),
+                &home.join(runs.connector.runtime.login().0),
             );
         }
         if let Some(repository) = &self.repository {
             mount("--ro-bind", repository, repository);
         }
-        let how = if self.runtime.is_some() {
+        let how = if self.runs.is_some() {
             "--bind"
         } else {
             "--ro-bind"
@@ -201,12 +207,13 @@ impl Sandbox {
         for (name, value) in self.environment(command) {
             wrapped.arg("--setenv").arg(name).arg(value);
         }
-        wrapped
-            .arg("--chdir")
-            .arg(&self.workspace)
-            .arg("--")
-            .arg(command.get_program())
-            .args(command.get_args());
+        wrapped.arg("--chdir").arg(&self.workspace).arg("--");
+        if let Some((name, _)) = self.runs.as_ref().and_then(|runs| runs.connector.secret()) {
+            // On a command line anybody on this computer could read it.
+            let give = format!("export {name}=\"$(cat {EVOKER_DIR}/key)\"; exec \"$0\" \"$@\"");
+            wrapped.args(["/bin/sh", "-c", &give]);
+        }
+        wrapped.arg(command.get_program()).args(command.get_args());
         Ok(wrapped)
     }
 
@@ -256,7 +263,11 @@ impl Sandbox {
         let listener = UnixListener::bind(&socket)?;
         crate::private::tighten_file(&socket)?;
         listener.set_nonblocking(true)?;
-        let mut login = self.runtime.map(|runtime| Login::of(self, runtime));
+        let mut login = self
+            .runs
+            .as_ref()
+            .filter(|runs| runs.connector.is_computers())
+            .map(|runs| Login::of(self, runs.connector.runtime));
         if let Some(login) = &mut login {
             login.sync();
         }
@@ -325,11 +336,11 @@ struct Login {
 
 impl Login {
     fn of(sandbox: &Sandbox, runtime: Runtime) -> Login {
-        let needs = needs(runtime);
+        let (dir, name) = runtime.login();
         Login {
-            host: host_home().join(needs.dir).join(needs.login),
+            host: host_home().join(dir).join(name),
             dir: sandbox.runtime_dir(),
-            name: needs.login,
+            name,
             agreed: None,
         }
     }

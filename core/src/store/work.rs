@@ -18,7 +18,7 @@ pub(super) const OPEN: &str = "('WAITING', 'WORKING', 'ASKING', 'HELD')";
 pub struct Agent {
     pub id: i64,
     pub name: String,
-    pub runtime: String,
+    pub connector: i64,
     pub model: String,
     pub effort: Option<String>,
 }
@@ -62,13 +62,13 @@ pub enum Outcome {
     Stopped,
 }
 
-const AGENT: &str = "a.id, a.name, a.runtime, a.model, a.effort";
+const AGENT: &str = "a.id, a.name, a.connector, a.model, a.effort";
 
 fn agent(row: &SqlRow) -> rusqlite::Result<Agent> {
     Ok(Agent {
         id: row.get(0)?,
         name: row.get(1)?,
-        runtime: row.get(2)?,
+        connector: row.get(2)?,
         model: row.get(3)?,
         effort: row.get(4)?,
     })
@@ -79,13 +79,13 @@ impl Store {
         &mut self,
         by: &Caller,
         name: &str,
-        runtime: &str,
+        connector: i64,
         model: &str,
         effort: Option<&str>,
         at_once: i64,
     ) -> Result<i64> {
         person(by)?;
-        runtime.parse::<crate::runtime::Runtime>()?;
+        let runtime = self.connector(connector)?.runtime.to_string();
         self.write(|tx| {
             check_name(tx, 0, name)?;
             if model.trim().is_empty() {
@@ -93,9 +93,16 @@ impl Store {
             }
             // The first one leads until a person chooses another.
             tx.execute(
-                "INSERT INTO agents (name, runtime, model, effort, at_once, leads)
-                 VALUES (?, ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM agents WHERE leads))",
-                params![name.trim(), runtime, model.trim(), effort, at_once],
+                "INSERT INTO agents (name, runtime, connector, model, effort, at_once, leads)
+                 VALUES (?, ?, ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM agents WHERE leads))",
+                params![
+                    name.trim(),
+                    runtime,
+                    connector,
+                    model.trim(),
+                    effort,
+                    at_once
+                ],
             )?;
             let id = tx.last_insert_rowid();
             record(tx, by, "agent.changed", "Agent", id)?;
@@ -124,11 +131,10 @@ impl Store {
             return Ok(Some(Due { agent, work: None }));
         }
         // The person's limits keep new turns from starting, and an answer in the chat never.
-        let without = match self.waits()? {
-            Some(Waits::Day) => return Ok(None),
-            Some(Waits::Allowance(runtime)) => runtime.to_string(),
-            None => String::new(),
-        };
+        if self.waits()? == Some(Waits::Day) {
+            return Ok(None);
+        }
+        let without = serde_json::to_string(&self.used_up()?)?;
         let spent_out = self.spent_out()?;
         Ok(self
             .conn
@@ -139,7 +145,7 @@ impl Store {
                          UNION SELECT p.id FROM work p JOIN held h ON p.part_of = h.id)
                      SELECT {AGENT}, w.id FROM work w JOIN agents a
                          ON a.id = coalesce(w.agent, a.id)
-                      WHERE w.state = 'WAITING' AND {free} AND a.runtime <> ?1
+                      WHERE w.state = 'WAITING' AND {free} AND a.connector NOT IN (SELECT value FROM json_each(?1))
                         AND w.id NOT IN (SELECT id FROM held)
                         AND (SELECT count(*) FROM turns t WHERE t.agent = a.id
                                AND t.work IS NOT NULL AND t.ended_at IS NULL) < a.at_once
@@ -304,8 +310,9 @@ impl Store {
             }
             if let Outcome::Limited(until) = outcome {
                 tx.execute(
-                    "UPDATE agents SET paused_until = coalesce(?, unixepoch() + 900) WHERE id = ?",
-                    params![until, turn.agent.id],
+                    "UPDATE agents SET paused_until = coalesce(?, unixepoch() + 900)
+                      WHERE connector = ?",
+                    params![until, turn.agent.connector],
                 )?;
             }
             match turn.work {
@@ -640,7 +647,7 @@ fn settle(
     session: Option<&str>,
     outcome: &Outcome,
 ) -> Result<()> {
-    let set = |state: &str| -> Result<()> {
+    let set = |state: &str, session: Option<&str>| -> Result<()> {
         tx.execute(
             &format!(
                 "UPDATE work SET state = ?1, session = coalesce(?2, session),
@@ -663,6 +670,14 @@ fn settle(
     if state != "WORKING" {
         return Ok(());
     }
+    // It got another connector meanwhile, which cannot go on with this session.
+    let same: Option<i64> = tx.query_row(
+        "SELECT connector FROM agents WHERE id = ?",
+        [turn.agent.id],
+        |row| row.get(0),
+    )?;
+    let session = session.filter(|_| same == Some(turn.agent.connector));
+    let set = |state: &str| set(state, session);
     match outcome {
         Outcome::Stopped => set("WAITING"),
         Outcome::Limited(_) => {
@@ -946,6 +961,7 @@ impl Store {
         by: &Caller,
         id: i64,
         name: &str,
+        connector: Option<i64>,
         model: &str,
         effort: Option<&str>,
         at_once: i64,
@@ -953,9 +969,38 @@ impl Store {
         retired: bool,
     ) -> Result<()> {
         person(by)?;
+        let (before, runtime): (Option<i64>, String) = self
+            .conn
+            .query_row(
+                "SELECT connector, runtime FROM agents WHERE id = ?",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| Error::Missing(format!("agent {id}")))?;
+        let to = match connector.or(before) {
+            Some(to) => Some(self.connector(to)?),
+            None if retired => None,
+            // Its connector was removed while it was retired.
+            None => Some(self.connector(self.connector_of(runtime.parse()?)?)?),
+        };
+        let effort = effort.filter(|effort| {
+            to.as_ref()
+                .is_none_or(|to| crate::runtime::efforts(to.runtime).contains(effort))
+        });
         self.write(|tx| {
-            exists(tx, "agents", id)?;
             check_name(tx, id, name)?;
+            if let Some(to) = to.as_ref().filter(|to| Some(to.id) != before) {
+                tx.execute(
+                    "UPDATE agents SET connector = ?, runtime = ?, paused_until = NULL WHERE id = ?",
+                    params![to.id, to.runtime.to_string(), id],
+                )?;
+                // What it had in mind stays with the other program. Its folder and its work stay.
+                tx.execute(
+                    &format!("UPDATE work SET session = NULL WHERE agent = ? AND state IN {OPEN}"),
+                    [id],
+                )?;
+            }
             if model.trim().is_empty() {
                 return refused("say which model it is");
             }

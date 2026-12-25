@@ -5,7 +5,6 @@ use std::collections::BTreeSet;
 use evoker::add_on::Manifest;
 use evoker::api::Api;
 use evoker::caller::{Caller, Permission};
-use evoker::runtime::Runtime;
 use evoker::store::{Outcome, Store};
 use serde_json::{Value, json};
 
@@ -366,7 +365,7 @@ async fn a_rule_holds_for_all_work_about_a_thing() {
     {
         let mut store = api.store();
         store
-            .add_agent(&Caller::Person(1), "opus", "claude", "opus", None, 4)
+            .add_agent(&Caller::Person(1), "opus", 1, "opus", None, 4)
             .unwrap();
         let due = store.due().unwrap().unwrap();
         let first = store.begin(due).unwrap();
@@ -396,12 +395,8 @@ async fn a_rule_holds_for_all_work_about_a_thing() {
 fn the_persons_limits_keep_new_work_from_starting() {
     let me = Caller::Person(1);
     let mut store = Store::in_memory().unwrap();
-    store
-        .add_agent(&me, "opus", "claude", "opus", None, 4)
-        .unwrap();
-    store
-        .add_agent(&me, "gpt", "codex", "gpt", None, 4)
-        .unwrap();
+    store.add_agent(&me, "opus", 1, "opus", None, 4).unwrap();
+    store.add_agent(&me, "gpt", 2, "gpt", None, 4).unwrap();
     for _ in 0..3 {
         store
             .delegate(None, "x", "x", false, None, None, None)
@@ -415,9 +410,9 @@ fn the_persons_limits_keep_new_work_from_starting() {
     let later = i64::MAX / 1000;
     let used = |percent: i64| json!({ "week": { "used": percent, "until": later } });
     store.change_setting(&me, "allowance.keep", "20").unwrap();
-    store.saw_allowance(Runtime::Claude, &used(79)).unwrap();
+    store.saw_allowance(1, &used(79)).unwrap();
     assert_eq!(store.waits().unwrap(), None);
-    store.saw_allowance(Runtime::Claude, &used(80)).unwrap();
+    store.saw_allowance(1, &used(80)).unwrap();
     assert_eq!(store.due().unwrap().unwrap().agent.name, "gpt");
 
     store.change_setting(&me, "limit.day", "60").unwrap();
@@ -429,7 +424,7 @@ fn the_persons_limits_keep_new_work_from_starting() {
     for (name, value) in [
         ("limit.day", "0"),
         ("allowance.keep", "100"),
-        ("allowance.seen.claude", "1"),
+        ("allowance.seen.1", "1"),
     ] {
         assert!(store.change_setting(&me, name, value).is_err(), "{name}");
     }
@@ -462,9 +457,7 @@ async fn money_is_the_persons_to_limit_and_not_the_add_ons() {
         assert_eq!(work["startWork"]["limitCents"], 2500);
     }
     let mut store = api.store();
-    store
-        .add_agent(&me, "opus", "claude", "opus", None, 4)
-        .unwrap();
+    store.add_agent(&me, "opus", 1, "opus", None, 4).unwrap();
     let due = store.due().unwrap().unwrap();
     let turn = store.begin(due).unwrap();
     // A part of its work counts as well, and waits as well.
@@ -507,9 +500,7 @@ fn an_older_manifest_that_names_an_amount_still_reads() {
 fn files_go_with_a_message_and_on_to_work() {
     let me = Caller::Person(1);
     let mut store = Store::in_memory().unwrap();
-    store
-        .add_agent(&me, "a", "claude", "sonnet", None, 1)
-        .unwrap();
+    store.add_agent(&me, "a", 1, "sonnet", None, 1).unwrap();
     let file = store.add_file(&me, "../my plan (1).png", 3).unwrap();
     let work = |store: &mut Store| store.delegate(None, "x", "x", false, None, None, None);
     assert!(store.check_files(None, &[file]).is_err(), "it was not sent");
@@ -530,4 +521,76 @@ fn files_go_with_a_message_and_on_to_work() {
     let due = store.due().unwrap().unwrap();
     let turn = store.begin(due).unwrap();
     assert!(turn.work == Some(id) && turn.prompt.contains(&turn.files[0].path()));
+}
+
+#[test]
+fn an_agent_can_use_another_connector() {
+    use evoker::connector::Connector;
+    use evoker::runtime::Runtime;
+    let folder = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&folder.path().join("evoker.db")).unwrap();
+    let me = Caller::Person(1);
+    let new = |name: &str, key: Option<&str>| Connector {
+        id: 0,
+        name: name.into(),
+        runtime: Runtime::Pi,
+        service: Some("openrouter".into()),
+        url: None,
+        key: key.map(Into::into),
+    };
+    assert!(store.add_connector(&me, &new("Router", None)).is_err());
+    let router = store
+        .add_connector(&me, &new("Router", Some("k1")))
+        .unwrap();
+    assert!(
+        store
+            .add_connector(&me, &new("Router", Some("k2")))
+            .is_err()
+    );
+    assert!(
+        store
+            .add_connector(&Caller::Agent(None), &new("Other", Some("k")))
+            .is_err()
+    );
+
+    let agent = store
+        .add_agent(&me, "one", 1, "opus", Some("max"), 1)
+        .unwrap();
+    store.say(&me, "Hello").unwrap();
+    let due = store.due().unwrap().unwrap();
+    assert_eq!((due.agent.connector, due.agent.model.as_str()), (1, "opus"));
+    store
+        .change_agent(
+            &me,
+            agent,
+            "one",
+            Some(router),
+            "some/model",
+            Some("high"),
+            1,
+            true,
+            false,
+        )
+        .unwrap();
+    let due = store.due().unwrap().unwrap();
+    assert_eq!(due.agent.connector, router);
+    assert_eq!(
+        store.connector(router).unwrap().secret(),
+        Some(("OPENROUTER_API_KEY", "k1"))
+    );
+
+    // One in use stays. Without it, a retired agent gets another of its kind, or does not come back.
+    assert!(store.remove_connector(&me, router).is_err());
+    store
+        .change_agent(&me, agent, "one", None, "some/model", None, 1, false, true)
+        .unwrap();
+    store.remove_connector(&me, router).unwrap();
+    let back =
+        |store: &mut Store| store.change_agent(&me, agent, "one", None, "m", None, 1, true, false);
+    assert!(back(&mut store).is_err());
+    let other = store
+        .add_connector(&me, &new("Another", Some("k3")))
+        .unwrap();
+    back(&mut store).unwrap();
+    assert_eq!(store.due().unwrap().unwrap().agent.connector, other);
 }

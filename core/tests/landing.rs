@@ -36,12 +36,8 @@ impl Here {
         let data = tempfile::tempdir().unwrap();
         let mut store = Store::open(&data.path().join("evoker.db")).unwrap();
         store.invite("ann").unwrap();
-        store
-            .add_agent(&ME, "maker", "claude", "opus", None, 4)
-            .unwrap();
-        store
-            .add_agent(&ME, "critic", "codex", "gpt", None, 4)
-            .unwrap();
+        store.add_agent(&ME, "maker", 1, "opus", None, 4).unwrap();
+        store.add_agent(&ME, "critic", 2, "gpt", None, 4).unwrap();
         let api = Arc::new(Api::new(store, &[]).unwrap());
         let host = Host::new(api, data.path(), None).unwrap();
         Here { host, data }

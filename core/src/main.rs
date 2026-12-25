@@ -128,7 +128,8 @@ fn run(cli: Cli) -> Result<()> {
             effort,
             at_once,
         } => {
-            store.add_agent(&host, &name, &runtime, &model, effort.as_deref(), at_once)?;
+            let connector = store.connector_of(runtime.parse()?)?;
+            store.add_agent(&host, &name, connector, &model, effort.as_deref(), at_once)?;
         }
         Command::Say { text } => {
             store.say(&host, &text)?;

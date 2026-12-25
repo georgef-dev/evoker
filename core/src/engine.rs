@@ -9,10 +9,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
+use crate::connector::Connector;
 use crate::error::Result;
 use crate::host::Host;
-use crate::runtime::{Reader, Runtime, Seen, command};
-use crate::sandbox::Sandbox;
+use crate::runtime::{Reader, Seen, command};
+use crate::sandbox::{Runs, Sandbox};
 use crate::store::{Outcome, Turn};
 use crate::tools::{Desk, answer};
 
@@ -98,7 +99,10 @@ impl Engine {
     }
 
     fn take(&self, turn: &Turn, end: &mut End) -> Result<Outcome> {
-        let runtime: Runtime = turn.agent.runtime.parse()?;
+        let connector = self.host.api.store().connector(turn.agent.connector)?;
+        if let Some(why) = connector.problem() {
+            return Ok(Outcome::Broke(why));
+        }
         let home = self.host.data.join("agents").join(match turn.work {
             None => "chat".into(),
             Some(work) => format!("work-{work}"),
@@ -118,7 +122,14 @@ impl Engine {
             }
         }
         let sandbox = Sandbox {
-            runtime: Some(runtime),
+            runs: Some(Runs {
+                files: connector.files(
+                    &turn.agent.model,
+                    turn.agent.effort.is_some(),
+                    &crate::sandbox::evoker(),
+                ),
+                connector: connector.clone(),
+            }),
             program: self.host.data.join("bin").join("evoker"),
             workspace,
             repository,
@@ -142,9 +153,16 @@ impl Engine {
             change: turn.change,
             line: turn.line.clone(),
         };
-        let _serving = sandbox.serve(move |stream| answer(&desk, stream))?;
+        let reached = Arc::new(AtomicBool::new(false));
+        let _serving = sandbox.serve({
+            let reached = reached.clone();
+            move |stream| {
+                reached.store(true, Ordering::Relaxed);
+                answer(&desk, stream);
+            }
+        })?;
         let run = command(
-            runtime,
+            &connector,
             &turn.agent,
             &turn.prompt,
             turn.session.as_deref(),
@@ -161,13 +179,26 @@ impl Engine {
             )?)
             .spawn()?;
         let kept = kept.join(format!("{}.jsonl", turn.id));
-        self.follow(turn, runtime, Running(child), &kept, end)
+        let outcome = self.follow(turn, &connector, Running(child), &kept, end)?;
+        // Pi goes on without them, and says nothing.
+        if matches!(outcome, Outcome::Said(_)) && !reached.load(Ordering::Relaxed) {
+            return Ok(Outcome::Broke("its tools did not start".into()));
+        }
+        Ok(match outcome {
+            Outcome::Broke(why) if connector.key.is_some() && is_refused(&why) => {
+                Outcome::Broke(format!(
+                    "the token of the connector {} was refused. You can change it under Agents",
+                    connector.name
+                ))
+            }
+            outcome => outcome,
+        })
     }
 
     fn follow(
         &self,
         turn: &Turn,
-        runtime: Runtime,
+        connector: &Connector,
         mut child: Running,
         kept: &Path,
         end: &mut End,
@@ -186,7 +217,7 @@ impl Engine {
             Some(session) => self.host.api.store().session_cents(session)?,
             None => 0,
         };
-        let mut reader = Reader::new(runtime, &turn.agent.model);
+        let mut reader = Reader::new(connector.runtime, &turn.agent.model);
         let mut until = Instant::now()
             + if turn.work.is_some() {
                 let minutes = self.host.api.store().number("time.work")?.unwrap_or(180);
@@ -218,7 +249,7 @@ impl Engine {
                                 return Ok(Outcome::Broke("its tools did not start".into()));
                             }
                             Seen::Allowance(seen) => {
-                                self.host.api.store().saw_allowance(runtime, &seen)?;
+                                self.host.api.store().saw_allowance(connector.id, &seen)?;
                                 continue;
                             }
                             Seen::Limited(at) => {
@@ -269,6 +300,19 @@ impl Engine {
             (None, ..) => Outcome::Broke("its agent ended without an answer".into()),
         })
     }
+}
+
+/// Whether a service did not take the token. Each says it in its own way.
+fn is_refused(why: &str) -> bool {
+    let why = why.to_lowercase();
+    [
+        "401",
+        "invalid api key",
+        "invalid_api_key",
+        "incorrect api key",
+    ]
+    .iter()
+    .any(|said| why.contains(said))
 }
 
 #[derive(Default)]

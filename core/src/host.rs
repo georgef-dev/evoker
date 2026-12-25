@@ -355,7 +355,7 @@ impl Host {
         let folder = std::path::absolute(self.folder(add_on))?;
         let own = self.data.join("add-ons").join(&add_on.manifest.name);
         let sandbox = Sandbox {
-            runtime: None,
+            runs: None,
             program: self.data.join("bin").join("evoker"),
             workspace: folder.clone(),
             repository: None,

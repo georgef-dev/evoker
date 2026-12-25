@@ -5,6 +5,7 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 
+use crate::connector::Connector;
 use crate::error::{Error, Result, refused};
 use crate::store::Agent;
 
@@ -12,6 +13,27 @@ use crate::store::Agent;
 pub enum Runtime {
     Claude,
     Codex,
+    Pi,
+}
+
+impl Runtime {
+    pub fn title(self) -> &'static str {
+        match self {
+            Runtime::Claude => "Claude Code",
+            Runtime::Codex => "Codex",
+            Runtime::Pi => "Pi",
+        }
+    }
+
+    /// Where it keeps what it needs, under the home folder: its folder, and the file in it that
+    /// holds its sign-in.
+    pub fn login(self) -> (&'static str, &'static str) {
+        match self {
+            Runtime::Claude => (".claude", ".credentials.json"),
+            Runtime::Codex => (".codex", "auth.json"),
+            Runtime::Pi => (".pi/agent", "auth.json"),
+        }
+    }
 }
 
 impl std::fmt::Display for Runtime {
@@ -19,6 +41,7 @@ impl std::fmt::Display for Runtime {
         f.write_str(match self {
             Runtime::Claude => "claude",
             Runtime::Codex => "codex",
+            Runtime::Pi => "pi",
         })
     }
 }
@@ -30,7 +53,10 @@ impl std::str::FromStr for Runtime {
         match name {
             "claude" => Ok(Runtime::Claude),
             "codex" => Ok(Runtime::Codex),
-            _ => refused(format!("Evoker cannot run {name:?}, only claude and codex")),
+            "pi" => Ok(Runtime::Pi),
+            _ => refused(format!(
+                "Evoker cannot run {name:?}, only claude, codex and pi"
+            )),
         }
     }
 }
@@ -38,7 +64,7 @@ impl std::str::FromStr for Runtime {
 /// The efforts each can be told.
 pub fn efforts(runtime: Runtime) -> &'static [&'static str] {
     match runtime {
-        Runtime::Claude => &["low", "medium", "high", "xhigh", "max"],
+        Runtime::Claude | Runtime::Pi => &["low", "medium", "high", "xhigh", "max"],
         Runtime::Codex => &["low", "medium", "high", "xhigh"],
     }
 }
@@ -64,13 +90,13 @@ pub enum Seen {
 
 /// The command that takes one turn. `evoker` is this program as the sandbox has it.
 pub fn command(
-    runtime: Runtime,
+    connector: &Connector,
     agent: &Agent,
     prompt: &str,
     session: Option<&str>,
     evoker: &str,
 ) -> Command {
-    match runtime {
+    match connector.runtime {
         Runtime::Claude => {
             let tools =
                 json!({ "mcpServers": { "evoker": { "command": evoker, "args": ["tools"] } } });
@@ -119,6 +145,23 @@ pub fn command(
             command.arg("--").args(session).arg(prompt);
             command
         }
+        Runtime::Pi => {
+            let mut command = Command::new("pi");
+            // Nothing of the repository changes how it runs.
+            command.args(["--mode", "json", "--offline", "--no-approve"]);
+            if let Some(provider) = connector.provider() {
+                command.args(["--provider", provider]);
+            }
+            command.args(["--model", &agent.model]);
+            if let Some(effort) = &agent.effort {
+                command.args(["--thinking", effort]);
+            }
+            if let Some(session) = session {
+                command.args(["--session", session]);
+            }
+            command.arg("--").arg(prompt);
+            command
+        }
     }
 }
 
@@ -130,6 +173,8 @@ pub struct Reader {
     messages: HashMap<String, String>,
     /// Millionths of a dollar.
     cost: f64,
+    /// Why the last answer of its model failed, until one does not.
+    failed: Option<String>,
 }
 
 impl Reader {
@@ -139,6 +184,7 @@ impl Reader {
             model: model.into(),
             messages: HashMap::new(),
             cost: 0.0,
+            failed: None,
         }
     }
 
@@ -149,6 +195,7 @@ impl Reader {
         match self.runtime {
             Runtime::Claude => self.claude(&line),
             Runtime::Codex => self.codex(&line),
+            Runtime::Pi => self.pi(&line),
         }
     }
 
@@ -271,6 +318,69 @@ impl Reader {
     }
 }
 
+impl Reader {
+    fn pi(&mut self, line: &Value) -> Vec<Seen> {
+        let message = &line["message"];
+        match line["type"].as_str() {
+            Some("session") => line["id"]
+                .as_str()
+                .map(|id| Seen::Session(id.into()))
+                .into_iter()
+                .collect(),
+            Some("message_end") if message["role"] == "assistant" => {
+                self.cost += count(&message["usage"]["cost"], "total") * 1_000_000.0;
+                let mut seen = vec![Seen::Cost(self.cost / 10_000.0)];
+                self.failed = (message["stopReason"] == "error").then(|| {
+                    short(
+                        message["errorMessage"]
+                            .as_str()
+                            .unwrap_or("its model broke"),
+                    )
+                });
+                let text: Vec<&str> = message["content"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|part| part["type"] == "text")
+                    .filter_map(|part| part["text"].as_str())
+                    .collect();
+                if self.failed.is_none() && !text.is_empty() {
+                    seen.push(Seen::Said(text.join("\n\n")));
+                }
+                seen
+            }
+            // It tried again by itself before this.
+            Some("agent_settled") => {
+                let mut seen = Vec::new();
+                if self
+                    .failed
+                    .as_deref()
+                    .is_some_and(|why| why.starts_with("429") || why.contains("usage limit"))
+                {
+                    seen.push(Seen::Limited(None));
+                }
+                let failed = match self.failed.take() {
+                    None if line["aborted"] == true => Some("it was cut off".into()),
+                    failed => failed,
+                };
+                seen.push(Seen::Finished { failed });
+                seen
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// Enough of what went wrong to act on, in one line.
+fn short(why: &str) -> String {
+    why.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(300)
+        .collect()
+}
+
 /// Claude Code's name for a request its account's usage limit refused.
 const LIMIT: &str = "usage_limit_reached";
 
@@ -316,6 +426,41 @@ fn codex_millionths(model: &str, usage: &Value) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_turn_of_pi_is_read() {
+        let mut reader = Reader::new(Runtime::Pi, "m");
+        let end = |rest: &str| {
+            format!(r#"{{"type":"message_end","message":{{"role":"assistant",{rest}}}}}"#)
+        };
+        let settled = r#"{"type":"agent_settled","aborted":false}"#;
+        assert_eq!(
+            reader.read(&end(
+                r#""content":[],"stopReason":"error","errorMessage":"529: busy""#
+            )),
+            [Seen::Cost(0.0)]
+        );
+        let good = end(
+            r#""content":[{"type":"text","text":"Hi"}],"usage":{"cost":{"total":0.02}},"stopReason":"stop""#,
+        );
+        assert_eq!(
+            reader.read(&good),
+            [Seen::Cost(2.0), Seen::Said("Hi".into())]
+        );
+        assert_eq!(reader.read(settled), [Seen::Finished { failed: None }]);
+        reader.read(&end(
+            r#""content":[],"stopReason":"error","errorMessage":"429: slow\n down""#,
+        ));
+        assert_eq!(
+            reader.read(settled),
+            [
+                Seen::Limited(None),
+                Seen::Finished {
+                    failed: Some("429: slow down".into())
+                }
+            ]
+        );
+    }
 
     #[test]
     fn a_turn_without_its_tools_is_seen() {

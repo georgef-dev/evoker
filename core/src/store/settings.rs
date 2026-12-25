@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 use super::{Store, work};
 use crate::caller::Caller;
 use crate::error::{Result, refused};
-use crate::runtime::Runtime;
 
 /// The numbers: a name, the least and most, and what holds when nothing is set.
 const NUMBERS: [(&str, i64, i64, Option<i64>); 8] = [
@@ -125,13 +124,16 @@ impl Store {
     }
 
     /// Keeps what a runtime said of its account: how much of each window is used, and until when.
-    pub fn saw_allowance(&mut self, runtime: Runtime, allowance: &Value) -> Result<()> {
-        self.keep(&format!("allowance.seen.{runtime}"), &allowance.to_string())
+    pub fn saw_allowance(&mut self, connector: i64, allowance: &Value) -> Result<()> {
+        self.keep(
+            &format!("allowance.seen.{connector}"),
+            &allowance.to_string(),
+        )
     }
 
     /// The windows of an account that are still going.
-    pub fn allowance(&self, runtime: Runtime) -> Result<Option<Value>> {
-        let seen = self.setting(&format!("allowance.seen.{runtime}"))?;
+    pub fn allowance(&self, connector: i64) -> Result<Option<Value>> {
+        let seen = self.setting(&format!("allowance.seen.{connector}"))?;
         let Some(mut seen) = seen.and_then(|seen| serde_json::from_str::<Value>(&seen).ok()) else {
             return Ok(None);
         };
@@ -147,37 +149,46 @@ impl Store {
         Ok(Some(seen))
     }
 
-    /// Whether the person's limits keep new work from starting: for all agents, or for those on
-    /// this runtime.
+    /// Whether the person's limits keep new work from starting: for all agents, or for those of
+    /// some connectors.
     pub fn waits(&self) -> Result<Option<Waits>> {
         if let Some(most) = self.number("limit.day")?
             && self.spent_lately()?.0 >= most
         {
             return Ok(Some(Waits::Day));
         }
+        Ok((!self.used_up()?.is_empty()).then_some(Waits::Allowance))
+    }
+
+    /// The connectors of which only what the person keeps for themselves is left.
+    pub fn used_up(&self) -> Result<Vec<i64>> {
         let Some(keep) = self.number("allowance.keep")? else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
-        let used = self
-            .allowance(Runtime::Claude)?
-            .and_then(|seen| seen["week"]["used"].as_f64());
-        Ok(used
-            .is_some_and(|used| used >= 100.0 - keep as f64)
-            .then_some(Waits::Allowance(Runtime::Claude)))
+        let mut all = Vec::new();
+        for connector in self.connectors()? {
+            let used = self
+                .allowance(connector.id)?
+                .and_then(|seen| seen["week"]["used"].as_f64());
+            if used.is_some_and(|used| used >= 100.0 - keep as f64) {
+                all.push(connector.id);
+            }
+        }
+        Ok(all)
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Waits {
     Day,
-    Allowance(Runtime),
+    Allowance,
 }
 
 impl Waits {
     pub fn name(self) -> Value {
         json!(match self {
             Waits::Day => "day",
-            Waits::Allowance(_) => "allowance",
+            Waits::Allowance => "allowance",
         })
     }
 }

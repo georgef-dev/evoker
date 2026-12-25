@@ -6,6 +6,7 @@ pub mod attempt;
 pub mod backup;
 pub mod caller;
 pub mod chores;
+pub mod connector;
 pub mod engine;
 pub mod error;
 pub mod git;

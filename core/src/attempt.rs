@@ -26,8 +26,8 @@ pub fn run(folder: &Path, port: u16, agent: Option<String>, web: Option<String>)
     let data = tempfile::tempdir()?;
     let mut store = Store::open(&data.path().join("evoker.db"))?;
     let person = Caller::Person(0);
-    store.add_agent(&person, "opus", "claude", "opus", None, 2)?;
-    store.add_agent(&person, "sonnet", "claude", "sonnet", None, 4)?;
+    store.add_agent(&person, "opus", 1, "opus", None, 2)?;
+    store.add_agent(&person, "sonnet", 1, "sonnet", None, 4)?;
     let repository = store.add_repository(&person, "tried", "The add-on that is tried")?;
     let text = std::fs::read_to_string(folder.join("evoker.json"))
         .map_err(|_| Error::Missing(format!("evoker.json in {}", folder.display())))?;
