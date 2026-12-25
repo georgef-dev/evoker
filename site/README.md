@@ -6,7 +6,9 @@ Plain files, no packages. `node build.mjs` writes the pages into `public/`, whic
   is in `public/home.js`; how it looks is in `public/home.css`. The screens on it are drawn after Evoker's own.
 - `src/docs/` holds the docs, one file a page. Their order is in `build.mjs`, which also makes the side bars, the search
   and the colours of code, and stops when a link inside the docs leads nowhere.
-- The reference is made from `schema.json` and the words in `words.mjs`. After a change to the API, run
-  `node build.mjs --schema ../core/target/release/evoker`. It stops when something is not described.
+- `reference.mjs` makes the reference, one page for each query, mutation, object, input and enum, from `schema.json`
+  and the words in `words.mjs`. The answers in its examples are worked out from the made-up things in `samples.mjs`.
+  After a change to the API, run `node build.mjs --schema ../core/target/release/evoker`. It stops when something is
+  not described, or when an example asks for something that is not there.
 - `example/`: the add-on in "Your first add-on". `evoker try example` runs it.
 - `public/themes.css` is made from Evoker's own themes.

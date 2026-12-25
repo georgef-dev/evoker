@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Artifact (object) – Evoker docs</title>
+<meta name="description" content="A file that a piece of work hands back, such as a report or a screenshot.">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="preload" href="../../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../themes.css">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../../docs.css">
+<script src="../../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs made">
+<nav class="side" aria-label="Docs"><details open><summary>Artifact</summary><div><p>Get started</p><a href="../index.html">Introduction</a><a href="../first-add-on.html">Your first add-on</a><p>Guides</p><a href="../evoker-json.html">evoker.json</a><a href="../screens.html">Cards and pages</a><a href="../requests.html">Making requests</a><a href="../storing.html">Storing data</a><a href="../programs.html">Programs</a><a href="../internet.html">The internet</a><a href="../permissions.html">Permissions</a><p>API reference</p><a href="../reference.html">Overview</a><a href="../events.html">Events</a><a href="../scalars.html">Scalars</a><a href="../thing.html">Thing</a><details><summary>Queries</summary><a href="../queries/work.html">work</a><a href="../queries/allWork.html">allWork</a><a href="../queries/repository.html">repository</a><a href="../queries/repositories.html">repositories</a><a href="../queries/message.html">message</a><a href="../queries/messages.html">messages</a><a href="../queries/file.html">file</a><a href="../queries/files.html">files</a><a href="../queries/agent.html">agent</a><a href="../queries/agents.html">agents</a><a href="../queries/question.html">question</a><a href="../queries/questions.html">questions</a><a href="../queries/proof.html">proof</a><a href="../queries/allProof.html">allProof</a><a href="../queries/artifact.html">artifact</a><a href="../queries/artifacts.html">artifacts</a></details><details><summary>Mutations</summary><a href="../mutations/startWork.html">startWork</a><a href="../mutations/stopWork.html">stopWork</a><a href="../mutations/newRepository.html">newRepository</a><a href="../mutations/setRule.html">setRule</a><a href="../mutations/release.html">release</a><a href="../mutations/sendBack.html">sendBack</a><a href="../mutations/wakeAt.html">wakeAt</a><a href="../mutations/say.html">say</a><a href="../mutations/notify.html">notify</a></details><details><summary>Subscriptions</summary><a href="../subscriptions/events.html">events</a></details><details open><summary>Objects</summary><a href="../objects/Work.html">Work</a><a href="../objects/Repository.html">Repository</a><a href="../objects/Message.html">Message</a><a href="../objects/File.html">File</a><a href="../objects/Agent.html">Agent</a><a href="../objects/Question.html">Question</a><a href="../objects/Proof.html">Proof</a><a href="../objects/Artifact.html" aria-current="page">Artifact</a><a href="../objects/Event.html">Event</a></details><details><summary>Inputs</summary><a href="../inputs/StartWork.html">StartWork</a><a href="../inputs/ThingInput.html">ThingInput</a></details><details><summary>Enums</summary><a href="../enums/WorkState.html">WorkState</a><a href="../enums/May.html">May</a><a href="../enums/Check.html">Check</a></details></div></details></nav>
+<main id="content">
+<article><h1>Artifact <small>object</small></h1>
+<p class="needs">Requires <a href="../permissions.html#all-permissions"><code>work.read</code></a>.</p><p class="lede">A file that a piece of work hands back, such as a report or a screenshot.</p>
+<h2 id="fields">Fields<a class="here" href="#fields" aria-label="Link to Fields">#</a></h2><div class="field" id="id"><p class="sig"><b>id</b><a class="type" href="../scalars.html#ID"><code>ID!</code></a><span class="must">non-null</span></p><p>Its id.</p></div><div class="field" id="work"><p class="sig"><b>work</b><a class="type" href="../objects/Work.html"><code>Work</code></a></p><p>The work it belongs to.</p></div><div class="field" id="name"><p class="sig"><b>name</b><a class="type" href="../scalars.html#String"><code>String!</code></a><span class="must">non-null</span></p><p>Its name.</p></div><div class="field" id="bytes"><p class="sig"><b>bytes</b><a class="type" href="../scalars.html#Int"><code>Int!</code></a><span class="must">non-null</span></p><p>How large it is, in bytes.</p></div><div class="field" id="createdAt"><p class="sig"><b>createdAt</b><a class="type" href="../scalars.html#Time"><code>Time!</code></a><span class="must">non-null</span></p><p>When it was made.</p></div><h2 id="queries">Queries<a class="here" href="#queries" aria-label="Link to Queries">#</a></h2><div class="field"><p class="sig"><b><a href="../queries/artifact.html">artifact</a></b><span class="must">query</span></p><p>Gives one artifact by its id.</p><details class="more"><summary>Arguments</summary><div><div class="field"><p class="sig"><b>id</b><a class="type" href="../scalars.html#ID"><code>ID!</code></a><span class="must">required</span></p><p>The id of the artifact.</p></div></div></details></div><div class="field"><p class="sig"><b><a href="../queries/artifacts.html">artifacts</a></b><span class="must">query</span></p><p>Gives artifacts in pages, with the newest first.</p><details class="more"><summary>Arguments</summary><div><div class="field"><p class="sig"><b>first</b><a class="type" href="../scalars.html#Int"><code>Int</code></a></p><p>How many: 20 unless you say otherwise, and at most 100.</p></div><div class="field"><p class="sig"><b>after</b><a class="type" href="../scalars.html#ID"><code>ID</code></a></p><p>The “next” of the page before.</p></div></div></details></div></article>
+<aside aria-label="Examples and links"><figure class="code tabs"><figcaption>Example<button type="button" class="copy">Copy</button></figcaption><div class="pick" hidden><button type="button" aria-pressed="false">GraphQL</button><button type="button" aria-pressed="false">Card or page</button><button type="button" aria-pressed="false">Program</button></div><pre tabindex="0" aria-label="GraphQL"><code>{
+  artifact(<i class="name">id</i>: <i class="value">4</i>) {
+    name bytes createdAt
+    work { title }
+  }
+}</code></pre><pre tabindex="0" aria-label="Card or page"><code><i class="word">const</i> data = <i class="word">await</i> evoker.ask(<i class="text">`
+  {
+    artifact(id: 4) {
+      name bytes createdAt
+      work { title }
+    }
+  }
+`</i>);</code></pre><pre tabindex="0" aria-label="Program"><code><i class="note">// ask() is the helper from the guide on programs.</i>
+<i class="word">const</i> data = ask(<i class="text">`
+  {
+    artifact(id: 4) {
+      name bytes createdAt
+      work { title }
+    }
+  }
+`</i>);</code></pre></figure><figure class="code"><figcaption>Response<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>{
+  <i class="name">&quot;data&quot;</i>: {
+    <i class="name">&quot;artifact&quot;</i>: {
+      <i class="name">&quot;name&quot;</i>: <i class="text">&quot;map.png&quot;</i>,
+      <i class="name">&quot;bytes&quot;</i>: <i class="value">96110</i>,
+      <i class="name">&quot;createdAt&quot;</i>: <i class="text">&quot;2027-01-10T08:18:00Z&quot;</i>,
+      <i class="name">&quot;work&quot;</i>: {
+        <i class="name">&quot;title&quot;</i>: <i class="text">&quot;Show rain on the trail map&quot;</i>
+      }
+    }
+  }
+}</code></pre></figure><section class="map"><h2>Fields with this object</h2><ul><li><a href="../objects/Work.html#artifacts"><code>Work.artifacts</code></a></li></ul></section><section class="map"><h2>Queried by</h2><ul><li><a href="../queries/artifact.html"><code>artifact</code></a></li><li><a href="../queries/artifacts.html"><code>artifacts</code></a></li></ul></section><section class="map"><h2>Part of</h2><ul><li><a href="../thing.html"><code>Thing</code></a></li></ul></section></aside>
+<nav class="steps" aria-label="Previous and next"><a href="../objects/Proof.html"><span>Previous</span>Proof</a><a href="../objects/Event.html"><span>Next</span>Event</a></nav>
+</main>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../../index.html">Home</a>
+  <a href="../../api/index.html">Docs</a>
+</footer>
+<script src="../../docs.js"></script>
+</body>
+</html>

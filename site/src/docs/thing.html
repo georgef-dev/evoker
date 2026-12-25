@@ -1,0 +1,16 @@
+<h1>Thing <small>union</small></h1>
+<p class="lede">One thing of any type: one of Evoker’s own, or one that an add-on stores.</p>
+<p>Say what you want of each type it may be:</p>
+<pre data-lang="graphql" data-title="Query">{
+  work(id: 7) {
+    about {
+      ... on Repository { name }
+      ... on Work { title }
+    }
+  }
+}</pre>
+<h2>Possible types</h2>
+{{THINGS}}
+<p>The types that add-ons store are in it too, such as <code>notes_Note</code>.</p>
+<h2>Fields with this union</h2>
+{{THING_FIELDS}}

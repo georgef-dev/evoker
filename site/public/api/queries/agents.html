@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agents (query) – Evoker docs</title>
+<meta name="description" content="Gives agents in pages, with the newest first.">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="preload" href="../../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../themes.css">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../../docs.css">
+<script src="../../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs made">
+<nav class="side" aria-label="Docs"><details open><summary>agents</summary><div><p>Get started</p><a href="../index.html">Introduction</a><a href="../first-add-on.html">Your first add-on</a><p>Guides</p><a href="../evoker-json.html">evoker.json</a><a href="../screens.html">Cards and pages</a><a href="../requests.html">Making requests</a><a href="../storing.html">Storing data</a><a href="../programs.html">Programs</a><a href="../internet.html">The internet</a><a href="../permissions.html">Permissions</a><p>API reference</p><a href="../reference.html">Overview</a><a href="../events.html">Events</a><a href="../scalars.html">Scalars</a><a href="../thing.html">Thing</a><details open><summary>Queries</summary><a href="../queries/work.html">work</a><a href="../queries/allWork.html">allWork</a><a href="../queries/repository.html">repository</a><a href="../queries/repositories.html">repositories</a><a href="../queries/message.html">message</a><a href="../queries/messages.html">messages</a><a href="../queries/file.html">file</a><a href="../queries/files.html">files</a><a href="../queries/agent.html">agent</a><a href="../queries/agents.html" aria-current="page">agents</a><a href="../queries/question.html">question</a><a href="../queries/questions.html">questions</a><a href="../queries/proof.html">proof</a><a href="../queries/allProof.html">allProof</a><a href="../queries/artifact.html">artifact</a><a href="../queries/artifacts.html">artifacts</a></details><details><summary>Mutations</summary><a href="../mutations/startWork.html">startWork</a><a href="../mutations/stopWork.html">stopWork</a><a href="../mutations/newRepository.html">newRepository</a><a href="../mutations/setRule.html">setRule</a><a href="../mutations/release.html">release</a><a href="../mutations/sendBack.html">sendBack</a><a href="../mutations/wakeAt.html">wakeAt</a><a href="../mutations/say.html">say</a><a href="../mutations/notify.html">notify</a></details><details><summary>Subscriptions</summary><a href="../subscriptions/events.html">events</a></details><details><summary>Objects</summary><a href="../objects/Work.html">Work</a><a href="../objects/Repository.html">Repository</a><a href="../objects/Message.html">Message</a><a href="../objects/File.html">File</a><a href="../objects/Agent.html">Agent</a><a href="../objects/Question.html">Question</a><a href="../objects/Proof.html">Proof</a><a href="../objects/Artifact.html">Artifact</a><a href="../objects/Event.html">Event</a></details><details><summary>Inputs</summary><a href="../inputs/StartWork.html">StartWork</a><a href="../inputs/ThingInput.html">ThingInput</a></details><details><summary>Enums</summary><a href="../enums/WorkState.html">WorkState</a><a href="../enums/May.html">May</a><a href="../enums/Check.html">Check</a></details></div></details></nav>
+<main id="content">
+<article><h1>agents <small>query</small></h1>
+<p class="needs">Requires <a href="../permissions.html#all-permissions"><code>agents.read</code></a>.</p><p class="lede">Gives agents in pages, with the newest first.</p>
+<h2 id="arguments">Arguments<a class="here" href="#arguments" aria-label="Link to Arguments">#</a></h2><div class="field"><p class="sig"><b>first</b><a class="type" href="../scalars.html#Int"><code>Int</code></a></p><p>How many: 20 unless you say otherwise, and at most 100.</p></div><div class="field"><p class="sig"><b>after</b><a class="type" href="../scalars.html#ID"><code>ID</code></a></p><p>The “next” of the page before.</p></div><h2 id="returns">Returns<a class="here" href="#returns" aria-label="Link to Returns">#</a></h2><p>A <a href="../requests.html#pages-of-a-list">page of a list</a>, <code>AgentPage</code>.</p><div class="field"><p class="sig"><b>nodes</b><a class="type" href="../objects/Agent.html"><code>[Agent!]!</code></a><span class="must">non-null</span></p><p>What is on this page.</p><details class="more"><summary>Show fields</summary><div><div class="field"><p class="sig"><b>id</b><a class="type" href="../scalars.html#ID"><code>ID!</code></a><span class="must">non-null</span></p><p>Its id.</p></div><div class="field"><p class="sig"><b>name</b><a class="type" href="../scalars.html#String"><code>String!</code></a><span class="must">non-null</span></p><p>Its name.</p></div><div class="field"><p class="sig"><b>runtime</b><a class="type" href="../scalars.html#String"><code>String!</code></a><span class="must">non-null</span></p><p>The program that runs it: claude, codex or pi.</p></div><div class="field"><p class="sig"><b>connector</b><a class="type" href="../scalars.html#String"><code>String</code></a></p><p>What offers its model.</p></div><div class="field"><p class="sig"><b>model</b><a class="type" href="../scalars.html#String"><code>String!</code></a><span class="must">non-null</span></p><p>The model it uses.</p></div><div class="field"><p class="sig"><b>effort</b><a class="type" href="../scalars.html#String"><code>String</code></a></p><p>How hard it thinks, if that was chosen.</p></div><div class="field"><p class="sig"><b>atOnce</b><a class="type" href="../scalars.html#Int"><code>Int!</code></a><span class="must">non-null</span></p><p>How many things it may do at a time.</p></div><div class="field"><p class="sig"><b>leads</b><a class="type" href="../scalars.html#Boolean"><code>Boolean!</code></a><span class="must">non-null</span></p><p>Whether it answers in the chat.</p></div><div class="field"><p class="sig"><b>retired</b><a class="type" href="../scalars.html#Boolean"><code>Boolean!</code></a><span class="must">non-null</span></p><p>Whether it was removed. Old work still names it.</p></div><div class="field"><p class="sig"><b>pausedUntil</b><a class="type" href="../scalars.html#Int"><code>Int</code></a></p><p>Set while its account is over a limit, in seconds since 1970.</p></div><div class="field"><p class="sig"><b>spentWeekCents</b><a class="type" href="../scalars.html#Int"><code>Int!</code></a><span class="must">non-null</span></p><p>What it cost in the last seven days.</p></div></div></details></div><div class="field"><p class="sig"><b>next</b><a class="type" href="../scalars.html#ID"><code>ID</code></a></p><p>Give this as “after” to get the following page. Empty when there is no more.</p></div></article>
+<aside aria-label="Examples and links"><figure class="code tabs"><figcaption>Read the last two<button type="button" class="copy">Copy</button></figcaption><div class="pick" hidden><button type="button" aria-pressed="false">GraphQL</button><button type="button" aria-pressed="false">Card or page</button><button type="button" aria-pressed="false">Program</button></div><pre tabindex="0" aria-label="GraphQL"><code>{
+  agents(<i class="name">first</i>: <i class="value">2</i>) {
+    nodes { id name leads }
+    next
+  }
+}</code></pre><pre tabindex="0" aria-label="Card or page"><code><i class="word">const</i> data = <i class="word">await</i> evoker.ask(<i class="text">`
+  {
+    agents(first: 2) {
+      nodes { id name leads }
+      next
+    }
+  }
+`</i>);</code></pre><pre tabindex="0" aria-label="Program"><code><i class="note">// ask() is the helper from the guide on programs.</i>
+<i class="word">const</i> data = ask(<i class="text">`
+  {
+    agents(first: 2) {
+      nodes { id name leads }
+      next
+    }
+  }
+`</i>);</code></pre></figure><figure class="code"><figcaption>Response<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>{
+  <i class="name">&quot;data&quot;</i>: {
+    <i class="name">&quot;agents&quot;</i>: {
+      <i class="name">&quot;nodes&quot;</i>: [
+        {
+          <i class="name">&quot;id&quot;</i>: <i class="text">&quot;3&quot;</i>,
+          <i class="name">&quot;name&quot;</i>: <i class="text">&quot;Ada&quot;</i>,
+          <i class="name">&quot;leads&quot;</i>: <i class="word">false</i>
+        },
+        {
+          <i class="name">&quot;id&quot;</i>: <i class="text">&quot;1&quot;</i>,
+          <i class="name">&quot;name&quot;</i>: <i class="text">&quot;Lead&quot;</i>,
+          <i class="name">&quot;leads&quot;</i>: <i class="word">true</i>
+        }
+      ],
+      <i class="name">&quot;next&quot;</i>: <i class="word">null</i>
+    }
+  }
+}</code></pre></figure></aside>
+<nav class="steps" aria-label="Previous and next"><a href="../queries/agent.html"><span>Previous</span>agent</a><a href="../queries/question.html"><span>Next</span>question</a></nav>
+</main>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../../index.html">Home</a>
+  <a href="../../api/index.html">Docs</a>
+</footer>
+<script src="../../docs.js"></script>
+</body>
+</html>

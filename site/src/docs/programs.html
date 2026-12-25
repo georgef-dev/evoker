@@ -33,7 +33,7 @@ for (const { what, id } of told.wake ?? []) {
   ask("mutation ($text: String!) { say(text: $text) }", { text: `Done: ${work.title}` });
 }</pre>
 <h2>Waking at a time</h2>
-<p>Set a time with <a href="mutations.html#wakeAt"><code>wakeAt</code></a>. Each is told once, so set the next one for something that repeats. If Evoker was off, a time that passed is told late, once.</p>
+<p>Set a time with <a href="mutations/wakeAt.html"><code>wakeAt</code></a>. Each is told once, so set the next one for something that repeats. If Evoker was off, a time that passed is told late, once.</p>
 <h2>When it fails</h2>
 <p>If it exits with an error, it is told the same again, up to three times. So look at how things are now and do what is left, instead of counting on each event coming once. Give work a <code>once</code> name, so that it does not start twice.</p>
 <h2 id="abilities">Abilities</h2>

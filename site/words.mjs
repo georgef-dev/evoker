@@ -95,7 +95,7 @@ export const changes = {
     limitCents: 5000   # what all of it may cost
     atOnce: 2          # how many agents at a time
     needs: [TESTS]     # proof a change needs before it goes in
-    reviewers: [4]     # agents that must let it pass
+    reviewers: [3]     # agents that must let it pass
     hold: true         # it then waits for release or sendBack
   )
 }`],
@@ -136,4 +136,15 @@ export const args = {
   wakeAt: { name: "Your name for it. The program gets it back.", at: "When. Leave it out to forget it." },
   say: { text: "In Markdown.", files: "Only in place of the chat: files the person chose." },
   notify: { title: "The first line.", text: "More, if there is more.", open: "The path of one of your pages." },
+};
+
+/** What comes back from the changes that do not give the work. */
+export const gives = {
+  newRepository: ["Repository", "The id of the new repository."], say: ["Message", "The id of the message."],
+  setRule: [null, "Always true."], wakeAt: [null, "Always true."], notify: [null, "Whether a device takes it."],
+};
+
+export const scalars = {
+  ID: "Text, such as \"12\". Numbers are taken too.", String: "Text.", Int: "A whole number. Money is a whole number of cents, in fields that end in Cents.",
+  Float: "A number.", Boolean: "true or false.", Time: "A moment, such as \"2027-01-31T08:00:00Z\".",
 };

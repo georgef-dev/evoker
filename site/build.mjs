@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { reference } from "./reference.mjs";
 import * as words from "./words.mjs";
 
 const here = import.meta.dirname;
@@ -27,7 +28,6 @@ if (at > 0) {
 }
 const schema = JSON.parse(read("schema.json"));
 const type = (name) => schema.find((one) => one.name === name) ?? stop(`the schema has no ${name}`);
-const spell = (t) => (t.kind === "NON_NULL" ? `${spell(t.ofType)}!` : t.kind === "LIST" ? `[${spell(t.ofType)}]` : t.name);
 
 // Everything is described, and nothing that is gone.
 const same = (what, there, told) => {
@@ -66,41 +66,18 @@ const colour = (text, lang) => {
 };
 const listing = (text, lang, title) => `<figure class="code"><figcaption>${title}<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>${colour(text, lang)}</code></pre></figure>`;
 
+/** The same request in several languages. */
+const tabs = (title, all) => `<figure class="code tabs"><figcaption>${title}<button type="button" class="copy">Copy</button></figcaption><div class="pick" hidden>${
+  all.map(([name]) => `<button type="button" aria-pressed="false">${name}</button>`).join("")}</div>${
+  all.map(([name, lang, text]) => `<pre tabindex="0" aria-label="${name}"><code>${colour(text, lang)}</code></pre>`).join("")}</figure>`;
+
 // The reference.
+const { pages: made, parts: lists } = reference({ schema, safe, stop, listing, tabs });
 const code = (text) => `<code>${safe(text)}</code>`;
-const inside = (t) => (t.ofType ? inside(t.ofType) : t.name);
-/** A type as it is written, which leads to where it is described. */
-const typed = (t) => {
-  const name = inside(t).replace(/Page$/, "");
-  const text = code(spell(t));
-  return words.types[name] ? `<a class="type" href="types.html#${name}">${text}</a>` : text;
-};
 const table = (head, rows) => `<table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${
   rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("\n")}</tbody></table>`;
-const badge = (need) => (need ? `<p class="needs">Permission: ${need === "nothing" ? "none" : safe(need).replace(/^[a-z]+\.[a-z]+|^notify$/, (p) => `<a href="permissions.html#all-permissions"><code>${p}</code></a>`)}</p>` : "");
-const usual = { id: "Its id.", name: "Its name.", createdAt: "When it was made.", startedAt: "When an agent began.", endedAt: "When it ended.", at: "When.", bytes: "How large it is, in bytes.", work: "The work it belongs to.", text: "What it says.", model: "The model it uses." };
-const takes = (args) => (args?.length ? `<span class="takes">(${args.map((a) => a.name).join(", ")})</span>` : "");
 const parts = {
-  TYPES: Object.entries(words.types).map(([name, [about, need]]) => {
-    const { fields, inputFields, kind } = type(name);
-    const told = words.fields[name];
-    const kinds = { OBJECT: "type", INPUT_OBJECT: "input", ENUM: "enum" };
-    return `<h2 id="${name}">${name} <small>${kinds[kind]}</small></h2><p>${safe(about)}</p>${badge(need)}` + (told
-      ? table(["Field", "Type", "What it is"], (fields ?? inputFields).map((f) => [code(f.name) + takes(f.args), typed(f.type), safe(told[f.name] || usual[f.name] || stop(`${name}.${f.name} is not described`))]))
-      : table(["Value", "What it means"], Object.entries(words.values[name]).map(([value, means]) => [code(value), safe(means)])));
-  }).join("\n"),
-  MUTATIONS: Object.entries(words.changes).map(([name, [does, need, example]]) => {
-    const field = type("Mutation").fields.find((f) => f.name === name);
-    return `<section class="entry"><div><h2 id="${name}">${name}</h2><p>${safe(does)}</p>${badge(need)}`
-      + table(["Argument", "Type", "What it is"], field.args.map((a) => [code(a.name), typed(a.type), safe(words.args[name][a.name])]))
-      + `<p class="gives">Gives ${typed(field.type)}</p></div>${listing(example, "graphql", "Example")}</section>`;
-  }).join("\n"),
-  QUERIES: Object.entries(words.reads).map(([one, many]) => {
-    const field = (name) => type("Query").fields.find((f) => f.name === name);
-    const [about, need] = words.types[inside(field(one).type)];
-    return `<h2 id="${one}">${one} and ${many}</h2><p>${safe(about)}</p>${badge(need)}`
-      + table(["Query", "Gives"], [one, many].map((name) => [code(`${name}(${field(name).args.map((a) => `${a.name}: ${spell(a.type)}`).join(", ")})`), typed(field(name).type)]));
-  }).join("\n"),
+  ...lists,
   PERMISSIONS: table(["Permission", "Lets it"], Object.entries(words.permissions).map(([name, means]) => [code(name), safe(means)])),
   EVENTS: table(["Event", "When"], Object.entries(words.events).map(([name, means]) => [code(name), safe(means)])),
 };
@@ -138,19 +115,23 @@ write("index.html", {
   TOP: '<nav aria-label="Pages"><a href="api/index.html">Docs</a></nav>',
 });
 
+rmSync(join(here, "public/api"), { recursive: true, force: true });
+
 // The docs: what is in the side bar, in this order.
 const DOCS = {
   "Get started": [["index", "Introduction"], ["first-add-on", "Your first add-on"]],
   "Guides": [["evoker-json", "evoker.json"], ["screens", "Cards and pages"], ["requests", "Making requests"], ["storing", "Storing data"], ["programs", "Programs"], ["internet", "The internet"], ["permissions", "Permissions"]],
-  "Reference": [["queries", "Queries"], ["mutations", "Mutations"], ["types", "Types"], ["events", "Events"]],
+  "API reference": [["reference", "Overview"], ["events", "Events"], ["scalars", "Scalars"], ["thing", "Thing"]],
 };
-const every = Object.values(DOCS).flat();
+const GROUPS = { queries: "Queries", mutations: "Mutations", subscriptions: "Subscriptions", objects: "Objects", inputs: "Inputs", enums: "Enums" };
+const every = [...Object.values(DOCS).flat().map(([file, title]) => ({ file, title })), ...made];
 const plainly = (html) => html.replace(/<small>.*?<\/small>/g, "").replace(/<[^>]+>/g, "").trim();
 const unsafe = (text) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 const ids = {}, find = [], links = [];
-every.forEach(([file, title], i) => {
+every.forEach(({ file, title, group, body: ready, aside }, i) => {
+  const up = group ? "../" : "";
   // Code is written as it is, between <pre data-lang data-title> and </pre>.
-  let body = read(`src/docs/${file}.html`).replace(/<pre data-lang="(\w+)" data-title="([^"]+)">([\s\S]*?)<\/pre>/g, (_, lang, name, text) => listing(fill(text), lang, name));
+  let body = (ready ?? read(`src/docs/${file}.html`)).replace(/<pre data-lang="(\w+)" data-title="([^"]+)">([\s\S]*?)<\/pre>/g, (_, lang, name, text) => listing(fill(text), lang, name));
   body = fill(body);
   const sections = [];
   body = body.replace(/<h2(?: id="([^"]+)")?>(.*?)<\/h2>/g, (_, given, inner) => {
@@ -159,25 +140,32 @@ every.forEach(([file, title], i) => {
     sections.push([id, name]);
     return `<h2 id="${id}">${inner}<a class="here" href="#${id}" aria-label="Link to ${name}">#</a></h2>`;
   }).replace(/<table>/g, '<div class="scroll"><table>').replace(/<\/table>/g, "</table></div>");
-  ids[file] = sections.map(([id]) => id);
-  for (const [, href] of body.matchAll(/href="([^"]+)"/g)) links.push([file, href]);
+  ids[file] = [...sections.map(([id]) => id), ...[...body.matchAll(/class="field" id="(\w+)"/g)].map(([, id]) => id)];
+  for (const [, href] of (body + (aside ?? "")).matchAll(/href="([^"]+)"/g)) links.push([file, href]);
   const lede = unsafe(plainly(body.match(/<p class="lede">(.*?)<\/p>/)[1]));
-  find.push([title, `${file}.html`, "", lede], ...sections.map(([id, name]) => [unsafe(name), `${file}.html#${id}`, title, ""]));
-  const step = (to, word) => (to ? `<a href="${to[0]}.html"><span>${word}</span>${to[1]}</a>` : "<span></span>");
-  const side = Object.entries(DOCS).map(([group, pages]) => `<p>${group}</p>${pages.map(([to, name]) => `<a href="${to}.html"${to === file ? ' aria-current="page"' : ""}>${name}</a>`).join("")}`).join("");
+  const kind = group?.replace(/ies$/, "y").replace(/s$/, "") ?? "";
+  if (group) find.push([title, `${file}.html`, kind, lede], ...ids[file].slice(sections.length).map((id) => [`${title}.${id}`, `${file}.html#${id}`, "field", ""]));
+  else find.push([title, `${file}.html`, "", lede], ...sections.map(([id, name]) => [unsafe(name), `${file}.html#${id}`, title, ""]));
+  const step = (to, word) => (to ? `<a href="${to.file}.html"><span>${word}</span>${to.title}</a>` : "<span></span>");
+  const place = (to, name) => `<a href="${to}.html"${to === file ? ' aria-current="page"' : ""}>${name}</a>`;
+  const side = Object.entries(DOCS).map(([name, pages]) => `<p>${name}</p>${pages.map(([to, called]) => place(to, called)).join("")}`).join("")
+    + Object.entries(GROUPS).map(([key, name]) => `<details${key === group ? " open" : ""}><summary>${name}</summary>${made.filter((one) => one.group === key).map((one) => place(one.file, one.title)).join("")}</details>`).join("");
+  const toc = sections.length > 1 ? `<p>On this page</p>${sections.map(([id, name]) => `<a href="#${id}">${name}</a>`).join("")}` : "";
+  // Links are written from the top of the docs. A page in a folder has to go up first.
+  const from = (html) => html.replace(/ href="(?!#|https?:)([^"]+)"/g, ` href="${up}$1"`);
   write(`api/${file}.html`, {
-    ROOT: "../", KIND: "docs", ROOT_LOOK: "", FOOT: "Version 0 of the API. It may still change.",
-    HEAD: `<title>${title === "Introduction" ? "Evoker docs" : `${title} – Evoker docs`}</title>
+    ROOT: `../${up}`, KIND: "docs", ROOT_LOOK: "", FOOT: "Version 0 of the API. It may still change.",
+    HEAD: `<title>${title === "Introduction" ? "Evoker docs" : `${title}${kind && ` (${kind})`} – Evoker docs`}</title>
 <meta name="description" content="${safe(lede)}">
 `,
     TOP: '<span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>',
-    PAGE: `<div class="docs">
-<nav class="side" aria-label="Docs"><details><summary>${title}</summary><div>${side}</div></details></nav>
+    PAGE: `<div class="docs${group ? " made" : ""}">
+<nav class="side" aria-label="Docs"><details open><summary>${title}</summary><div>${from(side)}</div></details></nav>
 <main id="content">
-${body}<nav class="steps" aria-label="Previous and next">${step(every[i - 1], "Previous")}${step(every[i + 1], "Next")}</nav>
+<article>${from(body)}</article>
+${group ? `<aside aria-label="Examples and links">${from(aside)}</aside>\n` : ""}<nav class="steps" aria-label="Previous and next">${from(step(every[i - 1], "Previous") + step(every[i + 1], "Next"))}</nav>
 </main>
-<nav class="toc" aria-label="On this page">${sections.length > 1 ? `<p>On this page</p>${sections.map(([id, name]) => `<a href="#${id}">${name}</a>`).join("")}` : ""}</nav>
-</div>
+${group ? "" : `<nav class="toc" aria-label="On this page">${toc}</nav>\n`}</div>
 <dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>`,
   });
 });

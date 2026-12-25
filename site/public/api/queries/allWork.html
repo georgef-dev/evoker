@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>allWork (query) – Evoker docs</title>
+<meta name="description" content="Gives all work in pages, with the newest first.">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="preload" href="../../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../themes.css">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../../docs.css">
+<script src="../../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs made">
+<nav class="side" aria-label="Docs"><details open><summary>allWork</summary><div><p>Get started</p><a href="../index.html">Introduction</a><a href="../first-add-on.html">Your first add-on</a><p>Guides</p><a href="../evoker-json.html">evoker.json</a><a href="../screens.html">Cards and pages</a><a href="../requests.html">Making requests</a><a href="../storing.html">Storing data</a><a href="../programs.html">Programs</a><a href="../internet.html">The internet</a><a href="../permissions.html">Permissions</a><p>API reference</p><a href="../reference.html">Overview</a><a href="../events.html">Events</a><a href="../scalars.html">Scalars</a><a href="../thing.html">Thing</a><details open><summary>Queries</summary><a href="../queries/work.html">work</a><a href="../queries/allWork.html" aria-current="page">allWork</a><a href="../queries/repository.html">repository</a><a href="../queries/repositories.html">repositories</a><a href="../queries/message.html">message</a><a href="../queries/messages.html">messages</a><a href="../queries/file.html">file</a><a href="../queries/files.html">files</a><a href="../queries/agent.html">agent</a><a href="../queries/agents.html">agents</a><a href="../queries/question.html">question</a><a href="../queries/questions.html">questions</a><a href="../queries/proof.html">proof</a><a href="../queries/allProof.html">allProof</a><a href="../queries/artifact.html">artifact</a><a href="../queries/artifacts.html">artifacts</a></details><details><summary>Mutations</summary><a href="../mutations/startWork.html">startWork</a><a href="../mutations/stopWork.html">stopWork</a><a href="../mutations/newRepository.html">newRepository</a><a href="../mutations/setRule.html">setRule</a><a href="../mutations/release.html">release</a><a href="../mutations/sendBack.html">sendBack</a><a href="../mutations/wakeAt.html">wakeAt</a><a href="../mutations/say.html">say</a><a href="../mutations/notify.html">notify</a></details><details><summary>Subscriptions</summary><a href="../subscriptions/events.html">events</a></details><details><summary>Objects</summary><a href="../objects/Work.html">Work</a><a href="../objects/Repository.html">Repository</a><a href="../objects/Message.html">Message</a><a href="../objects/File.html">File</a><a href="../objects/Agent.html">Agent</a><a href="../objects/Question.html">Question</a><a href="../objects/Proof.html">Proof</a><a href="../objects/Artifact.html">Artifact</a><a href="../objects/Event.html">Event</a></details><details><summary>Inputs</summary><a href="../inputs/StartWork.html">StartWork</a><a href="../inputs/ThingInput.html">ThingInput</a></details><details><summary>Enums</summary><a href="../enums/WorkState.html">WorkState</a><a href="../enums/May.html">May</a><a href="../enums/Check.html">Check</a></details></div></details></nav>
+<main id="content">
+<article><h1>allWork <small>query</small></h1>
+<p class="needs">Requires <a href="../permissions.html#all-permissions"><code>work.read</code></a>.</p><p class="lede">Gives all work in pages, with the newest first.</p>
+<h2 id="arguments">Arguments<a class="here" href="#arguments" aria-label="Link to Arguments">#</a></h2><div class="field"><p class="sig"><b>first</b><a class="type" href="../scalars.html#Int"><code>Int</code></a></p><p>How many: 20 unless you say otherwise, and at most 100.</p></div><div class="field"><p class="sig"><b>after</b><a class="type" href="../scalars.html#ID"><code>ID</code></a></p><p>The “next” of the page before.</p></div><h2 id="returns">Returns<a class="here" href="#returns" aria-label="Link to Returns">#</a></h2><p>A <a href="../requests.html#pages-of-a-list">page of a list</a>, <code>WorkPage</code>.</p><div class="field"><p class="sig"><b>nodes</b><a class="type" href="../objects/Work.html"><code>[Work!]!</code></a><span class="must">non-null</span></p><p>What is on this page.</p><details class="more"><summary>Show fields</summary><div><div class="field"><p class="sig"><b>id</b><a class="type" href="../scalars.html#ID"><code>ID!</code></a><span class="must">non-null</span></p><p>Its id.</p></div><div class="field"><p class="sig"><b>title</b><a class="type" href="../scalars.html#String"><code>String!</code></a><span class="must">non-null</span></p><p>A few plain words.</p></div><div class="field"><p class="sig"><b>ask</b><a class="type" href="../scalars.html#String"><code>String!</code></a><span class="must">non-null</span></p><p>All that was asked, as the agent reads it.</p></div><div class="field"><p class="sig"><b>state</b><a class="type" href="../enums/WorkState.html"><code>WorkState!</code></a><span class="must">non-null</span></p><p>How it stands.</p></div><div class="field"><p class="sig"><b>may</b><a class="type" href="../enums/May.html"><code>May!</code></a><span class="must">non-null</span></p><p>Whether it may change its repository.</p></div><div class="field"><p class="sig"><b>by</b><a class="type" href="../scalars.html#String"><code>String!</code></a><span class="must">non-null</span></p><p>Who started it, such as person:1, lead or add-on:notes.</p></div><div class="field"><p class="sig"><b>agent</b><a class="type" href="../objects/Agent.html"><code>Agent</code></a></p><p>Who does it.</p></div><div class="field"><p class="sig"><b>repository</b><a class="type" href="../objects/Repository.html"><code>Repository</code></a></p><p>What it is done in.</p></div><div class="field"><p class="sig"><b>about</b><a class="type" href="../thing.html"><code>Thing</code></a></p><p>The thing it was started for, of any type.</p></div><div class="field"><p class="sig"><b>partOf</b><a class="type" href="../objects/Work.html"><code>Work</code></a></p><p>The work it is a part of.</p></div><div class="field"><p class="sig"><b>parts</b><a class="type" href="../objects/Work.html"><code>WorkPage</code></a></p><p>Its own parts.</p></div><div class="field"><p class="sig"><b>limitCents</b><a class="type" href="../scalars.html#Int"><code>Int!</code></a><span class="must">non-null</span></p><p>The most it may cost, with its parts.</p></div><div class="field"><p class="sig"><b>spentCents</b><a class="type" href="../scalars.html#Int"><code>Int!</code></a><span class="must">non-null</span></p><p>What it cost so far.</p></div><div class="field"><p class="sig"><b>answer</b><a class="type" href="../scalars.html#String"><code>String</code></a></p><p>What the agent said at the end, in Markdown.</p></div><div class="field"><p class="sig"><b>proof</b><a class="type" href="../objects/Proof.html"><code>ProofPage</code></a></p><p>What was checked about it.</p></div><div class="field"><p class="sig"><b>artifacts</b><a class="type" href="../objects/Artifact.html"><code>ArtifactPage</code></a></p><p>The files it handed back.</p></div><div class="field"><p class="sig"><b>questions</b><a class="type" href="../objects/Question.html"><code>QuestionPage</code></a></p><p>What it asked a person.</p></div><div class="field"><p class="sig"><b>createdAt</b><a class="type" href="../scalars.html#Time"><code>Time!</code></a><span class="must">non-null</span></p><p>When it was made.</p></div><div class="field"><p class="sig"><b>startedAt</b><a class="type" href="../scalars.html#Time"><code>Time</code></a></p><p>When an agent began.</p></div><div class="field"><p class="sig"><b>endedAt</b><a class="type" href="../scalars.html#Time"><code>Time</code></a></p><p>When it ended.</p></div><div class="field"><p class="sig"><b>link</b><a class="type" href="../scalars.html#String"><code>String</code></a></p><p>Its pull request, if it has one.</p></div><div class="field"><p class="sig"><b>reviews</b><a class="type" href="../objects/Work.html"><code>Work</code></a></p><p>The work this one reviews, if it is a review.</p></div><div class="field"><p class="sig"><b>waitsFor</b><a class="type" href="../scalars.html#String"><code>String</code></a></p><p>While HELD: REVIEW, or RELEASE by the add-on whose rule holds it.</p></div></div></details></div><div class="field"><p class="sig"><b>next</b><a class="type" href="../scalars.html#ID"><code>ID</code></a></p><p>Give this as “after” to get the following page. Empty when there is no more.</p></div></article>
+<aside aria-label="Examples and links"><figure class="code tabs"><figcaption>Read the last two<button type="button" class="copy">Copy</button></figcaption><div class="pick" hidden><button type="button" aria-pressed="false">GraphQL</button><button type="button" aria-pressed="false">Card or page</button><button type="button" aria-pressed="false">Program</button></div><pre tabindex="0" aria-label="GraphQL"><code>{
+  allWork(<i class="name">first</i>: <i class="value">2</i>) {
+    nodes { id title state }
+    next
+  }
+}</code></pre><pre tabindex="0" aria-label="Card or page"><code><i class="word">const</i> data = <i class="word">await</i> evoker.ask(<i class="text">`
+  {
+    allWork(first: 2) {
+      nodes { id title state }
+      next
+    }
+  }
+`</i>);</code></pre><pre tabindex="0" aria-label="Program"><code><i class="note">// ask() is the helper from the guide on programs.</i>
+<i class="word">const</i> data = ask(<i class="text">`
+  {
+    allWork(first: 2) {
+      nodes { id title state }
+      next
+    }
+  }
+`</i>);</code></pre></figure><figure class="code"><figcaption>Response<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>{
+  <i class="name">&quot;data&quot;</i>: {
+    <i class="name">&quot;allWork&quot;</i>: {
+      <i class="name">&quot;nodes&quot;</i>: [
+        {
+          <i class="name">&quot;id&quot;</i>: <i class="text">&quot;14&quot;</i>,
+          <i class="name">&quot;title&quot;</i>: <i class="text">&quot;Add walking times&quot;</i>,
+          <i class="name">&quot;state&quot;</i>: <i class="text">&quot;WORKING&quot;</i>
+        },
+        {
+          <i class="name">&quot;id&quot;</i>: <i class="text">&quot;12&quot;</i>,
+          <i class="name">&quot;title&quot;</i>: <i class="text">&quot;Which ferns grow in the shade?&quot;</i>,
+          <i class="name">&quot;state&quot;</i>: <i class="text">&quot;ASKING&quot;</i>
+        }
+      ],
+      <i class="name">&quot;next&quot;</i>: <i class="text">&quot;12&quot;</i>
+    }
+  }
+}</code></pre></figure></aside>
+<nav class="steps" aria-label="Previous and next"><a href="../queries/work.html"><span>Previous</span>work</a><a href="../queries/repository.html"><span>Next</span>repository</a></nav>
+</main>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../../index.html">Home</a>
+  <a href="../../api/index.html">Docs</a>
+</footer>
+<script src="../../docs.js"></script>
+</body>
+</html>

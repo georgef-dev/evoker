@@ -1,21 +1,43 @@
 {
   const get = (id) => document.getElementById(id);
+  const files = new URL(".", document.currentScript.src).href;
 
   // The side bar is always open where there is room.
-  const side = document.querySelector(".side details");
+  const side = document.querySelector(".side > details");
   const room = matchMedia("(min-width: 801px)");
   const fit = () => { side.open = room.matches; };
   room.addEventListener("change", fit);
   fit();
+  const bar = document.querySelector(".side"), mine = bar.querySelector("[aria-current]");
+  if (room.matches && mine) bar.scrollTop = mine.offsetTop - bar.clientHeight / 3;
 
   // Copying.
   for (const button of document.querySelectorAll(".copy")) {
     button.addEventListener("click", async () => {
       try {
-        await navigator.clipboard.writeText(button.closest("figure").querySelector("code").textContent);
+        await navigator.clipboard.writeText(button.closest("figure").querySelector("pre:not([hidden]) code").textContent);
         button.textContent = "Copied";
       } catch { button.textContent = "Could not copy"; }
       setTimeout(() => { button.textContent = "Copy"; }, 1600);
+    });
+  }
+
+  // The language of the examples. The one picked is kept for the next page.
+  const speak = (name) => {
+    for (const tabs of document.querySelectorAll(".tabs")) {
+      const picks = [...tabs.querySelectorAll(".pick button")], at = Math.max(0, picks.findIndex((pick) => pick.textContent === name));
+      tabs.querySelector(".pick").hidden = false;
+      picks.forEach((pick, i) => pick.setAttribute("aria-pressed", i === at));
+      tabs.querySelectorAll("pre").forEach((pre, i) => { pre.hidden = i !== at; });
+    }
+  };
+  let spoken = null;
+  try { spoken = localStorage.getItem("speaks"); } catch { /* It is not kept. */ }
+  speak(spoken);
+  for (const pick of document.querySelectorAll(".pick button")) {
+    pick.addEventListener("click", () => {
+      speak(pick.textContent);
+      try { localStorage.setItem("speaks", pick.textContent); } catch { /* It is not kept. */ }
     });
   }
 
@@ -49,7 +71,7 @@
     const best = window.DOCS.map((one, i) => [parts.length ? score(one) : one[2] ? 0 : 1, i, one]).filter(([s]) => s).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 30);
     found.replaceChildren(...best.map(([, , [title, href, page, about]]) => {
       const item = document.createElement("li"), link = document.createElement("a"), more = document.createElement("span");
-      link.href = href;
+      link.href = `${files}api/${href}`;
       link.textContent = title;
       more.textContent = page || about;
       link.append(more);
@@ -71,7 +93,7 @@
     words.select();
     if (window.DOCS) return look();
     const script = document.createElement("script");
-    script.src = "../docs-search.js";
+    script.src = `${files}docs-search.js`;
     script.addEventListener("load", look);
     document.body.append(script);
   };

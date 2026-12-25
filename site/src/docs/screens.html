@@ -44,7 +44,7 @@ const id = evoker.path.split("/")[2]; // "12", on that page</pre>
 <p>A card or page with <code>replaces</code> can take the place of Evoker’s chat, list of work, list of repositories or home. It needs the permission <code>replace</code>, and the person switches it on in Settings.</p>
 <ul>
 <li>If it is not up within ten seconds, or has an error nothing catches, Evoker’s own screen comes back.</li>
-<li>In place of the chat or the home, <a href="mutations.html#say"><code>say</code></a> speaks as the person. Send only what they typed and sent themselves.</li>
+<li>In place of the chat or the home, <a href="mutations/say.html"><code>say</code></a> speaks as the person. Send only what they typed and sent themselves.</li>
 <li>In place of the chat, <code>await evoker.addFiles()</code> has the person choose files and gives <code>[{ id, name }]</code> for <code>say</code>. <code>evoker.openFile(id)</code> opens one.</li>
 <li>Questions that need the person’s yes, Settings and the agents are always Evoker’s own.</li>
 </ul>
