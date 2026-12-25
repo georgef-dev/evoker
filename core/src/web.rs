@@ -17,18 +17,22 @@ use serde_json::json;
 use crate::api::Api;
 use crate::caller::Caller;
 use crate::error::{Error, Result};
+use crate::host::Host;
 
 const COOKIE: &str = "evoker";
 /// A page of another site cannot send it.
 const HEADER: &str = "x-evoker";
+const ADD_ON: &str = "x-evoker-add-on";
 
 #[derive(Clone)]
 struct Server {
     api: Arc<Api>,
-    data: Arc<std::path::PathBuf>,
+    host: Arc<Host>,
+    /// Where an add-on is only tried, whoever opens it is the person.
+    open: bool,
 }
 
-pub fn router(api: Arc<Api>, data: &std::path::Path) -> Router {
+pub fn router(host: Arc<Host>, open: bool) -> Router {
     Router::new()
         .route("/graphql", post(graphql))
         .route("/own", post(own))
@@ -37,9 +41,11 @@ pub fn router(api: Arc<Api>, data: &std::path::Path) -> Router {
         .route("/repositories/{id}", get(repository))
         .fallback(get(screen))
         .route("/sign-in/{code}", get(ask_sign_in).post(sign_in))
+        .route("/add-ons/{name}/{secret}/{*file}", get(add_on_file))
         .with_state(Server {
-            api,
-            data: Arc::new(data.into()),
+            api: host.api.clone(),
+            host,
+            open,
         })
 }
 
@@ -54,6 +60,9 @@ fn secret(headers: &HeaderMap) -> Option<&str> {
 
 impl Server {
     fn person(&self, headers: &HeaderMap) -> std::result::Result<Caller, Response> {
+        if self.open {
+            return Ok(Caller::Person(0));
+        }
         let person = secret(headers)
             .and_then(|secret| self.api.store().signed_in(secret).ok())
             .flatten();
@@ -83,6 +92,21 @@ async fn graphql(
     let caller = match server.own_page(&headers) {
         Ok(caller) => caller,
         Err(refused) => return refused,
+    };
+    // A frame of an add-on asks through the page around it, which says whose it is.
+    let caller = match headers.get(ADD_ON).and_then(|name| name.to_str().ok()) {
+        None => caller,
+        Some(name) => {
+            let add_on = server.api.store().add_on(name);
+            match add_on.map(|found| found.filter(|add_on| add_on.on)) {
+                Ok(Some(add_on)) => match add_on.caller(false) {
+                    Ok(caller) => caller,
+                    Err(error) => return answer(Err(error)),
+                },
+                Ok(None) => return answer(Err(Error::Missing(format!("add-on {name}")))),
+                Err(error) => return answer(Err(error)),
+            }
+        }
     };
     let streams = headers
         .get(header::ACCEPT)
@@ -136,6 +160,14 @@ enum Own {
         device: String,
         cards: Vec<serde_json::Value>,
     },
+    SwitchAddOn {
+        name: String,
+        on: bool,
+    },
+    RemoveAddOn {
+        name: String,
+        things: bool,
+    },
     SignOut,
 }
 
@@ -144,8 +176,30 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         Ok(by) => by,
         Err(refused) => return refused,
     };
+    // These make the API anew, which takes the store by itself.
+    match &own {
+        Own::SwitchAddOn { name, on } => return answer(server.host.switch(&by, name, *on)),
+        Own::RemoveAddOn { name, things } => {
+            return answer(server.host.uninstall(&by, name, *things));
+        }
+        Own::Answer {
+            question,
+            answer: said,
+        } if said == "Yes" => {
+            let offered = server.api.store().offered(*question);
+            let done = offered.and_then(|offered| match offered {
+                Some((repository, commit)) => server.host.install(&by, repository, &commit),
+                None => Ok(()),
+            });
+            if done.is_err() {
+                return answer(done);
+            }
+        }
+        _ => {}
+    }
     let mut store = server.api.store();
     let done = match own {
+        Own::SwitchAddOn { .. } | Own::RemoveAddOn { .. } => Ok(()),
         Own::Answer { question, answer } => store.answer(&by, question, &answer),
         Own::StopWork { id } => store.stop_work(&by, id),
         Own::AddAgent {
@@ -212,7 +266,26 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
                 .and_then(|cards| serde_json::from_str(&cards).ok())
                 .unwrap_or_default())
         };
+        let add_ons: Vec<serde_json::Value> = store
+            .add_ons()?
+            .into_iter()
+            .map(|add_on| {
+                let manifest = &add_on.manifest;
+                let wants: Vec<String> = manifest.wants.iter().map(crate::host::in_words).collect();
+                json!({
+                    "name": manifest.name,
+                    "title": if manifest.title.is_empty() { &manifest.name } else { &manifest.title },
+                    "on": add_on.on,
+                    "why": add_on.why,
+                    "base": format!("/add-ons/{}/{}/", manifest.name, add_on.secret),
+                    "cards": manifest.cards,
+                    "pages": manifest.pages,
+                    "wants": wants,
+                })
+            })
+            .collect();
         Ok(json!({
+            "addOns": add_ons,
             "name": match by { Caller::Person(id) => store.person_name(id)?, _ => None },
             "theme": kept("theme")?.unwrap_or_else(|| "dark".into()),
             "limitCents": store.limit_cents()?,
@@ -231,7 +304,7 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
 struct Screens;
 
 const POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'self'; \
-    form-action 'self'; frame-ancestors 'none'";
+    form-action 'self'; frame-src 'self'; frame-ancestors 'none'";
 
 async fn screen(uri: axum::http::Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
@@ -253,8 +326,55 @@ async fn screen(uri: axum::http::Uri) -> Response {
             (header::CACHE_CONTROL, keep.to_owned()),
             (header::CONTENT_SECURITY_POLICY, POLICY.to_owned()),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+            // The frames of add-ons have no origin, and use the look and the helper. All of this is
+            // public.
+            (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".to_owned()),
         ],
         file.data.into_owned(),
+    )
+        .into_response()
+}
+
+/// What a frame of an add-on may load: its own files, and Evoker's look. It reaches nothing else.
+const FRAME_POLICY: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; \
+    connect-src 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'self'; \
+    sandbox allow-scripts allow-forms allow-modals";
+
+async fn add_on_file(
+    State(server): State<Server>,
+    Path((name, secret, file)): Path<(String, String, String)>,
+) -> Response {
+    let found = server.api.store().add_on(&name).ok().flatten();
+    let Some(add_on) = found.filter(|add_on| add_on.on && add_on.secret == secret) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let read = || -> Option<Vec<u8>> {
+        if file
+            .split('/')
+            .any(|part| part.is_empty() || part.starts_with('.'))
+        {
+            return None;
+        }
+        // A link in the repository leads nowhere outside it.
+        let folder = server.host.folder(&add_on).canonicalize().ok()?;
+        let path = folder.join(&file).canonicalize().ok()?;
+        path.starts_with(&folder)
+            .then(|| std::fs::read(path).ok())?
+    };
+    let Some(content) = read() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let kind = mime_guess::from_path(&file).first_or_octet_stream();
+    (
+        [
+            (header::CONTENT_TYPE, kind.to_string()),
+            (header::CACHE_CONTROL, "no-cache".to_owned()),
+            (header::CONTENT_SECURITY_POLICY, FRAME_POLICY.to_owned()),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+            (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".to_owned()),
+        ],
+        content,
     )
         .into_response()
 }
@@ -268,7 +388,7 @@ async fn repository(
     if let Err(refused) = server.person(&headers) {
         return refused;
     }
-    match crate::git::zip(&server.data, id) {
+    match crate::git::zip(&server.host.data, id) {
         Ok(content) => (
             [
                 (header::CONTENT_TYPE, "application/zip"),
@@ -289,7 +409,7 @@ async fn artifact(
     if let Err(refused) = server.person(&headers) {
         return refused;
     }
-    match std::fs::read(server.data.join("artifacts").join(id.to_string())) {
+    match std::fs::read(server.host.data.join("artifacts").join(id.to_string())) {
         // An agent made it, so it is never shown as a page of Evoker's.
         Ok(content) => (
             [

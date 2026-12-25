@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Open notes</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <script src="/add-on.js"></script>
+  <h2>Open notes</h2>
+  <p id="none" class="meta" hidden>Nothing open.</p>
+  <ul id="list" class="rows" role="list"></ul>
+  <button id="all" class="button" type="button">All notes</button>
+  <script>
+    document.querySelector("#all").onclick = () => evoker.open("/");
+    evoker.live("{ notes_notes(first: 50) { nodes { id text done } } }", {}, ({ notes_notes: { nodes } }) => {
+      const open = nodes.filter(({ done }) => !done);
+      document.querySelector("#none").hidden = open.length > 0;
+      document.querySelector("#list").replaceChildren(...open.map(({ text }) => {
+        const item = document.createElement("li");
+        item.className = "row";
+        item.textContent = text;
+        return item;
+      }));
+    });
+  </script>
+</html>

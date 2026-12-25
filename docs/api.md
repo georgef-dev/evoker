@@ -60,16 +60,12 @@ type Proof {
 }
 
 type Mutation {
+  say(text: String!): ID!
   startWork(input: StartWork!): Work!
   stopWork(id: ID!): Work!
-  tellWork(id: ID!, text: String!): Message!
-  say(text: String!): Message!
-  ask(question: String!, choices: [String!], work: ID): Question!
-  setRule(input: RuleInput!): Rule!
-  removeRule(name: String!): Boolean!
-  answerHold(work: ID!, goOn: Boolean!, why: String): Work!
-  answerAbility(call: ID!, result: JSON!): Boolean!
-  uploadAddress(path: String!): String!
+  newRepository(name: String!, about: String!): ID!
+  setRule(about: ThingInput!, limitCents: Int, atOnce: Int): Boolean!
+  wakeAt(name: String!, at: Time): Boolean!
 }
 
 type Subscription {
@@ -78,7 +74,7 @@ type Subscription {
 ```
 
 - Every list comes in pages.
-- A change can carry an `Idempotency-Key` header. The same key again never does a thing twice.
+- `startWork` can carry a name in `once`. The same name again starts nothing twice.
 - An error says in plain words what went wrong, and names the permission that was missing.
 - The full schema is made from the code. A check fails when the kept copy differs from it.
 
@@ -96,6 +92,9 @@ One query can ask for exactly what a card shows:
 ```
 
 ## What add-ons bring to it
+
+How one is made, with all it can use, is in [Making an add-on](add-ons.md), which agents read too. Where
+the two differ, that page is right.
 
 An add-on describes what it stores in its `evoker.json`:
 
@@ -179,6 +178,9 @@ reason you read when installing:
   asks again. Everything is recorded under the name of the add-on or program that did it.
 
 ## Rules
+
+Built so far: `setRule`, with a limit for all work about a thing and how many agents may do it at once.
+The rest of this is still to come.
 
 ```graphql
 input RuleInput {

@@ -41,6 +41,20 @@ impl Core {
         self.store.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Only what it may read, and of a type there still is.
+    fn may_see(&self, caller: &Caller, event: &crate::store::Event) -> bool {
+        if event.of == "AddOn" {
+            return matches!(caller, Caller::Person(_));
+        }
+        self.shape(&event.of).is_ok_and(|shape| {
+            caller.may(&shape.need)
+                || self
+                    .store()
+                    .read(caller, shape, event.thing)
+                    .is_ok_and(|row| row.is_some())
+        })
+    }
+
     fn shape(&self, name: &str) -> Result<&Shape> {
         self.shapes
             .get(name)
@@ -84,32 +98,53 @@ impl Asking {
 
 pub struct Api {
     store: Arc<Mutex<Store>>,
-    schema: RwLock<Schema>,
+    made: RwLock<(Schema, Core)>,
 }
 
 impl Api {
     pub fn new(store: Store, add_ons: &[Manifest]) -> Result<Api> {
         let store = Arc::new(Mutex::new(store));
-        let schema = RwLock::new(build(&store, add_ons)?);
-        Ok(Api { store, schema })
+        let made = RwLock::new(build(&store, add_ons)?);
+        Ok(Api { store, made })
     }
 
     pub fn store(&self) -> MutexGuard<'_, Store> {
         self.store.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn schema(&self) -> Schema {
-        self.schema
+    fn made(&self) -> (Schema, Core) {
+        self.made
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
 
+    fn schema(&self) -> Schema {
+        self.made().0
+    }
+
     /// Makes the schema again, for the add-ons there are now. If it cannot, the old one stays.
     pub fn renew(&self, add_ons: &[Manifest]) -> Result<()> {
-        let schema = build(&self.store, add_ons)?;
-        *self.schema.write().unwrap_or_else(PoisonError::into_inner) = schema;
+        let made = build(&self.store, add_ons)?;
+        *self.made.write().unwrap_or_else(PoisonError::into_inner) = made;
         Ok(())
+    }
+
+    /// Makes it again for the add-ons that are on.
+    pub fn reload(&self) -> Result<()> {
+        let mut add_ons = self.store().add_ons()?;
+        add_ons.retain(|add_on| add_on.on);
+        let add_ons: Vec<Manifest> = add_ons.into_iter().map(|add_on| add_on.manifest).collect();
+        self.renew(&add_ons)
+    }
+
+    /// Whether these fit together.
+    pub fn check(&self, add_ons: &[Manifest]) -> Result<()> {
+        build(&self.store, add_ons).map(drop)
+    }
+
+    pub fn may_see(&self, caller: &Caller, event: &crate::store::Event) -> bool {
+        self.made().1.may_see(caller, event)
     }
 
     pub async fn ask(&self, caller: Caller, request: impl Into<Request>) -> Response {
@@ -135,7 +170,7 @@ impl Api {
     }
 }
 
-fn build(store: &Arc<Mutex<Store>>, add_ons: &[Manifest]) -> Result<Schema> {
+fn build(store: &Arc<Mutex<Store>>, add_ons: &[Manifest]) -> Result<(Schema, Core)> {
     let mut shapes = BTreeMap::new();
     let mut all = shape::core();
     for add_on in add_ons {
@@ -183,6 +218,7 @@ fn build(store: &Arc<Mutex<Store>>, add_ons: &[Manifest]) -> Result<Schema> {
         .register(query)
         .register(write::core(mutation, &core))
         .finish()
+        .map(|schema| (schema, core))
         .map_err(|error| Error::Refused(format!("the schema: {error}")))
 }
 

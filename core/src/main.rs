@@ -8,6 +8,7 @@ use evoker::api::Api;
 use evoker::caller::Caller;
 use evoker::engine::Engine;
 use evoker::error::Result;
+use evoker::host::Host;
 use evoker::store::Store;
 
 #[derive(Parser)]
@@ -53,6 +54,18 @@ enum Command {
     Say { text: String },
     /// Ask the API.
     Query { query: String },
+    /// Try an add-on by itself, with nothing of the real Evoker.
+    Try {
+        #[arg(default_value = ".")]
+        folder: PathBuf,
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+        /// A command that plays the agent: it gets the work on its input, and prints its answer.
+        #[arg(long)]
+        agent: Option<String>,
+    },
+    /// Pass a request to the API, from the program of an add-on.
+    Ask { query: Option<String> },
     /// An agent's tools, in its sandbox.
     #[command(hide = true)]
     Tools,
@@ -73,12 +86,24 @@ fn run(cli: Cli) -> Result<()> {
         let socket = std::env::var_os(evoker::sandbox::SOCKET).unwrap_or_default();
         return evoker::tools::relay(&PathBuf::from(socket));
     }
+    if let Command::Ask { query } = cli.command {
+        let socket = std::env::var_os(evoker::sandbox::SOCKET).unwrap_or_default();
+        return evoker::host::pass_on(&PathBuf::from(socket), query);
+    }
+    if let Command::Try {
+        folder,
+        port,
+        agent,
+    } = cli.command
+    {
+        return evoker::attempt::run(&folder, port, agent);
+    }
     evoker::private::create_dir_all(&cli.data)?;
     let mut store = Store::open(&cli.data.join("evoker.db"))?;
     // Whoever can run this has the host, and all of Evoker with it.
     let host = Caller::Person(0);
     match cli.command {
-        Command::Tools => {}
+        Command::Tools | Command::Ask { .. } | Command::Try { .. } => {}
         Command::Invite { name, url } => {
             let code = store.invite(&name)?;
             println!("{}/sign-in/{code}", url.trim_end_matches('/'));
@@ -97,19 +122,24 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Query { query } => {
             let api = Api::new(store, &[])?;
+            api.reload()?;
             let answer = tokio::runtime::Runtime::new()?.block_on(api.ask(host, query.as_str()));
             println!("{}", serde_json::to_string_pretty(&answer)?);
         }
         Command::Serve { listen } => {
             let api = Arc::new(Api::new(store, &[])?);
-            let engine = Engine::start(api.clone(), &cli.data)?;
+            if let Err(error) = api.reload() {
+                eprintln!("evoker: the add-ons do not fit together: {error}");
+            }
+            let host = Arc::new(Host::new(api, &cli.data, None)?);
+            let engine = Engine::start(host.clone())?;
             tokio::runtime::Runtime::new()?.block_on(async {
                 let listener = tokio::net::TcpListener::bind(&listen).await?;
                 eprintln!("evoker: on http://{listen}");
                 let mut ended =
                     tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
                 tokio::select! {
-                    served = axum::serve(listener, evoker::web::router(api, &cli.data)) => served,
+                    served = axum::serve(listener, evoker::web::router(host, false)) => served,
                     _ = ended.recv() => Ok(()),
                     _ = tokio::signal::ctrl_c() => Ok(()),
                 }

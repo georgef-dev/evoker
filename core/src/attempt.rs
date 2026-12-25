@@ -1,0 +1,159 @@
+//! `evoker try`: an add-on by itself, in an Evoker made for it and thrown away after. Whoever builds
+//! one sees it as the person will, and its work is done by a pretend agent that costs nothing.
+
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::extract::{Json, Path as Named, State};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use serde_json::{Value, json};
+
+use crate::api::Api;
+use crate::caller::Caller;
+use crate::error::{Error, Result};
+use crate::host::Host;
+use crate::store::{Outcome, Store};
+
+/// What a pretend turn costs.
+const COST: i64 = 10;
+
+pub fn run(folder: &Path, port: u16, agent: Option<String>) -> Result<()> {
+    let folder = folder.canonicalize()?;
+    let data = tempfile::tempdir()?;
+    let mut store = Store::open(&data.path().join("evoker.db"))?;
+    let person = Caller::Person(0);
+    store.add_agent(&person, "opus", "claude", "opus", None, 2)?;
+    store.add_agent(&person, "sonnet", "claude", "sonnet", None, 4)?;
+    let repository = store.add_repository(&person, "tried", "The add-on that is tried")?;
+    let text = std::fs::read_to_string(folder.join("evoker.json"))
+        .map_err(|_| Error::Missing(format!("evoker.json in {}", folder.display())))?;
+    let api = Arc::new(Api::new(store, &[])?);
+    let host = Arc::new(Host::new(api.clone(), data.path(), Some(folder.clone()))?);
+    let manifest = host.check(&text, |file| folder.join(file).is_file())?;
+    api.store().install(&person, &text, repository, "tried")?;
+    api.reload()?;
+    // Its cards beside the chat, as a person may have put them.
+    let (mut wide, mut narrow) = (
+        vec![json!({ "piece": "chat", "x": 0, "y": 0, "w": 8, "h": 45 })],
+        vec![],
+    );
+    let (mut y, mut down) = (0, 0);
+    for card in &manifest.cards {
+        let [w, h] = card.size.unwrap_or([8, 24]);
+        let piece = format!("{}/{}", manifest.name, card.name);
+        wide.push(json!({ "piece": piece, "x": 8, "y": y, "w": w.min(16), "h": h }));
+        narrow.push(json!({ "piece": piece, "x": 0, "y": down, "w": 12, "h": h }));
+        y += h;
+        down += h;
+    }
+    for (device, cards) in [("wide", wide), ("phone", narrow)] {
+        let name = format!("{}/canvas.{device}", person.key());
+        api.store()
+            .set(&person, &name, &Value::Array(cards).to_string())?;
+    }
+
+    std::thread::spawn({
+        let host = host.clone();
+        move || loop {
+            if let Err(error) = host.look().and_then(|()| pretend(&host, agent.as_deref())) {
+                eprintln!("evoker: {error}");
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    });
+    tokio::runtime::Runtime::new()?.block_on(async {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+        let url = format!("http://{}", listener.local_addr()?);
+        println!("The screen, with its cards on it:  {url}/");
+        for page in &manifest.pages {
+            println!("{:<34} {url}/#/add-on/{}{}", format!("The page {}:", page.title), manifest.name, page.path);
+        }
+        for ability in &manifest.abilities {
+            println!("The ability {}:  curl -d '{{}}' -H 'content-type: application/json' {url}/try/{}_{}", ability.name, manifest.name, ability.name);
+        }
+        println!("Ask as the add-on:  curl {url}/graphql -H 'x-evoker: 1' -H 'x-evoker-add-on: {}' -H 'content-type: application/json' -d '{{\"query\":\"{{ __typename }}\"}}'", manifest.name);
+        println!("Its files are read anew each time. Stop this and start it again after a change to evoker.json.");
+        let tried = axum::Router::new()
+            .route("/try/{tool}", post(ability))
+            .with_state(host.clone())
+            .merge(crate::web::router(host, true));
+        Ok(axum::serve(listener, tried).await?)
+    })
+}
+
+/// Uses an ability as an agent at work would, or the lead. `?work=` says which work.
+async fn ability(
+    State(host): State<Arc<Host>>,
+    Named(tool): Named<String>,
+    axum::extract::Query(query): axum::extract::Query<std::collections::HashMap<String, String>>,
+    Json(input): Json<Value>,
+) -> Response {
+    let work = query.get("work").and_then(|work| work.parse().ok());
+    let done = tokio::task::spawn_blocking(move || host.use_ability(work, &tool, &input)).await;
+    match done {
+        Ok(Ok(said)) => said.into_response(),
+        Ok(Err(error)) => (
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            error.to_string(),
+        )
+            .into_response(),
+        Err(_) => axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// Takes the turns that are due, by the command that was given.
+fn pretend(host: &Arc<Host>, agent: Option<&str>) -> Result<()> {
+    loop {
+        let turn = {
+            let mut store = host.api.store();
+            let Some(due) = store.due()? else {
+                return Ok(());
+            };
+            store.begin(due)?
+        };
+        let (host, agent) = (host.clone(), agent.map(ToOwned::to_owned));
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(1));
+            let said = match &agent {
+                None => Ok("Done, by the pretend agent.".to_owned()),
+                Some(command) => play(
+                    command,
+                    &json!({
+                        "work": turn.work.map(|id| id.to_string()),
+                        "ask": turn.prompt,
+                        "agent": turn.agent.name,
+                    }),
+                ),
+            };
+            let outcome =
+                said.map_or_else(|error| Outcome::Broke(error.to_string()), Outcome::Said);
+            let mut store = host.api.store();
+            let ended = store
+                .spent(turn.id, turn.work, COST)
+                .and_then(|_| store.end(&turn, None, None, &outcome));
+            if let Err(error) = ended {
+                eprintln!("evoker: {error}");
+            }
+        });
+    }
+}
+
+fn play(command: &str, told: &Value) -> Result<String> {
+    let mut child = Command::new("sh")
+        .args(["-c", command])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(told.to_string().as_bytes());
+    }
+    let output = child.wait_with_output()?;
+    if !output.status.success() {
+        return Err(Error::Refused("the pretend agent failed".into()));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}

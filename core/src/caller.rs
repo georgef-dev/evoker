@@ -80,6 +80,8 @@ pub enum Caller {
     AddOn {
         name: String,
         allowed: BTreeSet<Permission>,
+        /// Its program, and not its cards and pages.
+        program: bool,
     },
     /// An agent at work, or, without work, the lead answering in the chat. It reads through the API,
     /// and acts through its tools.
@@ -95,7 +97,7 @@ impl Caller {
     pub fn may(&self, permission: &Permission) -> bool {
         match self {
             Caller::Person(_) => true,
-            Caller::AddOn { name, allowed } => {
+            Caller::AddOn { name, allowed, .. } => {
                 matches!(permission, Permission::Stored(owner) if owner == name)
                     || allowed.contains(permission)
             }
@@ -120,6 +122,15 @@ impl Caller {
     /// Whether what `add_on` stores is this caller's to change.
     pub fn owns(&self, add_on: &str) -> bool {
         matches!(self, Caller::AddOn { name, .. } if name == add_on)
+    }
+
+    /// How an event names it. A program is woken by what the add-on's own cards change, and not by
+    /// what it changed itself.
+    pub fn mark(&self) -> String {
+        match self {
+            Caller::AddOn { program: true, .. } => format!("{}/program", self.key()),
+            _ => self.key(),
+        }
     }
 
     /// How the record names it. Two callers never share one.

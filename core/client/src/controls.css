@@ -1,0 +1,21 @@
+/* Fields, lists and marks, for the core's cards and those of add-ons. */
+.lede { color: var(--ink-soft); max-width: var(--measure); }
+.wrong { color: var(--wrong); }
+textarea, input, select { min-width: 0; min-height: var(--tap); padding: 9px var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--page); color: var(--ink); font: 400 var(--text-m) / var(--leading) var(--font); }
+textarea { flex: 1; max-height: 12rem; resize: none; field-sizing: content; }
+::placeholder { color: var(--ink-soft); opacity: 1; }
+.dot { display: inline-block; flex: none; width: var(--dot); height: var(--dot); margin-right: var(--space-2); border-radius: 50%; background: var(--line-strong); vertical-align: 0.1em; }
+.dot.live { background: var(--live); animation: beat 1.6s ease-in-out infinite; }
+.dot.need { background: var(--need); }
+@keyframes beat { 50% { opacity: 0.35; } }
+.buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.rows { padding: 0; list-style: none; }
+.rows > li + li { border-top: 1px solid var(--line); }
+.row { display: flex; align-items: baseline; gap: var(--space-1); width: 100%; min-height: var(--tap); padding: 10px 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.row-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .meta { flex: none; margin-left: var(--space-2); }
+.row[aria-expanded="true"] .row-text { white-space: normal; font-weight: 600; }
+.fields { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-3); }
+.fields.add { display: grid; justify-items: start; margin-bottom: var(--space-4); }
+.fields label { display: grid; gap: var(--space-1); color: var(--ink-soft); font-size: var(--text-s); }
+input[type="number"] { width: 6rem; }

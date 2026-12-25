@@ -5,11 +5,12 @@ use std::collections::BTreeSet;
 use evoker::add_on::Manifest;
 use evoker::api::Api;
 use evoker::caller::{Caller, Permission};
-use evoker::store::Store;
+use evoker::store::{Outcome, Store};
 use serde_json::{Value, json};
 
 const IDEAS: &str = r#"{ "name": "ideas", "api": 0, "stores": { "Idea": {
-    "title": "String!", "putAway": "Boolean!", "like": "[Idea!]!", "repository": "Repository" } } }"#;
+    "title": "String!", "putAway": "Boolean!", "like": "[Idea!]!", "repository": "Repository" } },
+    "wants": [{ "permission": "work.start", "may": "CHANGE", "limitCents": 500, "why": "To build" }] }"#;
 
 fn manifest(text: &str) -> Manifest {
     Manifest::read(text).unwrap()
@@ -17,6 +18,7 @@ fn manifest(text: &str) -> Manifest {
 
 fn add_on(name: &str, allowed: &[Permission]) -> Caller {
     Caller::AddOn {
+        program: false,
         name: name.into(),
         allowed: allowed.iter().cloned().collect(),
     }
@@ -27,6 +29,15 @@ fn api() -> Api {
     store
         .add_repository(&Caller::Person(1), "trains", "When the next one leaves")
         .unwrap();
+    // Work is started only by what is installed, within what the person allowed it.
+    let starter = |name: &str| {
+        format!(
+            r#"{{ "name": "{name}", "api": 0, "wants": [{{ "permission": "work.start", "may": "READ", "limitCents": 100, "why": "x" }}] }}"#
+        )
+    };
+    for text in [IDEAS, &starter("one"), &starter("two")] {
+        store.install(&Caller::Person(1), text, 1, "first").unwrap();
+    }
     Api::new(store, &[manifest(IDEAS)]).unwrap()
 }
 
@@ -301,4 +312,81 @@ fn a_manifest_that_could_harm_is_refused() {
     ] {
         assert!(Manifest::read(&bad).is_err(), "{bad}");
     }
+}
+
+#[tokio::test]
+async fn an_add_on_starts_only_the_work_it_was_allowed() {
+    let api = api();
+    let one = add_on(
+        "one",
+        &[Permission::WorkStart, Permission::RepositoriesRead],
+    );
+    for (input, why) in [
+        (
+            r#"ask: "a", may: READ, limitCents: 101"#,
+            "at most 100 cents",
+        ),
+        (
+            r#"ask: "a", may: CHANGE, limitCents: 9, repository: 1"#,
+            "only start work that reads",
+        ),
+    ] {
+        let query = format!("mutation {{ startWork(input: {{ {input} }}) {{ id }} }}");
+        let (_, errors) = ask(&api, &one, &query).await;
+        assert!(errors[0].contains(why), "{errors:?}");
+    }
+    let query = r#"mutation { startWork(input: { ask: "a", may: READ, limitCents: 9, once: "x" }) { id } }"#;
+    assert_eq!(fine(&api, &one, query).await, fine(&api, &one, query).await);
+}
+
+#[tokio::test]
+async fn a_rule_holds_for_all_work_about_a_thing() {
+    let api = api();
+    let ideas = add_on(
+        "ideas",
+        &[
+            Permission::WorkStart,
+            Permission::RulesSet,
+            Permission::RepositoriesRead,
+        ],
+    );
+    let idea = keep(&api, "Trains", "").await;
+    let about = format!(r#"about: {{ type: "ideas_Idea", id: {idea} }}"#);
+    fine(
+        &api,
+        &ideas,
+        &format!("mutation {{ setRule({about}, limitCents: 30, atOnce: 1) }}"),
+    )
+    .await;
+    for _ in 0..2 {
+        fine(&api, &ideas, &format!(
+            r#"mutation {{ startWork(input: {{ ask: "a", may: READ, limitCents: 25, {about} }}) {{ id }} }}"#)).await;
+    }
+    {
+        let mut store = api.store();
+        store
+            .add_agent(&Caller::Person(1), "opus", "claude", "opus", None, 4)
+            .unwrap();
+        let due = store.due().unwrap().unwrap();
+        let first = store.begin(due).unwrap();
+        assert!(store.due().unwrap().is_none(), "one at a time");
+        assert!(store.spent(first.id, first.work, 20).unwrap());
+        store
+            .end(&first, None, None, &Outcome::Said("Done".into()))
+            .unwrap();
+
+        let due = store.due().unwrap().unwrap();
+        let second = store.begin(due).unwrap();
+        assert_eq!(second.left_cents, 10, "of 30 in all, 20 are spent");
+        assert!(!store.spent(second.id, second.work, 10).unwrap());
+        store.end(&second, None, None, &Outcome::Spent).unwrap();
+    }
+    let query = "{ work(id: 2) { state answer } questions { nodes { id } } }";
+    let data = fine(&api, &Caller::Person(1), query).await;
+    assert_eq!(data["work"]["state"], "FAILED");
+    assert_eq!(
+        data["questions"]["nodes"],
+        json!([]),
+        "nobody can lift a rule by a yes"
+    );
 }

@@ -128,8 +128,7 @@ impl Store {
             .query_row(
                 &format!(
                     "SELECT {AGENT} FROM agents a WHERE {free}
-                       AND EXISTS (SELECT 1 FROM messages WHERE by NOT IN ('lead', 'evoker')
-                             AND by NOT LIKE 'work:%'
+                       AND EXISTS (SELECT 1 FROM messages WHERE (by LIKE 'person:%' OR by LIKE 'program:%')
                              AND id > (SELECT coalesce(max(message), 0) FROM turns WHERE work IS NULL))
                        AND NOT EXISTS (SELECT 1 FROM turns WHERE work IS NULL AND ended_at IS NULL)
                      ORDER BY a.leads DESC, a.id LIMIT 1"
@@ -152,6 +151,10 @@ impl Store {
                                AND t.work IS NOT NULL AND t.ended_at IS NULL) < a.at_once
                         AND NOT (w.on_parts AND EXISTS (SELECT 1 FROM work p
                                WHERE p.part_of = w.id AND p.state IN {OPEN}))
+                        AND NOT EXISTS (SELECT 1 FROM rules r
+                              WHERE r.type = w.about_type AND r.thing = w.about
+                                AND r.at_once <= (SELECT count(*) FROM turns t JOIN work o ON o.id = t.work
+                                      WHERE t.ended_at IS NULL AND o.about_type = r.type AND o.about = r.thing))
                       ORDER BY w.id, a.leads, a.id LIMIT 1"
                 ),
                 [],
@@ -380,8 +383,10 @@ impl Store {
             tx.execute(
                 &format!(
                     "INSERT INTO work (title, ask, state, may, by, agent, repository, part_of,
-                                       limit_cents, created_at)
-                     VALUES (?, ?, 'WAITING', ?, ?, ?, ?, ?, ?, {NOW})"
+                                       limit_cents, created_at, about_type, about)
+                     VALUES (?1, ?2, 'WAITING', ?3, ?4, ?5, ?6, ?7, ?8, {NOW},
+                             (SELECT about_type FROM work WHERE id = ?7),
+                             (SELECT about FROM work WHERE id = ?7))"
                 ),
                 params![
                     title(Some(name), ask),
@@ -425,6 +430,7 @@ impl Store {
             )?;
             record(tx, by, "question.answered", "Question", id)?;
             let Some(work) = work else { return Ok(()) };
+            // What a yes to installing does is done by then.
             if does.as_deref() == Some("limit") {
                 if answer != "Yes" {
                     return stop(tx, by, work);
@@ -518,13 +524,27 @@ impl Store {
 }
 
 /// The ids of a piece of work and all it is a part of.
-const ABOVE: &str = "WITH RECURSIVE up(id) AS (VALUES (?) UNION
+pub(super) const ABOVE: &str = "WITH RECURSIVE up(id) AS (VALUES (?) UNION
     SELECT part_of FROM work JOIN up USING (id) WHERE part_of IS NOT NULL) SELECT id FROM up";
 
 /// What work may still cost: the least that is left of it and of all it is a part of.
 fn left(tx: &Transaction, work: i64) -> Result<i64> {
-    Ok(tx.query_row(
+    let own: i64 = tx.query_row(
         &format!("SELECT min(limit_cents - spent_cents) FROM work WHERE id IN ({ABOVE})"),
+        [work],
+        |row| row.get(0),
+    )?;
+    Ok(own.min(left_by_rule(tx, work)?.unwrap_or(own)))
+}
+
+/// What the rules leave for all work about the same thing.
+fn left_by_rule(tx: &Transaction, work: i64) -> Result<Option<i64>> {
+    Ok(tx.query_row(
+        "SELECT min(r.limit_cents) - (SELECT coalesce(sum(o.spent_cents), 0) FROM work o
+                WHERE o.part_of IS NULL AND o.about_type = w.about_type AND o.about = w.about)
+           FROM work w JOIN rules r ON r.type = w.about_type AND r.thing = w.about
+            AND r.limit_cents IS NOT NULL
+          WHERE w.id = ?",
         [work],
         |row| row.get(0),
     )?)
@@ -545,7 +565,7 @@ fn exists(tx: &Transaction, table: &str, id: i64) -> Result<()> {
     Err(Error::Missing(format!("{id} in {table}")))
 }
 
-fn message(tx: &Transaction, by: &str, text: &str) -> Result<()> {
+pub(super) fn message(tx: &Transaction, by: &str, text: &str) -> Result<()> {
     tx.execute(
         &format!("INSERT INTO messages (by, text, created_at) VALUES (?, ?, {NOW})"),
         [by, text],
@@ -646,6 +666,14 @@ fn settle(
             tx.execute("UPDATE work SET session = NULL WHERE id = ?", [work])?;
             Ok(())
         }
+        Outcome::Spent if left_by_rule(tx, work)?.is_some_and(|left| left <= 0) => {
+            let why = "The limit for all work about this was reached.";
+            tx.execute(
+                "UPDATE work SET answer = ? WHERE id = ?",
+                params![why, work],
+            )?;
+            set("FAILED")
+        }
         Outcome::Spent => {
             let limit: i64 =
                 tx.query_row("SELECT limit_cents FROM work WHERE id = ?", [work], |r| {
@@ -716,7 +744,13 @@ fn tell(tx: &Transaction, work: i64, text: &str) -> Result<()> {
         [work],
         |row| row.get(0),
     )?;
-    if whole {
+    // An add-on hears of its own work, and says itself what the person should know.
+    let quiet: bool = tx.query_row(
+        "SELECT by LIKE 'add-on:%' FROM work WHERE id = ?",
+        [work],
+        |row| row.get(0),
+    )?;
+    if whole && !quiet {
         message(tx, &format!("work:{work}"), text)?;
     }
     Ok(())
@@ -736,6 +770,7 @@ is your answer, in plain words, for the person who asked.
   end your turn.
 - Say with `prove` what you checked, how, and what you did not check. Never claim more.
 - Publish nothing, buy nothing and contact nobody.
+- An add-on for Evoker is made as the tool `guide` says. Call it before you plan one.
 ";
 
 fn work_prompt(
@@ -791,6 +826,10 @@ said last, in plain short words.
 - Read with `query` before you say how things stand. Never guess.
 - Use `ask` only for what is truly theirs to choose.
 - The answers of finished work show up in this chat by themselves.
+- Evoker itself can be extended with add-ons: cards on the person's screen, things it stores, abilities
+  for you, schedules. When they want Evoker to do something new, make a repository and start work that
+  builds an add-on. Tell its agent to begin with the tool `guide`, which explains all of it, and to end
+  with `offer_add_on`. Say what the person asked in their own words, and do not guess how add-ons work.
 ";
 
 fn chat_prompt(tx: &Transaction) -> Result<String> {

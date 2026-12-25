@@ -13,14 +13,18 @@ use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::api::Api;
 use crate::caller::Caller;
 use crate::error::{Error, Result, refused};
+use crate::host::Host;
 
 /// The longest call: a whole repository may be in it.
 const MAX_CALL: u64 = 256 * 1024 * 1024;
 const MAX_FILE: u64 = 50 * 1024 * 1024;
 const MAX_ANSWER: usize = 60_000;
+/// How an add-on is made. An agent reads it before it makes one.
+const GUIDE: &str = include_str!("../../docs/add-ons.md");
+/// Asked by the relay, and no tool.
+const LIST: &str = "tools/list";
 
 #[derive(Serialize, Deserialize)]
 struct Call {
@@ -39,8 +43,7 @@ struct Answer {
 
 /// Whose tools these are.
 pub struct Desk {
-    pub api: Arc<Api>,
-    pub data: std::path::PathBuf,
+    pub host: Arc<Host>,
     pub work: Option<i64>,
     pub repository: Option<i64>,
     pub change: bool,
@@ -110,6 +113,18 @@ fn list() -> Value {
             json!({ "path": text("The file in your folder") }),
             &["path"]
         ),
+        tool(
+            "guide",
+            "How to make an add-on, which gives Evoker itself something new: cards, pages, things it stores, abilities, schedules. Read it before you plan or build one.",
+            json!({}),
+            &[]
+        ),
+        tool(
+            "offer_add_on",
+            "Checks the newest submitted version of an add-on's repository, and asks the person to install it. Also for a newer version of one they have.",
+            json!({ "repository": { "type": "integer", "description": "Leave it out for the one you work in" } }),
+            &[]
+        ),
     ])
 }
 
@@ -130,7 +145,13 @@ pub fn relay(socket: &Path) -> Result<()> {
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "evoker", "version": env!("CARGO_PKG_VERSION") }
             })),
-            Some("tools/list") => Ok(json!({ "tools": list() })),
+            Some("tools/list") => {
+                let all = send(socket, LIST.into(), Value::Null, None)
+                    .ok()
+                    .and_then(|answer| serde_json::from_str(&answer.text).ok())
+                    .unwrap_or_else(list);
+                Ok(json!({ "tools": all }))
+            }
             Some("tools/call") => {
                 let answer = pass_on(socket, &asked["params"]).unwrap_or_else(|error| Answer {
                     text: error.to_string(),
@@ -171,6 +192,10 @@ fn pass_on(socket: &Path, params: &Value) -> Result<Answer> {
         }
         _ => None,
     };
+    send(socket, tool, with, file)
+}
+
+fn send(socket: &Path, tool: String, with: Value, file: Option<Vec<u8>>) -> Result<Answer> {
     let call = Call {
         tool,
         with,
@@ -252,7 +277,7 @@ impl Desk {
             "query" => self.query(needed("query")?),
             "start_work" => {
                 let change = call.with["change"] == true;
-                let id = self.api.store().delegate(
+                let id = self.host.api.store().delegate(
                     self.work,
                     needed("title")?,
                     needed("ask")?,
@@ -265,25 +290,24 @@ impl Desk {
             }
             "new_repository" => {
                 let name = needed("name")?;
-                let plain = name.len() <= 60
-                    && name.starts_with(|c: char| c.is_ascii_lowercase())
-                    && name
-                        .chars()
-                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-                if !plain {
+                if !crate::store::is_repository_name(name) {
                     return refused("a name has small letters, digits and - only");
                 }
                 let by = Caller::Agent(self.work);
                 let id = self
+                    .host
                     .api
                     .store()
                     .add_repository(&by, name, needed("about")?)?;
-                crate::git::create(&self.data, id)?;
+                crate::git::create(&self.host.data, id)?;
                 Ok(format!("Made repository {id}."))
             }
             "stop_work" => {
                 let id = call.with["id"].as_i64().unwrap_or_default();
-                self.api.store().stop_work(&Caller::Agent(self.work), id)?;
+                self.host
+                    .api
+                    .store()
+                    .stop_work(&Caller::Agent(self.work), id)?;
                 Ok("Stopped.".into())
             }
             "ask" => {
@@ -293,7 +317,8 @@ impl Desk {
                     .flatten()
                     .filter_map(|choice| choice.as_str().map(Into::into))
                     .collect();
-                self.api
+                self.host
+                    .api
                     .store()
                     .question(self.work, needed("question")?, &choices)?;
                 Ok("Asked. End your turn now.".into())
@@ -303,11 +328,14 @@ impl Desk {
                 let Some(repository) = self.repository.filter(|_| self.change) else {
                     return refused("this work may only read");
                 };
-                if self.api.store().is_stopped(Some(work))? {
+                if self.host.api.store().is_stopped(Some(work))? {
                     return refused("this work was stopped");
                 }
-                let commit = crate::git::submit(&self.data, repository, &file()?)?;
-                self.api.store().repository_changed(self.work, repository)?;
+                let commit = crate::git::submit(&self.host.data, repository, &file()?)?;
+                self.host
+                    .api
+                    .store()
+                    .repository_changed(self.work, repository)?;
                 Ok(format!("Submitted as {commit}."))
             }
             "prove" => {
@@ -316,7 +344,7 @@ impl Desk {
                     return refused("how is TESTS, REVIEW, MODEL or NONE");
                 }
                 let held = call.with["held"].as_bool().filter(|_| how != "NONE");
-                self.api.store().prove(
+                self.host.api.store().prove(
                     self.mine()?,
                     needed("claim")?,
                     how,
@@ -332,15 +360,35 @@ impl Desk {
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 let id = self
+                    .host
                     .api
                     .store()
                     .attach(self.mine()?, &name, content.len())?;
-                let dir = self.data.join("artifacts");
+                let dir = self.host.data.join("artifacts");
                 crate::private::create_dir_all(&dir)?;
                 crate::private::write(&dir.join(id.to_string()), content)?;
                 Ok(format!("Kept as artifact {id}."))
             }
-            other => refused(format!("there is no tool {other}")),
+            LIST => {
+                let mut all = list();
+                if let Value::Array(all) = &mut all {
+                    all.extend(self.host.tools(self.work)?);
+                }
+                Ok(all.to_string())
+            }
+            "guide" => Ok(GUIDE.into()),
+            "offer_add_on" => {
+                let given = call.with["repository"].as_i64();
+                // Work offers only what it may change.
+                let repository = match self.work {
+                    None => given,
+                    Some(_) => self.repository.filter(|_| self.change),
+                };
+                let repository = repository
+                    .ok_or_else(|| Error::Refused("say which repository it is in".into()))?;
+                self.host.offer(self.work, repository)
+            }
+            other => self.host.use_ability(self.work, other, &call.with),
         }
     }
 
@@ -348,7 +396,7 @@ impl Desk {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_time()
             .build()?;
-        let answer = runtime.block_on(self.api.ask(Caller::Agent(self.work), query));
+        let answer = runtime.block_on(self.host.api.ask(Caller::Agent(self.work), query));
         let text = serde_json::to_string(&answer)?;
         if text.len() > MAX_ANSWER {
             return refused("the answer is too long: ask for less at once");

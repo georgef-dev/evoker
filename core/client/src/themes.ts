@@ -1,5 +1,5 @@
 // How everything looks. A theme only names values, so it can change nothing but the look. What each
-// name is for: docs/themes.md.
+// name is for: docs/add-ons.md.
 
 export const names = [
   "page", "panel", "raised", "line", "line-strong", "ink", "ink-soft", "live", "on-live",
@@ -24,10 +24,20 @@ export const themes: Record<string, Theme> = {
   },
 };
 
+let now = "dark";
+/** The theme that is on, as add-ons get it. */
+export function worn() {
+  const theme = themes[now]!;
+  return { name: now, dark: theme.dark, values: Object.fromEntries(names.map((name) => [name, theme[name]])) };
+}
+
 export function wear(name: string) {
-  const theme = themes[name] ?? themes.dark!;
+  const before = now;
+  now = themes[name] ? name : "dark";
+  const theme = themes[now]!;
   const { style } = document.documentElement;
   for (const one of names) style.setProperty(`--${one}`, theme[one]);
   style.colorScheme = theme.dark ? "dark" : "light";
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme.page);
+  if (now !== before) dispatchEvent(new Event("theme"));
 }

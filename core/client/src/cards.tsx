@@ -1,7 +1,8 @@
 // The core's own cards.
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { ask, changed, type Me, own, useAsk } from "./api";
+import { type AddOn, ask, changed, type Me, own, useAsk } from "./api";
+import { Frame } from "./Frame";
 import { Markdown } from "./Markdown";
 import { Do, money, when } from "./parts";
 import { themes } from "./themes";
@@ -81,7 +82,7 @@ function Chat() {
           const mine = by.startsWith("person:");
           return (
             <article key={id} class={mine ? "said mine" : "said"}>
-              <p class="meta">{mine ? "You" : by.startsWith("work:") ? `Work ${by.slice(5)}` : by === "lead" ? "Lead" : by} · {when(createdAt)}</p>
+              <p class="meta">{mine ? "You" : by.startsWith("work:") ? `Work ${by.slice(5)}` : by === "lead" ? "Lead" : by === "evoker" ? "Evoker" : by.replace("add-on:", "")} · {when(createdAt)}</p>
               {mine ? <p class="plain">{text}</p> : <Markdown text={text} />}
             </article>
           );
@@ -252,6 +253,32 @@ function AddAgent({ done }: { done: () => void }) {
   );
 }
 
+function AddOnRow({ addOn, renew }: { addOn: AddOn; renew: () => Promise<void> }) {
+  const [removing, setRemoving] = useState(false);
+  const act = (what: Parameters<typeof own>[0]) => own(what).then(renew);
+  const remove = (things: boolean) => act({ do: "removeAddOn", name: addOn.name, things });
+  return (
+    <li class="agent">
+      <h3>{addOn.title}{!addOn.on && <span class="meta"> · off</span>}</h3>
+      {!!addOn.wants.length && <p class="meta">May {addOn.wants.join(", ")}.</p>}
+      {addOn.why && <p class="wrong">Its program failed: {addOn.why}</p>}
+      {removing ? <>
+        <p>Remove {addOn.title}, and what it stored?</p>
+        <div class="buttons">
+          <Do what={() => remove(false)}>Remove, keep what it stored</Do>
+          <Do what={() => remove(true)}>Remove everything</Do>
+          <button type="button" class="button" onClick={() => setRemoving(false)}>Cancel</button>
+        </div>
+      </> : (
+        <div class="buttons">
+          <Do what={() => act({ do: "switchAddOn", name: addOn.name, on: !addOn.on })}>{addOn.on ? "Switch off" : "Switch on"}</Do>
+          <button type="button" class="button" onClick={() => setRemoving(true)}>Remove</button>
+        </div>
+      )}
+    </li>
+  );
+}
+
 /** A page of its own, so that it is always in the same place. */
 export function Settings({ me, renew }: { me: Me; renew: () => Promise<void> }) {
   const [limit, setLimit] = useState(String(me.limitCents / 100));
@@ -261,6 +288,10 @@ export function Settings({ me, renew }: { me: Me; renew: () => Promise<void> }) 
       <header><a class="back" href="#/">‹ Back</a></header>
       <h1>Settings</h1>
       <section><Agents /></section>
+      <section><h2>Add-ons</h2>
+        {!me.addOns.length && <p class="meta">None yet. Ask for something new in the chat, and Evoker builds it.</p>}
+        <ul class="rows" role="list">{me.addOns.map((addOn) => <AddOnRow key={addOn.name} addOn={addOn} renew={renew} />)}</ul>
+      </section>
       <section><h2>Limits</h2>
       <div class="fields add">
         <label>Work may cost up to, in dollars
@@ -284,10 +315,19 @@ export function Settings({ me, renew }: { me: Me; renew: () => Promise<void> }) 
   );
 }
 
-export interface CardKind { title: string; about: string; show: (me: Me, renew: () => Promise<void>) => ComponentChildren }
+export interface CardKind { title: string; about: string; size?: [number, number] | null; show: (me: Me, renew: () => Promise<void>) => ComponentChildren }
 export const cards: Record<string, CardKind> = {
   chat: { title: "Chat", about: "Say what you want", show: () => <Chat /> },
   work: { title: "Work", about: "What agents do and did", show: () => <WorkCard /> },
   repositories: { title: "What you’ve made", about: "Your apps and everything else that was built", show: () => <Repositories /> },
   agents: { title: "Agents", about: "Who works for you", show: () => <Agents /> },
 };
+
+/** Every card there is now: the core's, and those of add-ons that are on. */
+export const allCards = (me: Me): Record<string, CardKind> => Object.fromEntries([
+  ...Object.entries(cards),
+  ...me.addOns.filter(({ on }) => on).flatMap((addOn) => addOn.cards.map(({ name, title, page, size }): [string, CardKind] => [
+    `${addOn.name}/${name}`,
+    { title, about: addOn.title, size, show: () => <Frame key={addOn.base} addOn={addOn} file={page} title={title} within="card" /> },
+  ])),
+]);

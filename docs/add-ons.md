@@ -1,0 +1,216 @@
+# Making an add-on
+
+An add-on gives Evoker something new: cards for the person's screen, pages, things it stores, abilities
+for the lead, and a program that works when nobody looks. It is a repository with an `evoker.json` at
+the top. There is nothing to install or build unless you want to: plain files are served as they are.
+
+**It lives inside Evoker.** Do not make a server, a sign-in or a database. Evoker has them.
+
+## How to go about it
+
+1. Write `evoker.json`, the pages, and the program if there is one.
+2. Run `evoker try .` in the repository, in the background. It starts a throwaway Evoker with only your
+   add-on in it, and prints the addresses to open. Nothing there is real and nothing costs anything.
+   Look at the cards and pages in a browser (`chromium` is there, if Evoker's computer has it), wide and at 390 pixels, in the dark and the light theme.
+3. Commit, `submit`, and then `offer_add_on`. The person reads what it wants and says yes or no.
+
+A newer version goes the same way. Leave names in `stores` as they are: what is stored must still fit.
+New fields there cannot need a value (`String`, not `String!`), as older things have none.
+
+## evoker.json
+
+```json
+{
+  "name": "notes",
+  "title": "Notes",
+  "version": "0.1.0",
+  "api": 0,
+  "stores": {
+    "Note": { "text": "String!", "done": "Boolean!", "answer": "String", "work": "Work" }
+  },
+  "cards": [{ "name": "open", "title": "Open notes", "page": "cards/open.html", "size": [8, 22] }],
+  "pages": [{ "path": "/", "title": "Notes", "page": "pages/notes.html" }],
+  "abilities": [
+    { "name": "keep", "does": "Keeps a note the person wants to remember", "input": { "text": "String!" } }
+  ],
+  "program": { "run": ["node", "program.mjs"], "wakesOn": ["row.changed", "work.done", "work.failed"] },
+  "wants": [
+    { "permission": "work.start", "may": "READ", "limitCents": 100, "why": "To find an answer to a note that asks something" }
+  ]
+}
+```
+
+- `name`: small letters and digits. It goes in front of everything the add-on has.
+- `stores`: types, with their fields. A field is `String`, `Int`, `Float`, `Boolean`, `Time`, `JSON`,
+  one of your own types, or one of the core's (`Work`, `Repository`, `Agent`, `Artifact`, `Question`,
+  `Message`). `!` means it must be there, `[Note!]!` is a list. Money is in cents.
+- `cards`: pieces for the person's canvas. `size` is in columns (24 across a wide screen) and rows of 16
+  pixels. The person can make them any size, so they must work narrow and low.
+- `pages`: whole pages. The one at `/` gets a link at the top of the screen. A page also gets every path
+  below its own that no other page has: with a page at `/project`, `evoker.path` may be `/project/12`.
+- `abilities`: what the lead can do, as a tool called `notes_keep`. Agents doing work that your add-on
+  started have them too. They need a program.
+- `wants`: what it needs beyond its own things, each with a reason the person reads. Ask for little.
+
+| Permission | Lets it |
+| --- | --- |
+| `chat.read` | Read the chat |
+| `chat.speak` | Say something in the chat, with `say`. The lead does not answer it |
+| `work.start` | Start work, `may` `READ` or `CHANGE`, each up to `limitCents`. With `CHANGE` also make repositories |
+| `work.read` | See all work. What it started itself it always sees |
+| `work.steer` | Stop work it did not start |
+| `repositories.read` | See the repositories, and link to them |
+| `agents.read` | See the agents, and choose who does work it starts |
+| `rules.set` | Set limits for all work about one of its things |
+| `<add-on>.read` | Read what another add-on stores |
+
+## The API
+
+One GraphQL API, for pages and program alike. Your types are in it with your name in front:
+
+```graphql
+{ notes_notes(first: 50, after: "12") { nodes { id text work { state answer spentCents } } next } }
+{ notes_note(id: 3) { text } }
+mutation { notes_putNote(input: { text: "Milk", done: false }) { id } }
+mutation { notes_putNote(id: 3, input: { text: "Milk", done: true }) { id } }
+mutation { notes_removeNote(id: 3) }
+```
+
+- **`put` with an id replaces the whole thing.** Give every field again, also those that stay.
+- A link is given as an id, and read as the thing it leads to. Lists come newest first, in pages.
+- A field that leads to something you may not see is empty.
+- One request may load 2000 things and have 400 fields. Ask the schema itself for all there is:
+  `{ __schema { types { name fields { name } inputFields { name } } } }`.
+
+The core's own changes:
+
+```graphql
+startWork(input: {
+  title: "In the person's list"   # a few plain words
+  ask: "All the agent needs to know. It sees nothing else."
+  may: READ                       # or CHANGE, which needs a repository
+  limitCents: 200                 # the most it may cost, with all its parts
+  agent: 2                        # who does it. Leave it out for whoever is free
+  repository: 5
+  about: { type: "notes_Note", id: 3 }
+  once: "note-3"                  # the same name again starts nothing, and gives the same work
+}): Work!
+stopWork(id: ID!): Work!
+newRepository(name: "small-letters", about: "One line"): ID!
+setRule(about: { type: "notes_Note", id: 3 }, limitCents: 5000, atOnce: 2): Boolean!
+wakeAt(name: "every-morning", at: "2027-01-31T08:00:00Z"): Boolean!
+say(text: String!): ID!
+```
+
+- **Work** is `WAITING`, `WORKING`, `ASKING` (the person is asked something), `DONE`, `FAILED` or
+  `STOPPED`. Its `answer` is the text the agent ended with. Finished work of an add-on is not told in the
+  chat: show it on your page.
+- **A rule** is kept by Evoker, whatever agents or your program do. All work about the thing, and its
+  parts, may cost `limitCents` in all, and at most `atOnce` agents do it at a time. The rest waits. Work
+  over the limit ends as `FAILED` and says so. Set the rule before you start the work. For something that
+  runs again and again, store each run as a thing of its own, and set the rule on that.
+- **An agent's answer is text.** When you need something structured from an agent, give it an ability
+  to hand it in with, such as `notes_keep`, and tell it in `ask` to use that. Check what it gives: the
+  program may refuse with a reason, and the agent tries again.
+
+## Pages and cards
+
+```html
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Notes</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <script src="/add-on.js"></script>
+  <h1>Notes</h1>
+  <ul id="list" class="rows"></ul>
+  <script>
+    evoker.live("{ notes_notes(first: 50) { nodes { id text } } }", {}, ({ notes_notes }) => { /* show it */ });
+  </script>
+</html>
+```
+
+Each is in a frame of its own, with no sign-in, no storage and no network. It loads only its own files,
+by relative addresses, and the two of Evoker's above. They give:
+
+- `evoker.ask(query, variables)`: a promise of the data. It throws an `Error` whose message can be shown.
+- `evoker.live(query, variables, show, failed)`: the same, and `show` again whenever the data is
+  different. It gives back a function that stops it. Do not write over a field somebody is typing in.
+- `evoker.open("/project/12")`: opens one of your pages. A plain link to another page does not work.
+- `evoker.path`: where the person is within the add-on.
+
+Text from people and agents goes in with `textContent`, never as HTML. An agent's text is Markdown.
+
+## The look, and themes
+
+`/add-on.css` gives your pages Evoker's look, and every theme works without doing anything, **as long as
+you name colours and never write them**. A theme changes these values:
+
+| Value | For |
+| --- | --- |
+| `--page`, `--panel`, `--raised` | What things lie on: the page, a card, something on a card |
+| `--ink`, `--ink-soft` | Text, and text that matters less |
+| `--line`, `--line-strong` | Lines between things, and around what can be pressed or typed in |
+| `--live`, `--on-live` | What runs now and the main button, and text on it. Use it little |
+| `--need`, `--need-surface`, `--need-line` | What waits for the person |
+| `--wrong` | What failed |
+
+Sizes: `--space-1` (4px) to `--space-8` (64px), `--text-s`, `--text-m`, `--text-l`, `--text-xl`,
+`--radius`, `--radius-l`, `--tap` (44px, the least height of what is pressed). For transparent shades use
+`color-mix(in srgb, var(--ink) 20%, transparent)`.
+
+Ready to use: `button.button`, `.button.solid` for the one main action, `input`, `select`, `textarea`,
+`.fields` around labelled fields, `.meta` for small print, `.rows` and `.row` for lists, `.panel`,
+`.need-box`, `.dot`, `.dot.live`, `.dot.need`, `.wrong`, `.lede` for what is said when there is nothing yet.
+
+Write for the person: plain short words, sentences and not labels in capitals, and what to do next when
+there is nothing to show. Nothing scrolls sideways at 390 pixels.
+
+## The program
+
+It runs when it is woken, does what there is to do, and ends. It is not a server. Evoker gives it one
+JSON on its input, runs it one at a time, and ends it after two minutes. Its folder can only be read and
+it has no network: what it keeps, it stores through the API. `node` is there. So is `evoker`:
+
+```js
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const ask = (query, variables) => {
+  const { data, errors } = JSON.parse(execFileSync("evoker", ["ask"], { input: JSON.stringify({ query, variables }) }));
+  if (errors) throw new Error(errors[0].message);
+  return data;
+};
+const told = JSON.parse(readFileSync(0, "utf8"));
+```
+
+It gets one of these:
+
+- `{ "wake": [{ "what": "work.done", "type": "Work", "id": "7", "at": "…" }] }`: what happened since
+  last time, of what `wakesOn` names. There are `row.changed` (one of your things, changed by your pages),
+  `work.waiting`, `work.started`, `work.asking`, `work.done`, `work.failed`, `work.stopped`,
+  `question.asked`, `question.answered`, `message.said`, `repository.changed` and `agent.changed`. It hears
+  only of what it may see, and never of what it did itself. So what an ability changes, act on right there.
+- In the same list, `{ "what": "time", "name": "every-morning", "at": "…" }` for a time set with `wakeAt`.
+  Each is told once. For something that repeats, set the next one. After Evoker was off, a time that
+  passed is told late, once. `{ "what": "time", "name": "installed" }` comes when it was just installed.
+- `{ "ability": "keep", "input": { "text": "Milk" }, "work": "7" }`: an agent uses an ability. What the
+  program prints is the answer the agent reads. `work` is the work the agent is doing, or null for the lead
+  in the chat. To refuse, write why to the error output and exit with 1.
+
+**When it exits with an error, it is told the same again,** up to three times. So look at how things are
+now and do all that is left to do, instead of counting on each event coming once. Give work a `once`.
+
+## Trying it
+
+`evoker try .` prints the address of the screen, of each page, and how to use the abilities. Files are read
+anew each time you load a page. Work is done by a pretend agent, after a second, for 10 cents. To decide
+what it answers, give a command. It gets `{ "work", "ask", "agent" }` on its input and prints the answer.
+It can use abilities through the address that is printed, with `?work=` and the number of its work:
+
+```sh
+evoker try . --port 8123 --agent "node pretend.mjs"
+```
+
+Rules, limits and times hold there as in the real one. Keep such files in a folder `try/`.

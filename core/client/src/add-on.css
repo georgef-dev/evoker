@@ -1,0 +1,14 @@
+/* The look of an add-on's cards and pages. They link to it as /add-on.css. */
+@import "./tokens.css";
+@import "./base.css";
+@import "./controls.css";
+
+body { padding: var(--space-4); background: var(--panel); }
+body::before { content: none; }
+html[data-in="page"] body { max-width: 60rem; margin-inline: auto; padding: 0 var(--gutter) var(--space-8); background: var(--page); }
+html[data-in="page"] { background: var(--page); }
+html[data-in="page"] h2 { margin-top: var(--section); }
+h2 { margin-bottom: var(--space-3); color: var(--ink); font-size: var(--text-l); font-weight: 650; }
+.panel { padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--panel); }
+.need-box { padding: var(--space-4); border: 1px solid var(--need-line); border-radius: var(--radius-l); background: var(--need-surface); }
+[hidden] { display: none !important; }

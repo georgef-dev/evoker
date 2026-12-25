@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Notes</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <script src="/add-on.js"></script>
+  <h1>Notes</h1>
+  <form id="new" class="fields">
+    <input name="text" required placeholder="A note, or a question" aria-label="A new note" />
+    <button class="button solid">Keep</button>
+  </form>
+  <p id="wrong" class="wrong" role="alert"></p>
+  <ul id="list" class="rows" role="list"></ul>
+  <script>
+    const put = "mutation ($id: ID, $input: notes_NoteInput!) { notes_putNote(id: $id, input: $input) { id } }";
+    const wrong = (error) => { document.querySelector("#wrong").textContent = error?.message ?? ""; };
+    document.querySelector("#new").onsubmit = async (event) => {
+      event.preventDefault();
+      const form = event.target;
+      try {
+        await evoker.ask(put, { input: { text: form.text.value, done: false } });
+        form.reset();
+        wrong();
+      } catch (error) { wrong(error); }
+    };
+    evoker.live("{ notes_notes(first: 100) { nodes { id text done answer work { id state } } } }", {}, ({ notes_notes: { nodes } }) => {
+      document.querySelector("#list").replaceChildren(...nodes.map(({ id, text, done, answer, work }) => {
+        const item = document.createElement("li");
+        item.className = "row";
+        const words = document.createElement("span");
+        words.className = "row-text";
+        words.textContent = answer ? `${text} ${answer}` : text;
+        const state = document.createElement("span");
+        state.className = "meta";
+        state.textContent = work && !answer ? "Looking into it" : "";
+        const button = document.createElement("button");
+        button.className = "button";
+        button.textContent = done ? "Open again" : "Done";
+        button.onclick = () => evoker.ask(put, { id, input: { text, done: !done, answer, work: work?.id } }).catch(wrong);
+        item.append(words, state, button);
+        return item;
+      }));
+    }, wrong);
+  </script>
+</html>

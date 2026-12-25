@@ -2,15 +2,15 @@
 //! do. Turns end with Evoker, and are taken again when it is back.
 
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
-use crate::api::Api;
 use crate::error::Result;
+use crate::host::Host;
 use crate::runtime::{Reader, Runtime, Seen, command};
 use crate::sandbox::Sandbox;
 use crate::store::{Outcome, Turn};
@@ -24,22 +24,17 @@ const WORK_TIME: Duration = Duration::from_secs(3 * 60 * 60);
 const END_TIME: Duration = Duration::from_secs(10);
 
 pub struct Engine {
-    api: Arc<Api>,
-    data: PathBuf,
+    host: Arc<Host>,
     stopping: AtomicBool,
     running: AtomicUsize,
 }
 
 impl Engine {
-    /// `data` is the folder with everything Evoker keeps.
-    pub fn start(api: Arc<Api>, data: &Path) -> Result<Arc<Engine>> {
+    pub fn start(host: Arc<Host>) -> Result<Arc<Engine>> {
         crate::sandbox::check_available()?;
-        api.store().recover()?;
-        let data = std::path::absolute(data)?;
-        crate::sandbox::keep_program(&data.join("bin").join("evoker"))?;
+        host.api.store().recover()?;
         let engine = Arc::new(Engine {
-            api,
-            data,
+            host,
             stopping: AtomicBool::new(false),
             running: AtomicUsize::new(0),
         });
@@ -47,7 +42,7 @@ impl Engine {
             let engine = engine.clone();
             move || {
                 while !engine.stopping.load(Ordering::Relaxed) {
-                    if let Err(error) = engine.look() {
+                    if let Err(error) = engine.look().and_then(|()| engine.host.look()) {
                         eprintln!("evoker: {error}");
                     }
                     std::thread::sleep(LOOK_EVERY);
@@ -69,7 +64,7 @@ impl Engine {
     fn look(self: &Arc<Self>) -> Result<()> {
         loop {
             let turn = {
-                let mut store = self.api.store();
+                let mut store = self.host.api.store();
                 let Some(due) = store.due()? else {
                     return Ok(());
                 };
@@ -82,7 +77,7 @@ impl Engine {
                 let outcome = engine
                     .take(&turn, &mut end)
                     .unwrap_or_else(|error| Outcome::Broke(error.to_string()));
-                let ended = engine.api.store().end(
+                let ended = engine.host.api.store().end(
                     &turn,
                     end.session.as_deref(),
                     end.session_cents,
@@ -98,31 +93,32 @@ impl Engine {
 
     fn take(&self, turn: &Turn, end: &mut End) -> Result<Outcome> {
         let runtime: Runtime = turn.agent.runtime.parse()?;
-        let home = self.data.join("agents").join(match turn.work {
+        let home = self.host.data.join("agents").join(match turn.work {
             None => "chat".into(),
             Some(work) => format!("work-{work}"),
         });
         let workspace = home.join("folder");
         crate::private::create_dir_all(&home)?;
-        let repository = turn.repository.map(|id| crate::git::path(&self.data, id));
+        let repository = turn
+            .repository
+            .map(|id| crate::git::path(&self.host.data, id));
         if !workspace.exists() {
             match turn.repository {
-                Some(id) => crate::git::clone(&self.data, id, &workspace)?,
+                Some(id) => crate::git::clone(&self.host.data, id, &workspace)?,
                 None => crate::private::create_dir_all(&workspace)?,
             }
         }
         let sandbox = Sandbox {
-            runtime,
-            program: self.data.join("bin").join("evoker"),
+            runtime: Some(runtime),
+            program: self.host.data.join("bin").join("evoker"),
             workspace,
             repository,
             state: home.join("state"),
             // A socket's path may not be long.
-            ours: self.data.join("run").join(turn.id.to_string()),
+            ours: self.host.data.join("run").join(turn.id.to_string()),
         };
         let desk = Desk {
-            api: self.api.clone(),
-            data: self.data.clone(),
+            host: self.host.clone(),
             work: turn.work,
             repository: turn.repository,
             change: turn.change,
@@ -135,7 +131,7 @@ impl Engine {
             turn.session.as_deref(),
             &crate::sandbox::evoker(),
         );
-        let kept = self.data.join("turns");
+        let kept = self.host.data.join("turns");
         crate::private::create_dir_all(&kept)?;
         let child = sandbox
             .wrap(&run)?
@@ -168,7 +164,7 @@ impl Engine {
             }
         });
         let earlier = match &turn.session {
-            Some(session) => self.api.store().session_cents(session)?,
+            Some(session) => self.host.api.store().session_cents(session)?,
             None => 0,
         };
         let mut reader = Reader::new(runtime, &turn.agent.model);
@@ -216,10 +212,10 @@ impl Engine {
                                 (cents.ceil() as i64 - earlier).max(0)
                             }
                         };
-                        let may = self.api.store().spent(turn.id, turn.work, cost)?;
+                        let may = self.host.api.store().spent(turn.id, turn.work, cost)?;
                         let over = turn.work.is_none() && cost > turn.left_cents;
                         if (over || !may) && finished.is_none() {
-                            let stopped = self.api.store().is_stopped(turn.work)?;
+                            let stopped = self.host.api.store().is_stopped(turn.work)?;
                             return Ok(if stopped {
                                 Outcome::Stopped
                             } else {
@@ -231,7 +227,9 @@ impl Engine {
                 Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {}
             }
-            if self.stopping.load(Ordering::Relaxed) || self.api.store().is_stopped(turn.work)? {
+            if self.stopping.load(Ordering::Relaxed)
+                || self.host.api.store().is_stopped(turn.work)?
+            {
                 return Ok(Outcome::Stopped);
             }
             if Instant::now() > until {

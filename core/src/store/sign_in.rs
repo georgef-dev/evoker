@@ -9,7 +9,7 @@ use crate::error::{Result, refused};
 const LINK_SECONDS: i64 = 15 * 60;
 const SIGNED_IN_SECONDS: i64 = 60 * 24 * 60 * 60;
 
-fn secret() -> Result<String> {
+pub(super) fn secret() -> Result<String> {
     let mut bytes = [0u8; 32];
     std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom")?, &mut bytes)?;
     Ok(hex(&bytes))

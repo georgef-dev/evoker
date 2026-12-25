@@ -70,7 +70,59 @@ pub fn create(data: &Path, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// Makes it, if it was only named so far.
+pub fn ensure(data: &Path, id: i64) -> Result<()> {
+    if path(data, id).join("HEAD").exists() {
+        Ok(())
+    } else {
+        create(data, id)
+    }
+}
+
+pub fn newest(data: &Path, id: i64) -> Result<String> {
+    git(&path(data, id), &["rev-parse", MAIN])
+}
+
+pub fn read(data: &Path, id: i64, commit: &str, file: &str) -> Result<String> {
+    git(&path(data, id), &["show", &format!("{commit}:{file}")])
+}
+
+/// Puts the files of a version in a new folder.
+pub fn unpack(data: &Path, id: i64, commit: &str, to: &Path) -> Result<()> {
+    crate::private::create_dir_all(to)?;
+    let to = std::path::absolute(to)?;
+    let index = tempfile::tempdir()?;
+    let work_tree = format!("--work-tree={}", to.display());
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(path(data, id))
+        .arg("--git-dir=.")
+        .args([
+            &work_tree,
+            "-c",
+            "core.hooksPath=/dev/null",
+            "checkout",
+            "-q",
+            "-f",
+            commit,
+            "--",
+            ".",
+        ])
+        .env("GIT_INDEX_FILE", index.path().join("index"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()?;
+    if !output.status.success() {
+        return refused(format!(
+            "git: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(())
+}
+
 pub fn clone(data: &Path, id: i64, to: &Path) -> Result<()> {
+    ensure(data, id)?;
     let from = path(data, id);
     let to = to.to_string_lossy();
     git(

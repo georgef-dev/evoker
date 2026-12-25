@@ -1,0 +1,356 @@
+//! The add-ons that are installed, what a person allowed them, and what they are woken for.
+
+use std::collections::BTreeSet;
+
+use rusqlite::{OptionalExtension, params};
+
+use super::{Event, NOW, Store, record};
+use crate::add_on::Manifest;
+use crate::caller::{Caller, Permission};
+use crate::error::{Error, Result, refused};
+
+/// After this many runs in a row that broke, a program is not told of the same things again.
+const MAX_BROKE: i64 = 3;
+
+#[derive(Debug, Clone)]
+pub struct Installed {
+    pub manifest: Manifest,
+    pub repository: i64,
+    pub version: String,
+    pub secret: String,
+    pub on: bool,
+    pub seen: i64,
+    pub why: Option<String>,
+}
+
+impl Installed {
+    /// What it may, which is what the person read when they said yes.
+    pub fn caller(&self, program: bool) -> Result<Caller> {
+        Ok(Caller::AddOn {
+            name: self.manifest.name.clone(),
+            allowed: self.manifest.permissions()?,
+            program,
+        })
+    }
+}
+
+/// What an add-on says must hold for all work about one of its things.
+#[derive(Debug, Clone)]
+pub struct Rule {
+    pub of: String,
+    pub thing: i64,
+    pub limit_cents: Option<i64>,
+    pub at_once: Option<i64>,
+}
+
+impl Store {
+    pub fn add_ons(&self) -> Result<Vec<Installed>> {
+        let mut statement = self.conn.prepare_cached(
+            "SELECT manifest, repository, version, secret, is_on, seen, why FROM add_ons ORDER BY name",
+        )?;
+        let rows = statement
+            .query_map([], |row| {
+                let manifest: String = row.get(0)?;
+                Ok((
+                    manifest,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                    row.get(6)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        rows.into_iter()
+            .map(|(manifest, repository, version, secret, on, seen, why)| {
+                let manifest = Manifest::read(&manifest)?;
+                Ok(Installed {
+                    manifest,
+                    repository,
+                    version,
+                    secret,
+                    on,
+                    seen,
+                    why,
+                })
+            })
+            .collect()
+    }
+
+    pub fn add_on(&self, name: &str) -> Result<Option<Installed>> {
+        Ok(self
+            .add_ons()?
+            .into_iter()
+            .find(|add_on| add_on.manifest.name == name))
+    }
+
+    /// Asks the person to install a version of an add-on.
+    pub fn offer(
+        &mut self,
+        work: Option<i64>,
+        text: &str,
+        repository: i64,
+        commit: &str,
+    ) -> Result<()> {
+        let does = format!("install {repository} {commit}");
+        self.write(|tx| {
+            // A newer offer takes the place of one that was not answered.
+            tx.execute(
+                &format!(
+                    "UPDATE questions SET answer = 'No longer offered', answered_at = {NOW}
+                           WHERE answer IS NULL AND does LIKE ?"
+                ),
+                [format!("install {repository} %")],
+            )?;
+            let by = Caller::Agent(work);
+            tx.execute(
+                &format!(
+                    "INSERT INTO questions (by, text, choices, does, created_at)
+                          VALUES (?, ?, '[\"Yes\", \"No\"]', ?, {NOW})"
+                ),
+                params![by.key(), text, does],
+            )?;
+            let id = tx.last_insert_rowid();
+            record(tx, &by, "question.asked", "Question", id)
+        })
+    }
+
+    /// The version a yes to this question installs, if it is about that.
+    pub fn offered(&self, question: i64) -> Result<Option<(i64, String)>> {
+        let does: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT does FROM questions WHERE id = ? AND answer IS NULL",
+                [question],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+        let parts: Vec<&str> = does.as_deref().unwrap_or_default().split(' ').collect();
+        Ok(match parts[..] {
+            ["install", repository, commit] => {
+                repository.parse().ok().map(|id| (id, commit.into()))
+            }
+            _ => None,
+        })
+    }
+
+    pub fn install(
+        &mut self,
+        by: &Caller,
+        text: &str,
+        repository: i64,
+        version: &str,
+    ) -> Result<Installed> {
+        super::work::person(by)?;
+        let manifest = Manifest::read(text)?;
+        let secret = super::sign_in::secret()?;
+        let name = manifest.name.clone();
+        self.write(|tx| {
+            tx.execute(
+                "INSERT INTO add_ons (name, repository, version, manifest, secret, seen)
+                 VALUES (?1, ?2, ?3, ?4, ?5, (SELECT coalesce(max(id), 0) FROM events))
+                 ON CONFLICT DO UPDATE SET repository = ?2, version = ?3, manifest = ?4, secret = ?5,
+                    is_on = 1, broke = 0, why = NULL",
+                params![name, repository, version, text, secret],
+            )?;
+            // So that its program runs once now.
+            tx.execute(
+                &format!("INSERT INTO timers VALUES (?, 'installed', {NOW}) ON CONFLICT DO NOTHING"),
+                [&name],
+            )?;
+            let title = if manifest.title.is_empty() { &name } else { &manifest.title };
+            let title: String = title.chars().filter(|c| !"*_[]()<>`\n".contains(*c)).take(60).collect();
+            let mut text = format!("**{title}** is installed.");
+            if manifest.pages.iter().any(|page| page.path == "/") {
+                text += " Its page is at the top.";
+            }
+            if !manifest.cards.is_empty() {
+                text += " The pencil puts its cards on your screen.";
+            }
+            super::work::message(tx, "evoker", &text)?;
+            record(tx, by, "add-on.changed", "AddOn", 0)
+        })?;
+        self.add_on(&name)?.ok_or(Error::Missing(name))
+    }
+
+    pub fn switch(&mut self, by: &Caller, name: &str, on: bool) -> Result<()> {
+        super::work::person(by)?;
+        self.write(|tx| {
+            // What happened while it was off is not told later.
+            let changed = tx.execute(
+                "UPDATE add_ons SET is_on = ?1, broke = 0, why = NULL,
+                    seen = (SELECT coalesce(max(id), 0) FROM events) WHERE name = ?2",
+                params![on, name],
+            )?;
+            if changed == 0 {
+                return Err(Error::Missing(format!("add-on {name}")));
+            }
+            record(tx, by, "add-on.changed", "AddOn", 0)
+        })
+    }
+
+    /// Takes an add-on away. What it stored goes only when the person says so.
+    pub fn uninstall(&mut self, by: &Caller, name: &str, with_things: bool) -> Result<()> {
+        super::work::person(by)?;
+        self.write(|tx| {
+            for sql in [
+                "DELETE FROM add_ons WHERE name = ?",
+                "DELETE FROM timers WHERE add_on = ?",
+                "DELETE FROM rules WHERE add_on = ?",
+            ] {
+                tx.execute(sql, [name])?;
+            }
+            if with_things {
+                tx.execute(
+                    "DELETE FROM rows WHERE substr(type, 1, length(?1) + 1) = ?1 || '_'",
+                    [name],
+                )?;
+            }
+            record(tx, by, "add-on.changed", "AddOn", 0)
+        })
+    }
+
+    /// Wakes an add-on's program at a time. Without one, no more.
+    pub fn wake_at(&mut self, by: &Caller, name: &str, at: Option<&str>) -> Result<()> {
+        let Caller::AddOn { name: add_on, .. } = by else {
+            return refused("only an add-on has a program to wake");
+        };
+        let at = at
+            .map(|at| {
+                at.parse::<jiff::Timestamp>()
+                    .map(|at| format!("{at:.3}"))
+                    .map_err(|_| {
+                        Error::Refused(format!("{at:?} is not a time like 2027-01-31T08:00:00Z"))
+                    })
+            })
+            .transpose()?;
+        self.write(|tx| {
+            tx.execute(
+                "DELETE FROM timers WHERE add_on = ? AND name = ?",
+                [add_on, name],
+            )?;
+            if let Some(at) = at {
+                let many: i64 = tx.query_row(
+                    "SELECT count(*) FROM timers WHERE add_on = ?",
+                    [add_on],
+                    |r| r.get(0),
+                )?;
+                if many >= 1000 {
+                    return refused("an add-on may have at most 1000 timers");
+                }
+                tx.execute("INSERT INTO timers VALUES (?, ?, ?)", [add_on, name, &at])?;
+            }
+            Ok(())
+        })
+    }
+
+    /// The timers of an add-on that are due.
+    pub fn due_timers(&self, add_on: &str) -> Result<Vec<(String, String)>> {
+        Ok(self
+            .conn
+            .prepare_cached(&format!(
+                "SELECT name, at FROM timers WHERE add_on = ? AND at <= {NOW} ORDER BY at LIMIT 50"
+            ))?
+            .query_map([add_on], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn events_after(&self, after: i64) -> Result<Vec<Event>> {
+        let mut events = Vec::new();
+        let mut last = after;
+        while let Some(event) = self.next_event(last)? {
+            last = event.id;
+            events.push(event);
+            if events.len() == 200 {
+                break;
+            }
+        }
+        Ok(events)
+    }
+
+    /// Settles what a program was woken for. If it broke it is told again, but not for ever.
+    pub fn told(
+        &mut self,
+        add_on: &str,
+        seen: i64,
+        timers: &[(String, String)],
+        broke: Option<&str>,
+    ) -> Result<()> {
+        self.write(|tx| {
+            if let Some(why) = broke {
+                let times: i64 = tx
+                    .query_row(
+                        "UPDATE add_ons SET broke = broke + 1, why = ? WHERE name = ? RETURNING broke",
+                        [why, add_on],
+                        |row| row.get(0),
+                    )
+                    .optional()?
+                    .unwrap_or(MAX_BROKE);
+                if times < MAX_BROKE {
+                    return Ok(());
+                }
+                tx.execute("UPDATE add_ons SET broke = 0 WHERE name = ?", [add_on])?;
+            } else {
+                tx.execute("UPDATE add_ons SET broke = 0, why = NULL WHERE name = ?", [add_on])?;
+            }
+            tx.execute("UPDATE add_ons SET seen = max(seen, ?) WHERE name = ?", params![seen, add_on])?;
+            for (name, at) in timers {
+                // Unless it set the same one anew.
+                tx.execute("DELETE FROM timers WHERE add_on = ? AND name = ? AND at = ?", [add_on, name, at])?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn skip_events(&mut self, add_on: &str, seen: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE add_ons SET seen = ? WHERE name = ?",
+            params![seen, add_on],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_rule(&mut self, by: &Caller, rule: &Rule) -> Result<()> {
+        by.check(&Permission::RulesSet)?;
+        let Caller::AddOn { name, .. } = by else {
+            return refused("only an add-on sets rules");
+        };
+        if !rule.of.starts_with(&format!("{name}_")) {
+            return refused("a rule covers work about something of the add-on's own");
+        }
+        if rule.limit_cents.is_some_and(|limit| limit < 0)
+            || rule.at_once.is_some_and(|many| many < 0)
+        {
+            return refused("a limit is not below 0");
+        }
+        self.write(|tx| {
+            tx.execute(
+                "INSERT INTO rules (add_on, type, thing, limit_cents, at_once) VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT DO UPDATE SET limit_cents = ?4, at_once = ?5",
+                params![name, rule.of, rule.thing, rule.limit_cents, rule.at_once],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// The add-ons whose abilities an agent has: all in the chat, and at work those of whoever
+    /// started it.
+    pub fn abilities_for(&self, work: Option<i64>) -> Result<Vec<Installed>> {
+        let mut add_ons = self.add_ons()?;
+        add_ons.retain(|add_on| add_on.on);
+        if let Some(work) = work {
+            let by: BTreeSet<String> = self
+                .conn
+                .prepare(&format!(
+                    "SELECT by FROM work WHERE id IN ({})",
+                    super::work::ABOVE
+                ))?
+                .query_map([work], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            add_ons.retain(|add_on| by.contains(&format!("add-on:{}", add_on.manifest.name)));
+        }
+        Ok(add_ons)
+    }
+}

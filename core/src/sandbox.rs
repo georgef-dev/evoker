@@ -102,7 +102,8 @@ pub fn check_available() -> Result<()> {
 
 /// The sandbox of one turn.
 pub struct Sandbox {
-    pub runtime: Runtime,
+    /// None runs the program of an add-on: with no login, no network, and its folder read-only.
+    pub runtime: Option<Runtime>,
     /// Evoker's own program, as [`keep_program`] kept it.
     pub program: PathBuf,
     pub workspace: PathBuf,
@@ -117,8 +118,9 @@ pub struct Sandbox {
 impl Sandbox {
     fn runtime_dir(&self) -> PathBuf {
         self.state.join(match self.runtime {
-            Runtime::Claude => "claude",
-            Runtime::Codex => "codex",
+            Some(Runtime::Claude) => "claude",
+            Some(Runtime::Codex) => "codex",
+            None => "none",
         })
     }
 
@@ -138,11 +140,13 @@ impl Sandbox {
             crate::private::create_dir_all(dir)?;
         }
         crate::private::write(&self.ours.join("gitconfig"), git_settings())?;
-        let needs = needs(self.runtime);
-        let host = host_home().join(needs.dir);
-        for name in needs.settings {
-            if let Ok(content) = std::fs::read(host.join(name)) {
-                replace(&self.runtime_dir(), name, &content)?;
+        if let Some(runtime) = self.runtime {
+            let needs = needs(runtime);
+            let host = host_home().join(needs.dir);
+            for name in needs.settings {
+                if let Ok(content) = std::fs::read(host.join(name)) {
+                    replace(&self.runtime_dir(), name, &content)?;
+                }
             }
         }
         // Its first process is bubblewrap's own, whose environment the agent can read there. So
@@ -161,6 +165,9 @@ impl Sandbox {
             "--new-session",
             "--clearenv",
         ]);
+        if self.runtime.is_none() {
+            wrapped.arg("--unshare-net");
+        }
         for path in SYSTEM {
             wrapped.args(["--ro-bind-try", path, path]);
         }
@@ -171,11 +178,22 @@ impl Sandbox {
         let home = Path::new(HOME);
         mount("--bind", &temporary, Path::new("/tmp"));
         mount("--bind", &self.state.join("cache"), &home.join(".cache"));
-        mount("--bind", &self.runtime_dir(), &home.join(needs.dir));
+        if let Some(runtime) = self.runtime {
+            mount(
+                "--bind",
+                &self.runtime_dir(),
+                &home.join(needs(runtime).dir),
+            );
+        }
         if let Some(repository) = &self.repository {
             mount("--ro-bind", repository, repository);
         }
-        mount("--bind", &self.workspace, &self.workspace);
+        let how = if self.runtime.is_some() {
+            "--bind"
+        } else {
+            "--ro-bind"
+        };
+        mount(how, &self.workspace, &self.workspace);
         mount("--ro-bind", &self.ours, Path::new(EVOKER_DIR));
         mount("--ro-bind", &self.program, Path::new(&evoker()));
         for (name, value) in self.environment(command) {
@@ -236,8 +254,10 @@ impl Sandbox {
         let listener = UnixListener::bind(&socket)?;
         crate::private::tighten_file(&socket)?;
         listener.set_nonblocking(true)?;
-        let mut login = Login::of(self);
-        login.sync();
+        let mut login = self.runtime.map(|runtime| Login::of(self, runtime));
+        if let Some(login) = &mut login {
+            login.sync();
+        }
         let done = Arc::new(AtomicBool::new(false));
         let answer = Arc::new(answer);
         let thread = std::thread::spawn({
@@ -254,12 +274,16 @@ impl Sandbox {
                         }
                         Err(_) => std::thread::sleep(Duration::from_millis(20)),
                     }
-                    if synced.elapsed() >= LOGIN_EVERY {
+                    if let Some(login) = &mut login
+                        && synced.elapsed() >= LOGIN_EVERY
+                    {
                         login.sync();
                         synced = Instant::now();
                     }
                 }
-                login.sync();
+                if let Some(login) = &mut login {
+                    login.sync();
+                }
             }
         });
         Ok(Serving {
@@ -298,8 +322,8 @@ struct Login {
 }
 
 impl Login {
-    fn of(sandbox: &Sandbox) -> Login {
-        let needs = needs(sandbox.runtime);
+    fn of(sandbox: &Sandbox, runtime: Runtime) -> Login {
+        let needs = needs(runtime);
         Login {
             host: host_home().join(needs.dir).join(needs.login),
             dir: sandbox.runtime_dir(),

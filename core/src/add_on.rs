@@ -4,8 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Deserialize;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::caller::{Permission, TAKEN};
 use crate::error::{Result, refused};
@@ -29,15 +29,55 @@ pub struct Manifest {
     #[serde(default)]
     pub stores: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
-    pub cards: Vec<Value>,
+    pub cards: Vec<Card>,
     #[serde(default)]
-    pub pages: Vec<Value>,
+    pub pages: Vec<Page>,
     #[serde(default)]
-    pub abilities: Vec<Value>,
+    pub abilities: Vec<Ability>,
     #[serde(default)]
-    pub program: Option<Value>,
+    pub program: Option<Program>,
     #[serde(default)]
     pub wants: Vec<Want>,
+}
+
+/// A piece for the canvas: a web page in the add-on's folder.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Card {
+    pub name: String,
+    pub title: String,
+    pub page: String,
+    /// In columns of 24 and rows of 16 pixels.
+    #[serde(default)]
+    pub size: Option<[u32; 2]>,
+}
+
+/// A whole page, at its path under the add-on's own.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Page {
+    pub path: String,
+    pub title: String,
+    pub page: String,
+}
+
+/// Something the lead can do because the add-on is there.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Ability {
+    pub name: String,
+    pub does: String,
+    #[serde(default)]
+    pub input: BTreeMap<String, String>,
+}
+
+/// What runs when no screen is open.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Program {
+    pub run: Vec<String>,
+    #[serde(default)]
+    pub wakes_on: Vec<String>,
 }
 
 /// Something it asks a person for, and why.
@@ -85,7 +125,95 @@ impl Manifest {
         }
         manifest.shapes()?;
         manifest.permissions()?;
+        manifest.check_parts()?;
         Ok(manifest)
+    }
+
+    fn check_parts(&self) -> Result<()> {
+        let mut names = BTreeSet::new();
+        for card in &self.cards {
+            if !is_word(&card.name, |c| c.is_ascii_lowercase()) || !names.insert(&card.name) {
+                return refused(format!(
+                    "{:?} cannot be the name of a card, or is there twice",
+                    card.name
+                ));
+            }
+            check_file(&card.page)?;
+        }
+        for page in &self.pages {
+            if !page.path.starts_with('/') {
+                return refused(format!("the path {:?} must begin with /", page.path));
+            }
+            check_file(&page.page)?;
+        }
+        for ability in &self.abilities {
+            if !is_word(&ability.name, |c| c.is_ascii_lowercase()) {
+                return refused(format!(
+                    "{:?} cannot be the name of an ability",
+                    ability.name
+                ));
+            }
+            ability.schema()?;
+        }
+        if self
+            .program
+            .as_ref()
+            .is_some_and(|program| program.run.is_empty())
+        {
+            return refused("say what the program runs, like [\"node\", \"program.mjs\"]");
+        }
+        if self.program.is_none() && !self.abilities.is_empty() {
+            return refused("abilities need a program to answer them");
+        }
+        for want in &self.wants {
+            let starts = want.permission == "work.start";
+            if starts
+                && !(want.limit_cents.is_some_and(|limit| limit > 0)
+                    && matches!(want.may.as_deref(), Some("READ" | "CHANGE")))
+            {
+                return refused("work.start needs limitCents, and may: READ or CHANGE");
+            }
+            if !starts && (want.limit_cents.is_some() || want.may.is_some()) {
+                return refused("only work.start has limitCents and may");
+            }
+        }
+        Ok(())
+    }
+
+    /// What a person allowed about starting work: the most one may cost, and whether to change.
+    pub fn work(&self) -> Option<(i64, bool)> {
+        let want = self
+            .wants
+            .iter()
+            .find(|want| want.permission == "work.start")?;
+        Some((want.limit_cents?, want.may.as_deref() == Some("CHANGE")))
+    }
+
+    /// Why this may not take the place of `old`: what is stored would not fit it.
+    pub fn check_follows(&self, old: &Manifest) -> Result<()> {
+        for (name, fields) in &self.stores {
+            let Some(before) = old.stores.get(name) else {
+                continue;
+            };
+            for (field, ty) in fields {
+                match before.get(field) {
+                    Some(old) if old == ty || *old == format!("{ty}!") => {}
+                    Some(old) => {
+                        return refused(format!(
+                            "{name}.{field} was {old} and cannot become {ty}: use a new field"
+                        ));
+                    }
+                    None if ty.ends_with('!') && !ty.starts_with('[') => {
+                        return refused(format!(
+                            "{name}.{field} is new, and what is stored has none: write {} without the !",
+                            ty
+                        ));
+                    }
+                    None => {}
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The permissions it asks for. A person sees each with its reason.
@@ -155,6 +283,49 @@ impl Manifest {
         }
         debug_assert!(ENUMS.iter().all(|(name, _)| *name != THING));
         Ok(shapes)
+    }
+}
+
+impl Ability {
+    /// What it takes, as an MCP tool says it.
+    pub fn schema(&self) -> Result<Value> {
+        let mut properties = serde_json::Map::new();
+        let mut needed = Vec::new();
+        for (name, ty) in &self.input {
+            let ty: TypeOf = ty.parse()?;
+            let one = match ty.name.as_str() {
+                "String" | "Time" | "ID" => json!({ "type": "string" }),
+                "Int" => json!({ "type": "integer" }),
+                "Float" => json!({ "type": "number" }),
+                "Boolean" => json!({ "type": "boolean" }),
+                "JSON" => json!({}),
+                other => return refused(format!("{}: {other} cannot be given", self.name)),
+            };
+            if ty.required {
+                needed.push(name.clone());
+            }
+            let one = if ty.list {
+                json!({ "type": "array", "items": one })
+            } else {
+                one
+            };
+            properties.insert(name.clone(), one);
+        }
+        Ok(json!({ "type": "object", "properties": properties, "required": needed }))
+    }
+}
+
+/// A file in the add-on's own folder.
+fn check_file(path: &str) -> Result<()> {
+    let plain = !path.is_empty()
+        && !path.starts_with('/')
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && !part.starts_with('.'));
+    if plain {
+        Ok(())
+    } else {
+        refused(format!("{path:?} is not a file of the add-on"))
     }
 }
 

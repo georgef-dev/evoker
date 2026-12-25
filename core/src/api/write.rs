@@ -9,7 +9,7 @@ use super::read::{asking, load};
 use super::{Asking, Core, given, number, own_name, root_name, type_ref};
 use crate::error::{Error, Result, refused};
 use crate::shape::{self, Shape};
-use crate::store::{Row, StartWork};
+use crate::store::{Row, Rule, StartWork};
 
 /// What `putIdea` takes. A link is given as an id.
 pub fn input(shape: &Shape) -> Result<InputObject> {
@@ -121,6 +121,8 @@ pub fn inputs() -> [InputObject; 2] {
             .field(InputValue::new("id", TypeRef::named_nn(TypeRef::ID))),
         InputObject::new("StartWork")
             .field(InputValue::new("title", TypeRef::named(TypeRef::STRING)))
+            .field(InputValue::new("once", TypeRef::named(TypeRef::STRING)))
+            .field(InputValue::new("agent", TypeRef::named(TypeRef::ID)))
             .field(InputValue::new("ask", TypeRef::named_nn(TypeRef::STRING)))
             .field(InputValue::new("may", TypeRef::named_nn("May")))
             .field(InputValue::new(
@@ -135,7 +137,7 @@ pub fn inputs() -> [InputObject; 2] {
 /// The changes to the core's own things. Each checks its permission in the store.
 pub fn core(mutation: Object, core: &Core) -> Object {
     let (core_of_say, core_of_start) = (core.clone(), core.clone());
-    mutation
+    managing(mutation, core)
         .field(
             Field::new("say", TypeRef::named_nn(TypeRef::ID), move |ctx| {
                 let core = core_of_say.clone();
@@ -171,11 +173,24 @@ pub fn core(mutation: Object, core: &Core) -> Object {
                         }
                         None => None,
                     };
+                    let agent = match input.get("agent").filter(|v| !v.is_null()) {
+                        Some(id) => Some(seen("Agent", given(&id)?)?),
+                        None => None,
+                    };
+                    let text = |name: &str| -> Result<Option<String>> {
+                        match input.get(name).filter(|v| !v.is_null()) {
+                            Some(text) => Ok(Some(
+                                text.string()
+                                    .map_err(|error| Error::Refused(error.message))?
+                                    .into(),
+                            )),
+                            None => Ok(None),
+                        }
+                    };
                     let work = StartWork {
-                        title: match input.get("title").filter(|v| !v.is_null()) {
-                            Some(title) => Some(title.string()?.into()),
-                            None => None,
-                        },
+                        title: text("title")?,
+                        once: text("once")?,
+                        agent,
                         ask: input.try_get("ask")?.string()?.into(),
                         may: input.try_get("may")?.enum_name()?.into(),
                         limit_cents: input.try_get("limitCents")?.i64()?,
@@ -187,5 +202,81 @@ pub fn core(mutation: Object, core: &Core) -> Object {
                 })
             })
             .argument(InputValue::new("input", TypeRef::named_nn("StartWork"))),
+        )
+}
+
+/// Managing work, and waking later.
+fn managing(mutation: Object, core: &Core) -> Object {
+    let (of_stop, of_rule, of_wake, of_new) =
+        (core.clone(), core.clone(), core.clone(), core.clone());
+    mutation
+        .field(
+            Field::new("stopWork", TypeRef::named_nn("Work"), move |ctx| {
+                let core = of_stop.clone();
+                FieldFuture::new(async move {
+                    let asking = asking(&ctx)?;
+                    let id = given(&ctx.args.try_get("id")?)?;
+                    core.store().stop_work(&asking.caller, id)?;
+                    Ok(load(&core, asking, "Work", id)?.map(FieldValue::owned_any))
+                })
+            })
+            .argument(InputValue::new("id", TypeRef::named_nn(TypeRef::ID))),
+        )
+        .field(
+            Field::new("setRule", TypeRef::named_nn(TypeRef::BOOLEAN), move |ctx| {
+                let core = of_rule.clone();
+                FieldFuture::new(async move {
+                    let about = ctx.args.try_get("about")?.object()?;
+                    let number = |name: &str| match ctx.args.get(name).filter(|v| !v.is_null()) {
+                        Some(number) => number.i64().map(Some),
+                        None => Ok(None),
+                    };
+                    let rule = Rule {
+                        of: about.try_get("type")?.string()?.into(),
+                        thing: given(&about.try_get("id")?)?,
+                        limit_cents: number("limitCents")?,
+                        at_once: number("atOnce")?,
+                    };
+                    core.store().set_rule(&asking(&ctx)?.caller, &rule)?;
+                    Ok(Some(Value::from(true)))
+                })
+            })
+            .argument(InputValue::new("about", TypeRef::named_nn("ThingInput")))
+            .argument(InputValue::new("limitCents", TypeRef::named(TypeRef::INT)))
+            .argument(InputValue::new("atOnce", TypeRef::named(TypeRef::INT))),
+        )
+        .field(
+            Field::new("wakeAt", TypeRef::named_nn(TypeRef::BOOLEAN), move |ctx| {
+                let core = of_wake.clone();
+                FieldFuture::new(async move {
+                    let at = ctx.args.get("at").filter(|v| !v.is_null());
+                    let at = at.as_ref().map(|at| at.string()).transpose()?;
+                    let name = ctx.args.try_get("name")?;
+                    core.store()
+                        .wake_at(&asking(&ctx)?.caller, name.string()?, at)?;
+                    Ok(Some(Value::from(true)))
+                })
+            })
+            .argument(InputValue::new("name", TypeRef::named_nn(TypeRef::STRING)))
+            .argument(InputValue::new("at", TypeRef::named("Time"))),
+        )
+        .field(
+            Field::new(
+                "newRepository",
+                TypeRef::named_nn(TypeRef::ID),
+                move |ctx| {
+                    let core = of_new.clone();
+                    FieldFuture::new(async move {
+                        let (name, about) = (ctx.args.try_get("name")?, ctx.args.try_get("about")?);
+                        let caller = &asking(&ctx)?.caller;
+                        let id =
+                            core.store()
+                                .new_repository(caller, name.string()?, about.string()?)?;
+                        Ok(Some(Value::from(id.to_string())))
+                    })
+                },
+            )
+            .argument(InputValue::new("name", TypeRef::named_nn(TypeRef::STRING)))
+            .argument(InputValue::new("about", TypeRef::named_nn(TypeRef::STRING))),
         )
 }

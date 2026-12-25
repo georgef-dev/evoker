@@ -478,6 +478,7 @@ dependencies = [
  "clap",
  "jiff",
  "libc",
+ "mime_guess",
  "ring",
  "rusqlite",
  "rust-embed",

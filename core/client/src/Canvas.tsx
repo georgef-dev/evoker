@@ -2,7 +2,7 @@
 import { Component, type ComponentChildren, type TargetedPointerEvent } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { type Me, own } from "./api";
-import { cards as kinds } from "./cards";
+import { allCards } from "./cards";
 import { bottom, type Card, freeSpot, inOrder, NARROW, ROW, settle, WIDE, within } from "./layout";
 import { Logo } from "./Logo";
 
@@ -41,6 +41,7 @@ const isCards = (value: unknown): value is Card[] =>
   Array.isArray(value) && value.every((card) => typeof card?.piece === "string" && [card.x, card.y, card.w, card.h].every(Number.isFinite));
 
 export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void>; there: boolean }) {
+  const kinds = allCards(me);
   const place = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(innerWidth);
   useLayoutEffect(() => {
@@ -57,11 +58,14 @@ export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void
   }));
   const [drafts, setDrafts] = useState<Record<string, Card[]>>({});
   const cards = (drafts[device] ?? (isCards(kept) ? kept : start[device])).filter(({ piece }) => kinds[piece]);
+  // What is of an add-on that is off keeps its place.
+  const away = (drafts[device] ?? (isCards(kept) ? kept : [])).filter(({ piece }) => !kinds[piece]);
   const [editing, setEditing] = useState(false);
   const [past, setPast] = useState<Card[][]>([]);
   const [why, setWhy] = useState("");
   useEffect(() => setPast([]), [device]);
-  const put = (next: Card[]) => {
+  const put = (shown: Card[]) => {
+    const next = [...shown, ...away];
     setDrafts({ ...drafts, [device]: next });
     own({ do: "arrange", device, cards: next }).then(() => setWhy(""), (error: Error) => setWhy(error.message));
   };
@@ -120,7 +124,10 @@ export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void
         <span class="logo"><Logo /></span>
         {!there && <span class="meta">Reconnecting…</span>}
         {why && <span class="wrong" role="alert">{why}</span>}
-        <span class="space" />
+        <nav class="pages" aria-label="Pages">
+          {me.addOns.filter(({ on }) => on).map(({ name, pages }) => pages.filter(({ path }) => path === "/")
+            .map(({ title }) => <a key={name} href={`#/add-on/${name}/`}>{title}</a>))}
+        </nav>
         {editing && <button type="button" class="button" disabled={!past.length} onClick={() => {
           put(past.at(-1)!);
           setPast(past.slice(0, -1));
@@ -142,9 +149,9 @@ export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void
       </header>
       {editing && !!others.length && (
         <div class="add-cards" aria-label="Add a card">
-          {others.map(([name, { title }]) => (
+          {others.map(([name, { title, size }]) => (
             <button key={name} type="button" class="button" onClick={() => {
-              const [w, h] = [columns === NARROW ? 12 : 8, 24];
+              const [w, h] = [columns === NARROW ? 12 : Math.min(size?.[0] ?? 8, WIDE), size?.[1] ?? 24];
               change([...cards, { piece: name, ...freeSpot(cards, w, h, columns), w, h }]);
             }}>+ {title}</button>
           ))}
@@ -158,7 +165,7 @@ export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void
           return (
             <div key={piece} class={held?.card.piece === piece ? "place held" : "place"}
               style={{ left: `${(x / columns) * 100}%`, top: `${y * ROW}px`, width: `${(w / columns) * 100}%`, height: `${h * ROW}px` }}>
-              <section class={`card card-${piece}`} aria-label={kinds[piece]!.title} inert={editing}>
+              <section class={`card card-${piece.includes("/") ? "frame" : piece}`} aria-label={kinds[piece]!.title} inert={editing}>
                 <Guard>{kinds[piece]!.show(me, renew)}</Guard>
               </section>
               {editing && <>

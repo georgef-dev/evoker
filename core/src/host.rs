@@ -1,0 +1,412 @@
+//! Runs add-ons: offers and installs them, wakes their programs, and lets the lead use what they
+//! can do. A program runs in a sandbox without a network, one run at a time, and ends when it has
+//! done what it was woken for.
+
+use std::collections::{HashMap, HashSet};
+use std::io::{Read, Write};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::add_on::Manifest;
+use crate::api::Api;
+use crate::caller::Caller;
+use crate::error::{Error, Result, refused};
+use crate::sandbox::Sandbox;
+use crate::store::Installed;
+
+const MANIFEST: &str = "evoker.json";
+const RUN_TIME: Duration = Duration::from_secs(120);
+const MAX_SAID: u64 = 200_000;
+
+pub struct Host {
+    pub api: Arc<Api>,
+    pub data: PathBuf,
+    /// The folder of the one add-on that is only being tried, in the sandbox of whoever tries it.
+    trying: Option<PathBuf>,
+    /// The add-ons whose programs were woken and have not ended.
+    awake: Mutex<HashSet<String>>,
+    /// One run at a time for each add-on.
+    turns: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+}
+
+impl Host {
+    pub fn new(api: Arc<Api>, data: &Path, trying: Option<PathBuf>) -> Result<Host> {
+        let data = std::path::absolute(data)?;
+        crate::sandbox::keep_program(&data.join("bin").join("evoker"))?;
+        Ok(Host {
+            api,
+            data,
+            trying,
+            awake: Mutex::default(),
+            turns: Mutex::default(),
+        })
+    }
+
+    pub fn folder(&self, add_on: &Installed) -> PathBuf {
+        if let Some(folder) = &self.trying {
+            return folder.clone();
+        }
+        self.data
+            .join("add-ons")
+            .join(&add_on.manifest.name)
+            .join(&add_on.version)
+    }
+
+    /// Checks the newest version of a repository as an add-on, and asks the person about it.
+    pub fn offer(&self, work: Option<i64>, repository: i64) -> Result<String> {
+        let commit = crate::git::newest(&self.data, repository)?;
+        let manifest = self.read(repository, &commit)?;
+        let mut text = format!("Install the add-on **{}**?", title(&manifest));
+        if manifest.wants.is_empty() {
+            text += " It asks for nothing beyond its own things.";
+        } else {
+            text += " It wants to:\n";
+            for want in &manifest.wants {
+                text += &format!("\n- {} {}", in_words(want), quoted(&want.why));
+            }
+        }
+        self.api.store().offer(work, &text, repository, &commit)?;
+        Ok("Offered. The person decides, and Evoker installs it: your part is done.".into())
+    }
+
+    fn on(&self) -> Result<Vec<Manifest>> {
+        let mut all = self.api.store().add_ons()?;
+        all.retain(|add_on| add_on.on);
+        Ok(all.into_iter().map(|add_on| add_on.manifest).collect())
+    }
+
+    pub fn switch(&self, by: &Caller, name: &str, on: bool) -> Result<()> {
+        let mut all = self.on()?;
+        all.retain(|one| one.name != name);
+        if on && let Some(add_on) = self.api.store().add_on(name)? {
+            all.push(add_on.manifest);
+        }
+        self.api.check(&all)?;
+        self.api.store().switch(by, name, on)?;
+        self.api.reload()
+    }
+
+    pub fn uninstall(&self, by: &Caller, name: &str, with_things: bool) -> Result<()> {
+        let mut all = self.on()?;
+        all.retain(|one| one.name != name);
+        self.api.check(&all)?;
+        self.api.store().uninstall(by, name, with_things)?;
+        self.api.reload()
+    }
+
+    fn read(&self, repository: i64, commit: &str) -> Result<Manifest> {
+        let text = crate::git::read(&self.data, repository, commit, MANIFEST)?;
+        let manifest = self.check(&text, |file| {
+            crate::git::read(&self.data, repository, commit, file).is_ok()
+        })?;
+        let old = self.api.store().add_on(&manifest.name)?;
+        if let Some(old) = old {
+            if old.repository != repository {
+                return refused(format!("another add-on is called {}", manifest.name));
+            }
+            manifest.check_follows(&old.manifest)?;
+        }
+        Ok(manifest)
+    }
+
+    /// Reads what an add-on says of itself. Its files are there, and it fits with the others.
+    pub fn check(&self, text: &str, there: impl Fn(&str) -> bool) -> Result<Manifest> {
+        let manifest = Manifest::read(text)?;
+        let cards = manifest.cards.iter().map(|card| &card.page);
+        for file in cards.chain(manifest.pages.iter().map(|page| &page.page)) {
+            if !there(file) {
+                return Err(Error::Missing(format!(
+                    "file {file}, which evoker.json names"
+                )));
+            }
+        }
+        let mut all = self.on()?;
+        all.retain(|one| one.name != manifest.name);
+        all.push(manifest.clone());
+        self.api.check(&all)?;
+        Ok(manifest)
+    }
+
+    /// Installs the version a person said yes to.
+    pub fn install(&self, by: &Caller, repository: i64, commit: &str) -> Result<()> {
+        let manifest = self.read(repository, commit)?;
+        let text = crate::git::read(&self.data, repository, commit, MANIFEST)?;
+        let to = self.data.join("add-ons").join(&manifest.name).join(commit);
+        if !to.exists() {
+            crate::git::unpack(&self.data, repository, commit, &to)?;
+        }
+        self.api.store().install(by, &text, repository, commit)?;
+        self.api.reload()
+    }
+
+    /// Wakes the programs that have something to hear. One that is awake is told when it has ended.
+    pub fn look(self: &Arc<Self>) -> Result<()> {
+        let add_ons = self.api.store().add_ons()?;
+        for add_on in add_ons.into_iter().filter(|add_on| add_on.on) {
+            let Some(program) = &add_on.manifest.program else {
+                continue;
+            };
+            let name = add_on.manifest.name.clone();
+            if self.awake().contains(&name) {
+                continue;
+            }
+            let caller = add_on.caller(true)?;
+            let (events, timers) = {
+                let store = self.api.store();
+                (store.events_after(add_on.seen)?, store.due_timers(&name)?)
+            };
+            let seen = events.last().map_or(add_on.seen, |event| event.id);
+            let mut wake: Vec<Value> = events
+                .iter()
+                .filter(|event| program.wakes_on.contains(&event.what))
+                // Its own changes are no news to it.
+                .filter(|event| event.by != caller.mark() && self.api.may_see(&caller, event))
+                .map(|event| json!({ "what": event.what, "type": event.of, "id": event.thing.to_string(), "at": event.at }))
+                .collect();
+            wake.extend(
+                timers
+                    .iter()
+                    .map(|(name, at)| json!({ "what": "time", "name": name, "at": at })),
+            );
+            if wake.is_empty() {
+                if seen > add_on.seen {
+                    self.api.store().skip_events(&name, seen)?;
+                }
+                continue;
+            }
+            let host = self.clone();
+            self.awake().insert(name.clone());
+            std::thread::spawn(move || {
+                let turn = host.turn(&name);
+                let broke = {
+                    let _one = turn.lock().unwrap_or_else(PoisonError::into_inner);
+                    host.run(&add_on, &json!({ "wake": wake })).err()
+                };
+                if let Some(why) = &broke {
+                    eprintln!("evoker: the add-on {name}: {why}");
+                }
+                let why = broke.map(|why| why.to_string());
+                if let Err(error) = host.api.store().told(&name, seen, &timers, why.as_deref()) {
+                    eprintln!("evoker: the add-on {name}: {error}");
+                }
+                host.awake().remove(&name);
+            });
+        }
+        Ok(())
+    }
+
+    /// Uses an ability for an agent, and gives what the program answers.
+    pub fn use_ability(&self, work: Option<i64>, tool: &str, input: &Value) -> Result<String> {
+        let add_ons = self.api.store().abilities_for(work)?;
+        let found = tool.split_once('_').and_then(|(add_on, ability)| {
+            add_ons.into_iter().find(|one| {
+                one.manifest.name == add_on
+                    && one.manifest.abilities.iter().any(|one| one.name == ability)
+            })
+        });
+        let Some(add_on) = found else {
+            return refused(format!("there is no tool {tool}"));
+        };
+        let turn = self.turn(&add_on.manifest.name);
+        let _one = turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let ability = tool.split_once('_').map_or(tool, |(_, ability)| ability);
+        let work = work.map(|work| work.to_string());
+        self.run(
+            &add_on,
+            &json!({ "ability": ability, "input": input, "work": work }),
+        )
+    }
+
+    /// The abilities an agent has, as MCP tools.
+    pub fn tools(&self, work: Option<i64>) -> Result<Vec<Value>> {
+        let mut tools = Vec::new();
+        for add_on in self.api.store().abilities_for(work)? {
+            for ability in &add_on.manifest.abilities {
+                tools.push(json!({
+                    "name": format!("{}_{}", add_on.manifest.name, ability.name),
+                    "description": format!("{} (from the add-on {})", ability.does, title(&add_on.manifest)),
+                    "inputSchema": ability.schema()?,
+                }));
+            }
+        }
+        Ok(tools)
+    }
+
+    fn awake(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+        self.awake.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn turn(&self, name: &str) -> Arc<Mutex<()>> {
+        let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
+        turns.entry(name.into()).or_default().clone()
+    }
+
+    fn run(&self, add_on: &Installed, told: &Value) -> Result<String> {
+        let Some(program) = &add_on.manifest.program else {
+            return refused("it has no program");
+        };
+        let folder = std::path::absolute(self.folder(add_on))?;
+        let own = self.data.join("add-ons").join(&add_on.manifest.name);
+        let sandbox = Sandbox {
+            runtime: None,
+            program: self.data.join("bin").join("evoker"),
+            workspace: folder.clone(),
+            repository: None,
+            state: own.join("state"),
+            ours: self
+                .data
+                .join("run")
+                .join(format!("add-on-{}", add_on.manifest.name)),
+        };
+        let (api, caller) = (self.api.clone(), add_on.caller(true)?);
+        let _serving = sandbox.serve(move |stream| answer(&api, &caller, stream))?;
+        let mut command = Command::new(&program.run[0]);
+        command.args(&program.run[1..]);
+        let mut command = if self.trying.is_none() {
+            sandbox.wrap(&command)?
+        } else {
+            // With `evoker` on its path, as the sandbox has it.
+            let mut path = self.data.join("bin").into_os_string();
+            path.push(":");
+            path.push(std::env::var_os("PATH").unwrap_or_default());
+            command.env("PATH", path);
+            command
+                .current_dir(&folder)
+                .env(crate::sandbox::SOCKET, sandbox.ours.join("sock"));
+            command
+        };
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| Error::Refused(format!("its program did not start: {error}")))?;
+        let mut stdin = child.stdin.take().expect("its input is piped");
+        let told = told.to_string();
+        std::thread::spawn(move || stdin.write_all(told.as_bytes()));
+        let read = |from: Box<dyn Read + Send>| {
+            std::thread::spawn(move || {
+                let mut said = Vec::new();
+                let _ = from.take(MAX_SAID).read_to_end(&mut said);
+                String::from_utf8_lossy(&said).trim().to_owned()
+            })
+        };
+        let said = read(Box::new(child.stdout.take().expect("its output is piped")));
+        let wrong = read(Box::new(child.stderr.take().expect("its errors are piped")));
+        let until = Instant::now() + RUN_TIME;
+        let status = loop {
+            if let Some(status) = child.try_wait()? {
+                break Some(status);
+            }
+            if Instant::now() > until {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        };
+        let said = said.join().unwrap_or_default();
+        let wrong = wrong.join().unwrap_or_default();
+        match status {
+            Some(status) if status.success() => Ok(said),
+            Some(_) => {
+                let from = wrong.char_indices().rev().nth(1500).map_or(0, |(at, _)| at);
+                refused(format!("its program failed: {}", &wrong[from..]))
+            }
+            None => refused("its program took too long"),
+        }
+    }
+}
+
+fn title(manifest: &Manifest) -> String {
+    let title = if manifest.title.is_empty() {
+        &manifest.name
+    } else {
+        &manifest.title
+    };
+    title
+        .chars()
+        .filter(|c| !"*_[]()<>`\n".contains(*c))
+        .take(60)
+        .collect()
+}
+
+/// What an add-on says of itself, set apart from what Evoker says.
+fn quoted(text: &str) -> String {
+    let text: String = text
+        .chars()
+        .filter(|c| !"*_[]()<>`\n\"".contains(*c))
+        .take(200)
+        .collect();
+    format!("(\"{text}\")")
+}
+
+/// A permission as a person reads it.
+pub fn in_words(want: &crate::add_on::Want) -> String {
+    let dollars = want.limit_cents.unwrap_or_default() as f64 / 100.0;
+    match want.permission.as_str() {
+        "chat.read" => "read your chat".into(),
+        "chat.speak" => "say things in the chat for you".into(),
+        "work.read" => "see all work agents do".into(),
+        "work.start" if want.may.as_deref() == Some("CHANGE") => {
+            format!("have agents build things, for up to ${dollars:.2} each time")
+        }
+        "work.start" => format!("have agents look into things, for up to ${dollars:.2} each time"),
+        "work.steer" => "stop work it did not start".into(),
+        "repositories.read" => "see everything you have made".into(),
+        "agents.read" => "see your agents".into(),
+        "rules.set" => "set limits for the work it starts".into(),
+        other => format!(
+            "read what the add-on {} stores",
+            other.trim_end_matches(".read")
+        ),
+    }
+}
+
+/// Answers a request to the API from a program in its sandbox.
+fn answer(api: &Api, caller: &Caller, mut stream: UnixStream) {
+    let mut asked = Vec::new();
+    if (&mut stream)
+        .take(4 * 1024 * 1024)
+        .read_to_end(&mut asked)
+        .is_err()
+    {
+        return;
+    }
+    let answer = serde_json::from_slice::<async_graphql::Request>(&asked)
+        .map_err(Error::from)
+        .and_then(|request| {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_time()
+                .build()?;
+            Ok(serde_json::to_vec(
+                &runtime.block_on(api.ask(caller.clone(), request)),
+            )?)
+        })
+        .unwrap_or_else(|error| {
+            json!({ "errors": [{ "message": error.to_string() }] })
+                .to_string()
+                .into_bytes()
+        });
+    let _ = stream.write_all(&answer);
+}
+
+/// Runs in a sandbox: passes one request to the API, and prints its answer.
+pub fn pass_on(socket: &Path, query: Option<String>) -> Result<()> {
+    let asked = match query {
+        Some(query) => json!({ "query": query }).to_string(),
+        None => std::io::read_to_string(std::io::stdin())?,
+    };
+    let mut stream = UnixStream::connect(socket)?;
+    stream.write_all(asked.as_bytes())?;
+    stream.shutdown(std::net::Shutdown::Write)?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer)?;
+    println!("{answer}");
+    Ok(())
+}

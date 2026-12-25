@@ -2,10 +2,12 @@
 
 pub mod add_on;
 pub mod api;
+pub mod attempt;
 pub mod caller;
 pub mod engine;
 pub mod error;
 pub mod git;
+pub mod host;
 pub mod private;
 pub mod runtime;
 pub mod sandbox;

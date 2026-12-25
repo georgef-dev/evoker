@@ -1,10 +1,12 @@
 //! What Evoker keeps, in one SQLite database.
 
+mod add_ons;
 mod sign_in;
 mod work;
 
 use std::path::Path;
 
+pub use add_ons::{Installed, Rule};
 pub use work::{Agent, Due, Outcome, Turn};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
@@ -21,7 +23,10 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 1] = [include_str!("../schema.sql")];
+const MIGRATIONS: [&str; 2] = [
+    include_str!("../schema.sql"),
+    include_str!("../add_ons.sql"),
+];
 
 pub struct Store {
     conn: Connection,
@@ -34,6 +39,9 @@ pub struct StartWork {
     pub ask: String,
     pub may: String,
     pub limit_cents: i64,
+    /// Said again with the same name, it is the same work.
+    pub once: Option<String>,
+    pub agent: Option<i64>,
     pub repository: Option<i64>,
     pub about: Option<(String, i64)>,
 }
@@ -237,24 +245,69 @@ impl Store {
         })
     }
 
+    /// Names a repository. Its files are made when somebody first works in it.
+    pub fn new_repository(&mut self, by: &Caller, name: &str, about: &str) -> Result<i64> {
+        by.check(&Permission::WorkStart)?;
+        if let Caller::AddOn { name, .. } = by {
+            let change = self.add_on(name)?.and_then(|add_on| add_on.manifest.work());
+            if !change.is_some_and(|(_, change)| change) {
+                return refused("it may only start work that reads");
+            }
+        }
+        if !is_repository_name(name) {
+            return refused("a name has small letters, digits and - only");
+        }
+        self.add_repository(by, name, about)
+    }
+
     pub fn start_work(&mut self, by: &Caller, work: &StartWork) -> Result<i64> {
         by.check(&Permission::WorkStart)?;
+        if let Some(once) = &work.once {
+            let same: Option<i64> = self
+                .conn
+                .query_row(
+                    "SELECT id FROM work WHERE by = ? AND once = ?",
+                    params![by.key(), once],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(id) = same {
+                return Ok(id);
+            }
+        }
         check_text(&work.ask)?;
         if work.limit_cents <= 0 {
             return refused("work needs a spending limit above 0");
         }
+        if let Caller::AddOn { name, .. } = by {
+            let allowed = self.add_on(name)?.and_then(|add_on| add_on.manifest.work());
+            let Some((most, change)) = allowed else {
+                return refused("it may not start work");
+            };
+            if work.limit_cents > most {
+                return refused(format!("it may start work of at most {most} cents"));
+            }
+            if work.may == "CHANGE" && !change {
+                return refused("it may only start work that reads");
+            }
+        }
+        if work.may == "CHANGE" && work.repository.is_none() {
+            return refused("say which repository to change");
+        }
         self.write(|tx| {
             tx.execute(
                 &format!(
-                    "INSERT INTO work (title, ask, state, may, by, repository, about_type, about,
+                    "INSERT INTO work (once, title, ask, state, may, by, agent, repository, about_type, about,
                                        limit_cents, created_at)
-                     VALUES (?, ?, 'WAITING', ?, ?, ?, ?, ?, ?, {NOW})"
+                     VALUES (?, ?, ?, 'WAITING', ?, ?, ?, ?, ?, ?, ?, {NOW})"
                 ),
                 params![
+                    work.once,
                     title(work.title.as_deref(), &work.ask),
                     work.ask,
                     work.may,
                     by.key(),
+                    work.agent,
                     work.repository,
                     work.about.as_ref().map(|(ty, _)| ty),
                     work.about.as_ref().map(|(_, id)| id),
@@ -371,7 +424,7 @@ fn check_text(text: &str) -> Result<()> {
 fn record(tx: &Transaction, by: &Caller, what: &str, ty: &str, id: i64) -> Result<()> {
     tx.execute(
         &format!("INSERT INTO events (at, by, what, type, thing) VALUES ({NOW}, ?, ?, ?, ?)"),
-        params![by.key(), what, ty, id],
+        params![by.mark(), what, ty, id],
     )?;
     Ok(())
 }
@@ -422,4 +475,12 @@ impl Store {
             })
             .optional()?)
     }
+}
+
+pub fn is_repository_name(name: &str) -> bool {
+    name.len() <= 60
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }

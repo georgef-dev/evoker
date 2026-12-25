@@ -51,15 +51,7 @@ pub fn subscription(core: &Core) -> Subscription {
                             match next {
                                 Ok(Some(event)) => {
                                     after = event.id;
-                                    // Only what it may read, and of a type there still is.
-                                    let seen = core.shape(&event.of).is_ok_and(|shape| {
-                                        caller.may(&shape.need)
-                                            || core
-                                                .store()
-                                                .read(&caller, shape, event.thing)
-                                                .is_ok_and(|row| row.is_some())
-                                    });
-                                    if seen {
+                                    if core.may_see(&caller, &event) {
                                         return Some((Ok(FieldValue::owned_any(event)), after));
                                     }
                                 }

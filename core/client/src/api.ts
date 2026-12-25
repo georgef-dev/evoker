@@ -18,6 +18,16 @@ export async function ask<T>(query: string, variables?: object): Promise<T> {
   return data;
 }
 
+/** Asks in the name of an add-on, with no more than it may. */
+export async function askAs(addOn: string, query: string, variables?: object): Promise<unknown> {
+  const answer = await post("/graphql", { query, variables }, { headers: { ...headers, "x-evoker-add-on": addOn } });
+  const { data, errors, error } = await answer.json();
+  if (errors?.length || error) throw new Error(errors?.[0].message ?? error);
+  // Whoever else shows this sees it at once.
+  if (/^\s*mutation/.test(query)) changed();
+  return data;
+}
+
 /** Does something only a signed-in person may. */
 export async function own(what: { do: string } & Record<string, unknown>): Promise<void> {
   const answer = await post("/own", what);
@@ -25,6 +35,10 @@ export async function own(what: { do: string } & Record<string, unknown>): Promi
 }
 
 const listeners = new Set<() => void>();
+export function onChange(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
 let soon: number | undefined;
 /** Everything on the screen is read again. */
 export function changed() {
@@ -72,7 +86,12 @@ export function useAsk<T>(query: string): T | undefined {
   return data;
 }
 
-export interface Me { name: string; theme: string; limitCents: number; canvas: Record<string, unknown> }
+export interface AddOn {
+  name: string; title: string; on: boolean; why: string | null; base: string; wants: string[];
+  cards: { name: string; title: string; page: string; size: [number, number] | null }[];
+  pages: { path: string; title: string; page: string }[];
+}
+export interface Me { addOns: AddOn[]; name: string; theme: string; limitCents: number; canvas: Record<string, unknown> }
 export async function me(): Promise<Me> {
   const answer = await fetch("/me", { headers });
   if (answer.status === 401) throw new SignedOut("Sign in first");

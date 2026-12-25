@@ -1,0 +1,18 @@
+{
+  "name": "notes",
+  "title": "Notes",
+  "version": "0.1.0",
+  "api": 0,
+  "stores": {
+    "Note": { "text": "String!", "done": "Boolean!", "answer": "String", "work": "Work" }
+  },
+  "cards": [{ "name": "open", "title": "Open notes", "page": "cards/open.html", "size": [8, 22] }],
+  "pages": [{ "path": "/", "title": "Notes", "page": "pages/notes.html" }],
+  "abilities": [
+    { "name": "keep", "does": "Keeps a note the person wants to remember", "input": { "text": "String!" } }
+  ],
+  "program": { "run": ["node", "program.mjs"], "wakesOn": ["row.changed", "work.done", "work.failed"] },
+  "wants": [
+    { "permission": "work.start", "may": "READ", "limitCents": 100, "why": "To find an answer to a note that asks something" }
+  ]
+}

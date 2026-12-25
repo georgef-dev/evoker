@@ -1,0 +1,61 @@
+// What a card or page of an add-on has of Evoker: `evoker`. It is in a frame with no sign-in and no
+// network, and everything it asks goes through the page around it.
+(() => {
+  const given = JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}");
+  const root = document.documentElement;
+  const wear = (theme) => {
+    for (const [name, value] of Object.entries(theme.values)) root.style.setProperty("--" + name, value);
+    root.style.colorScheme = theme.dark ? "dark" : "light";
+    root.dataset.theme = theme.name;
+  };
+  root.dataset.in = given.in ?? "page";
+  if (given.theme) wear(given.theme);
+
+  const waiting = new Map();
+  const lives = new Set();
+  let last = 0;
+  addEventListener("message", ({ source, data }) => {
+    if (source !== parent || !data) return;
+    if (data.theme) wear(data.theme);
+    if (data.changed) for (const again of lives) again();
+    const one = waiting.get(data.id);
+    if (!one) return;
+    waiting.delete(data.id);
+    if (data.error) one.reject(new Error(data.error));
+    else one.resolve(data.data);
+  });
+
+  const evoker = {
+    /** Where the person is within the add-on: "/" or whatever was opened. */
+    path: given.path ?? "/",
+    /** Asks the API, and gives its data. Throws what went wrong, in words to show. */
+    ask: (query, variables) => new Promise((resolve, reject) => {
+      const id = ++last;
+      waiting.set(id, { resolve, reject });
+      parent.postMessage({ id, ask: { query, variables } }, "*");
+    }),
+    /** Asks now, and again whenever something changed. `show` gets the data when it is new. */
+    live(query, variables, show, failed = (error) => console.error(error)) {
+      let before;
+      let asked = 0;
+      const again = async () => {
+        const mine = ++asked;
+        try {
+          const data = await evoker.ask(query, variables);
+          const text = JSON.stringify(data);
+          if (mine !== asked || text === before) return;
+          before = text;
+          show(data);
+        } catch (error) {
+          failed(error);
+        }
+      };
+      lives.add(again);
+      void again();
+      return () => lives.delete(again);
+    },
+    /** Opens one of the add-on's own pages. */
+    open: (path) => parent.postMessage({ open: String(path) }, "*"),
+  };
+  window.evoker = evoker;
+})();
