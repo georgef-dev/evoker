@@ -1,0 +1,11 @@
+<h1>Events</h1>
+<p class="lede">What happens in Evoker, and how to hear of it.</p>
+<p>A program is woken by the events it names under <a href="programs.html"><code>wakesOn</code></a>. Cards and pages do not need them: <a href="screens.html#live"><code>evoker.live</code></a> already shows what is new.</p>
+<h2>All events</h2>
+{{EVENTS}}
+<h2>The subscription</h2>
+<p>Behind both is one GraphQL subscription. Give the id of the last event you saw as <code>after</code>, to get what you missed.</p>
+<pre data-lang="graphql" data-title="Subscription">subscription {
+  events(after: "120") { id at by what type thing }
+}</pre>
+<p>See the type <a href="types.html#Event"><code>Event</code></a>.</p>

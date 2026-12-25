@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Programs – Evoker docs</title>
+<meta name="description" content="Code that runs when something happens, also when no screen is open.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../themes.css">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Docs"><details><summary>Programs</summary><div><p>Get started</p><a href="index.html">Introduction</a><a href="first-add-on.html">Your first add-on</a><p>Guides</p><a href="evoker-json.html">evoker.json</a><a href="screens.html">Cards and pages</a><a href="requests.html">Making requests</a><a href="storing.html">Storing data</a><a href="programs.html" aria-current="page">Programs</a><a href="internet.html">The internet</a><a href="permissions.html">Permissions</a><p>Reference</p><a href="queries.html">Queries</a><a href="mutations.html">Mutations</a><a href="types.html">Types</a><a href="events.html">Events</a></div></details></nav>
+<main id="content">
+<h1>Programs</h1>
+<p class="lede">Code that runs when something happens, also when no screen is open.</p>
+<figure class="code"><figcaption>evoker.json<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="name">&quot;program&quot;</i>: {
+  <i class="name">&quot;run&quot;</i>: [<i class="text">&quot;node&quot;</i>, <i class="text">&quot;program.mjs&quot;</i>],
+  <i class="name">&quot;wakesOn&quot;</i>: [<i class="text">&quot;row.changed&quot;</i>, <i class="text">&quot;work.done&quot;</i>, <i class="text">&quot;work.failed&quot;</i>]
+}</code></pre></figure>
+<p>A program is woken, does what there is to do, and ends. One runs at a time, for two minutes at most. It can read its own folder but not write to it, so what it keeps, it stores through the API.</p>
+<h2 id="what-it-is-told">What it is told<a class="here" href="#what-it-is-told" aria-label="Link to What it is told">#</a></h2>
+<p>It gets one JSON value on its input. Most often, that is what happened since last time:</p>
+<figure class="code"><figcaption>Input<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>{
+  <i class="name">&quot;wake&quot;</i>: [
+    { <i class="name">&quot;what&quot;</i>: <i class="text">&quot;work.done&quot;</i>, <i class="name">&quot;type&quot;</i>: <i class="text">&quot;Work&quot;</i>, <i class="name">&quot;id&quot;</i>: <i class="text">&quot;7&quot;</i>, <i class="name">&quot;at&quot;</i>: <i class="text">&quot;2027-01-31T08:00:00Z&quot;</i> },
+    { <i class="name">&quot;what&quot;</i>: <i class="text">&quot;time&quot;</i>, <i class="name">&quot;name&quot;</i>: <i class="text">&quot;every-morning&quot;</i>, <i class="name">&quot;at&quot;</i>: <i class="text">&quot;2027-01-31T08:00:00Z&quot;</i> }
+  ]
+}</code></pre></figure>
+<p>It hears only of what it may see, and never of what it did itself. All events are listed under <a href="events.html">Events</a>. Right after installing, it is told <code>{ "what": "time", "name": "installed" }</code>.</p>
+<h2 id="calling">Calling the API<a class="here" href="#calling" aria-label="Link to Calling the API">#</a></h2>
+<p>Pass the request to <code>evoker ask</code> as JSON:</p>
+<figure class="code"><figcaption>program.mjs<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">import</i> { execFileSync } <i class="word">from</i> <i class="text">&quot;node:child_process&quot;</i>;
+<i class="word">import</i> { readFileSync } <i class="word">from</i> <i class="text">&quot;node:fs&quot;</i>;
+
+<i class="word">const</i> ask = (query, variables) =&gt; {
+  <i class="word">const</i> input = JSON.stringify({ query, variables });
+  <i class="word">const</i> { data, errors } = JSON.parse(execFileSync(<i class="text">&quot;evoker&quot;</i>, [<i class="text">&quot;ask&quot;</i>], { input }));
+  <i class="word">if</i> (errors) <i class="word">throw</i> <i class="word">new</i> Error(errors[<i class="value">0</i>].message);
+  <i class="word">return</i> data;
+};
+
+<i class="word">const</i> told = JSON.parse(readFileSync(<i class="value">0</i>, <i class="text">&quot;utf8&quot;</i>));
+<i class="word">for</i> (<i class="word">const</i> { what, id } <i class="word">of</i> told.wake ?? []) {
+  <i class="word">if</i> (what !== <i class="text">&quot;work.done&quot;</i>) <i class="word">continue</i>;
+  <i class="word">const</i> { work } = ask(<i class="text">&quot;query ($id: ID!) { work(id: $id) { title } }&quot;</i>, { id });
+  ask(<i class="text">&quot;mutation ($text: String!) { say(text: $text) }&quot;</i>, { text: <i class="text">`Done: ${work.title}`</i> });
+}</code></pre></figure>
+<h2 id="waking-at-a-time">Waking at a time<a class="here" href="#waking-at-a-time" aria-label="Link to Waking at a time">#</a></h2>
+<p>Set a time with <a href="mutations.html#wakeAt"><code>wakeAt</code></a>. Each is told once, so set the next one for something that repeats. If Evoker was off, a time that passed is told late, once.</p>
+<h2 id="when-it-fails">When it fails<a class="here" href="#when-it-fails" aria-label="Link to When it fails">#</a></h2>
+<p>If it exits with an error, it is told the same again, up to three times. So look at how things are now and do what is left, instead of counting on each event coming once. Give work a <code>once</code> name, so that it does not start twice.</p>
+<h2 id="abilities">Abilities<a class="here" href="#abilities" aria-label="Link to Abilities">#</a></h2>
+<p>An ability is a tool for agents. With this, the lead and the agents your add-on starts get a tool called <code>notes_keep</code>:</p>
+<figure class="code"><figcaption>evoker.json<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="name">&quot;abilities&quot;</i>: [
+  { <i class="name">&quot;name&quot;</i>: <i class="text">&quot;keep&quot;</i>, <i class="name">&quot;does&quot;</i>: <i class="text">&quot;Keeps a note the person wants to remember&quot;</i>,
+    <i class="name">&quot;input&quot;</i>: { <i class="name">&quot;text&quot;</i>: <i class="text">&quot;String!&quot;</i> } }
+]</code></pre></figure>
+<p>When one uses it, your program is woken with this. What it prints is the answer the agent reads.</p>
+<figure class="code"><figcaption>Input<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>{ <i class="name">&quot;ability&quot;</i>: <i class="text">&quot;keep&quot;</i>, <i class="name">&quot;input&quot;</i>: { <i class="name">&quot;text&quot;</i>: <i class="text">&quot;Milk&quot;</i> }, <i class="name">&quot;work&quot;</i>: <i class="text">&quot;7&quot;</i> }</code></pre></figure>
+<p><code>work</code> is what the agent is doing, or <code>null</code> for the lead in the chat. To refuse, write why to the error output and exit with 1: the agent reads that and can try again.</p>
+<nav class="steps" aria-label="Previous and next"><a href="storing.html"><span>Previous</span>Storing data</a><a href="internet.html"><span>Next</span>The internet</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#what-it-is-told">What it is told</a><a href="#calling">Calling the API</a><a href="#waking-at-a-time">Waking at a time</a><a href="#when-it-fails">When it fails</a><a href="#abilities">Abilities</a></nav>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../index.html">Home</a>
+  <a href="../api/index.html">Docs</a>
+</footer>
+<script src="../docs.js"></script>
+</body>
+</html>

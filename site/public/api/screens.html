@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cards and pages – Evoker docs</title>
+<meta name="description" content="Plain web pages in a frame of their own, with Evoker’s look and API.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../themes.css">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Docs"><details><summary>Cards and pages</summary><div><p>Get started</p><a href="index.html">Introduction</a><a href="first-add-on.html">Your first add-on</a><p>Guides</p><a href="evoker-json.html">evoker.json</a><a href="screens.html" aria-current="page">Cards and pages</a><a href="requests.html">Making requests</a><a href="storing.html">Storing data</a><a href="programs.html">Programs</a><a href="internet.html">The internet</a><a href="permissions.html">Permissions</a><p>Reference</p><a href="queries.html">Queries</a><a href="mutations.html">Mutations</a><a href="types.html">Types</a><a href="events.html">Events</a></div></details></nav>
+<main id="content">
+<h1>Cards and pages</h1>
+<p class="lede">Plain web pages in a frame of their own, with Evoker’s look and API.</p>
+<figure class="code"><figcaption>notes.html<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>&lt;!doctype html<i class="type">&gt;</i>
+<i class="type">&lt;html</i> lang=<i class="text">&quot;en&quot;</i><i class="type">&gt;</i>
+  <i class="type">&lt;meta</i> charset=<i class="text">&quot;utf-8&quot;</i> <i class="type">/&gt;</i>
+  <i class="type">&lt;meta</i> name=<i class="text">&quot;viewport&quot;</i> content=<i class="text">&quot;width=device-width, initial-scale=1&quot;</i> <i class="type">/&gt;</i>
+  <i class="type">&lt;title</i><i class="type">&gt;</i>Notes<i class="type">&lt;/title</i><i class="type">&gt;</i>
+  <i class="type">&lt;link</i> rel=<i class="text">&quot;stylesheet&quot;</i> href=<i class="text">&quot;/add-on.css&quot;</i> <i class="type">/&gt;</i>
+  <i class="type">&lt;script</i> src=<i class="text">&quot;/add-on.js&quot;</i><i class="type">&gt;</i><i class="type">&lt;/script</i><i class="type">&gt;</i>
+  <i class="type">&lt;ul</i> id=<i class="text">&quot;list&quot;</i> class=<i class="text">&quot;rows&quot;</i><i class="type">&gt;</i><i class="type">&lt;/ul</i><i class="type">&gt;</i>
+  <i class="type">&lt;script</i><i class="type">&gt;</i>
+    evoker.live(<i class="text">&quot;{ notes_notes { nodes { id text } } }&quot;</i>, {}, ({ notes_notes }) =<i class="type">&gt;</i> {
+      document.querySelector(<i class="text">&quot;#list&quot;</i>).replaceChildren(...notes_notes.nodes.map(({ text }) =<i class="type">&gt;</i> {
+        <i class="word">const</i> li = document.createElement(<i class="text">&quot;li&quot;</i>);
+        li.textContent = text;
+        <i class="word">return</i> li;
+      }));
+    });
+  <i class="type">&lt;/script</i><i class="type">&gt;</i>
+<i class="type">&lt;/html</i><i class="type">&gt;</i></code></pre></figure>
+<p>The frame has no sign-in, no storage of its own and no network. It loads its own files by relative addresses, and the two of Evoker’s above.</p>
+<h2 id="ask">evoker.ask<a class="here" href="#ask" aria-label="Link to evoker.ask">#</a></h2>
+<figure class="code"><figcaption>Signature<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">const</i> data = <i class="word">await</i> evoker.ask(query, variables);</code></pre></figure>
+<p>Asks once, and gives the data. It throws an <code>Error</code> whose message can be shown.</p>
+<h2 id="live">evoker.live<a class="here" href="#live" aria-label="Link to evoker.live">#</a></h2>
+<figure class="code"><figcaption>Signature<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">const</i> stop = evoker.live(query, variables, show, failed);</code></pre></figure>
+<p>Asks now, and again whenever something changed. <code>show(data)</code> is called when the data is different, and <code>failed(error)</code> when it could not be had. Call <code>stop()</code> to end it.</p>
+<h2 id="open">evoker.open and evoker.path<a class="here" href="#open" aria-label="Link to evoker.open and evoker.path">#</a></h2>
+<figure class="code"><figcaption>Example<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>evoker.open(<i class="text">&quot;/project/12&quot;</i>);           <i class="note">// opens one of your pages</i>
+<i class="word">const</i> id = evoker.path.split(<i class="text">&quot;/&quot;</i>)[<i class="value">2</i>]; <i class="note">// &quot;12&quot;, on that page</i></code></pre></figure>
+<p>A plain link to another page does not work in the frame.</p>
+<h2 id="the-look">The look<a class="here" href="#the-look" aria-label="Link to The look">#</a></h2>
+<p>A theme changes the values below. Name them instead of writing colours, and every theme works.</p>
+<div class="scroll"><table><thead><tr><th>Value</th><th>For</th></tr></thead><tbody>
+<tr><td><code>--page</code> <code>--panel</code> <code>--raised</code></td><td>The page, a card, and something on a card</td></tr>
+<tr><td><code>--ink</code> <code>--ink-soft</code></td><td>Text, and text that matters less</td></tr>
+<tr><td><code>--line</code> <code>--line-strong</code></td><td>Lines between things, and around what can be pressed</td></tr>
+<tr><td><code>--live</code> <code>--on-live</code></td><td>What runs now and the main button, and text on it</td></tr>
+<tr><td><code>--need</code> <code>--need-surface</code> <code>--need-line</code></td><td>What waits for the person</td></tr>
+<tr><td><code>--wrong</code></td><td>What failed</td></tr>
+</tbody></table></div>
+<p>These classes are ready to use: <code>button</code>, <code>button solid</code>, <code>fields</code>, <code>rows</code>, <code>row</code>, <code>panel</code>, <code>need-box</code>, <code>dot</code>, <code>dot live</code>, <code>dot need</code>, <code>meta</code>, <code>lede</code> and <code>wrong</code>.</p>
+<h2 id="standing-in-for-a-screen">Standing in for a screen<a class="here" href="#standing-in-for-a-screen" aria-label="Link to Standing in for a screen">#</a></h2>
+<p>A card or page with <code>replaces</code> can take the place of Evoker’s chat, list of work, list of repositories or home. It needs the permission <code>replace</code>, and the person switches it on in Settings.</p>
+<ul>
+<li>If it is not up within ten seconds, or has an error nothing catches, Evoker’s own screen comes back.</li>
+<li>In place of the chat or the home, <a href="mutations.html#say"><code>say</code></a> speaks as the person. Send only what they typed and sent themselves.</li>
+<li>In place of the chat, <code>await evoker.addFiles()</code> has the person choose files and gives <code>[{ id, name }]</code> for <code>say</code>. <code>evoker.openFile(id)</code> opens one.</li>
+<li>Questions that need the person’s yes, Settings and the agents are always Evoker’s own.</li>
+</ul>
+<nav class="steps" aria-label="Previous and next"><a href="evoker-json.html"><span>Previous</span>evoker.json</a><a href="requests.html"><span>Next</span>Making requests</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#ask">evoker.ask</a><a href="#live">evoker.live</a><a href="#open">evoker.open and evoker.path</a><a href="#the-look">The look</a><a href="#standing-in-for-a-screen">Standing in for a screen</a></nav>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../index.html">Home</a>
+  <a href="../api/index.html">Docs</a>
+</footer>
+<script src="../docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>evoker.json – Evoker docs</title>
+<meta name="description" content="The file that says what an add-on is, what it has, and what it wants.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../themes.css">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Docs"><details><summary>evoker.json</summary><div><p>Get started</p><a href="index.html">Introduction</a><a href="first-add-on.html">Your first add-on</a><p>Guides</p><a href="evoker-json.html" aria-current="page">evoker.json</a><a href="screens.html">Cards and pages</a><a href="requests.html">Making requests</a><a href="storing.html">Storing data</a><a href="programs.html">Programs</a><a href="internet.html">The internet</a><a href="permissions.html">Permissions</a><p>Reference</p><a href="queries.html">Queries</a><a href="mutations.html">Mutations</a><a href="types.html">Types</a><a href="events.html">Events</a></div></details></nav>
+<main id="content">
+<h1>evoker.json</h1>
+<p class="lede">The file that says what an add-on is, what it has, and what it wants.</p>
+<figure class="code"><figcaption>evoker.json<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>{
+  <i class="name">&quot;name&quot;</i>: <i class="text">&quot;notes&quot;</i>,
+  <i class="name">&quot;title&quot;</i>: <i class="text">&quot;Notes&quot;</i>,
+  <i class="name">&quot;version&quot;</i>: <i class="text">&quot;0.1.0&quot;</i>,
+  <i class="name">&quot;api&quot;</i>: <i class="value">0</i>,
+  <i class="name">&quot;stores&quot;</i>: {
+    <i class="name">&quot;Note&quot;</i>: { <i class="name">&quot;text&quot;</i>: <i class="text">&quot;String!&quot;</i>, <i class="name">&quot;done&quot;</i>: <i class="text">&quot;Boolean!&quot;</i>, <i class="name">&quot;work&quot;</i>: <i class="text">&quot;Work&quot;</i> }
+  },
+  <i class="name">&quot;cards&quot;</i>: [
+    { <i class="name">&quot;name&quot;</i>: <i class="text">&quot;open&quot;</i>, <i class="name">&quot;title&quot;</i>: <i class="text">&quot;Open notes&quot;</i>, <i class="name">&quot;page&quot;</i>: <i class="text">&quot;cards/open.html&quot;</i>, <i class="name">&quot;size&quot;</i>: [<i class="value">8</i>, <i class="value">22</i>] }
+  ],
+  <i class="name">&quot;pages&quot;</i>: [
+    { <i class="name">&quot;path&quot;</i>: <i class="text">&quot;/&quot;</i>, <i class="name">&quot;title&quot;</i>: <i class="text">&quot;Notes&quot;</i>, <i class="name">&quot;page&quot;</i>: <i class="text">&quot;pages/notes.html&quot;</i> }
+  ],
+  <i class="name">&quot;abilities&quot;</i>: [
+    { <i class="name">&quot;name&quot;</i>: <i class="text">&quot;keep&quot;</i>, <i class="name">&quot;does&quot;</i>: <i class="text">&quot;Keeps a note&quot;</i>, <i class="name">&quot;input&quot;</i>: { <i class="name">&quot;text&quot;</i>: <i class="text">&quot;String!&quot;</i> } }
+  ],
+  <i class="name">&quot;program&quot;</i>: { <i class="name">&quot;run&quot;</i>: [<i class="text">&quot;node&quot;</i>, <i class="text">&quot;program.mjs&quot;</i>], <i class="name">&quot;wakesOn&quot;</i>: [<i class="text">&quot;row.changed&quot;</i>, <i class="text">&quot;work.done&quot;</i>] },
+  <i class="name">&quot;wants&quot;</i>: [
+    { <i class="name">&quot;permission&quot;</i>: <i class="text">&quot;work.start&quot;</i>, <i class="name">&quot;may&quot;</i>: <i class="text">&quot;READ&quot;</i>, <i class="name">&quot;why&quot;</i>: <i class="text">&quot;To answer a note that asks something&quot;</i> }
+  ]
+}</code></pre></figure>
+<h2 id="fields">Fields<a class="here" href="#fields" aria-label="Link to Fields">#</a></h2>
+<div class="scroll"><table><thead><tr><th>Field</th><th>Type</th><th>What it is</th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>text</td><td>Small letters and digits, starting with a letter. It goes in front of everything the add-on has. Must be there</td></tr>
+<tr><td><code>api</code></td><td>number</td><td>The version of the API it was written for: <code>0</code>. Must be there</td></tr>
+<tr><td><code>title</code></td><td>text</td><td>What people see</td></tr>
+<tr><td><code>version</code></td><td>text</td><td>Your own version number</td></tr>
+<tr><td><code>stores</code></td><td>object</td><td>The types it stores. See <a href="storing.html">Storing data</a></td></tr>
+<tr><td><code>cards</code></td><td>list</td><td>Pieces for the home screen</td></tr>
+<tr><td><code>pages</code></td><td>list</td><td>Whole screens</td></tr>
+<tr><td><code>abilities</code></td><td>list</td><td>What agents can do with it. Needs a program. See <a href="programs.html#abilities">Abilities</a></td></tr>
+<tr><td><code>program</code></td><td>object</td><td>What runs in the background. See <a href="programs.html">Programs</a></td></tr>
+<tr><td><code>wants</code></td><td>list</td><td>What it asks the person for. See <a href="permissions.html">Permissions</a></td></tr>
+<tr><td><code>keys</code></td><td>list</td><td>Keys the person gives for services outside. See <a href="internet.html#keys">The internet</a></td></tr>
+</tbody></table></div>
+<p>Any other field is refused, with a message that names it.</p>
+<h2 id="cards">Cards<a class="here" href="#cards" aria-label="Link to Cards">#</a></h2>
+<div class="scroll"><table><thead><tr><th>Field</th><th>What it is</th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>Its name within the add-on</td></tr>
+<tr><td><code>title</code></td><td>What people see when they add it</td></tr>
+<tr><td><code>page</code></td><td>The HTML file, relative to the folder</td></tr>
+<tr><td><code>size</code></td><td>Columns and rows to begin with. A wide screen has 24 columns, and a row is 16 pixels high. People can make it any size</td></tr>
+<tr><td><code>replaces</code></td><td><code>"chat"</code>, <code>"work"</code> or <code>"repositories"</code>, to <a href="screens.html#standing-in-for-a-screen">stand in for</a> that card</td></tr>
+</tbody></table></div>
+<h2 id="pages">Pages<a class="here" href="#pages" aria-label="Link to Pages">#</a></h2>
+<div class="scroll"><table><thead><tr><th>Field</th><th>What it is</th></tr></thead><tbody>
+<tr><td><code>path</code></td><td>Starts with <code>/</code>. The page at <code>/</code> gets a link at the top of Evoker. A page also gets every path below its own that no other page has</td></tr>
+<tr><td><code>title</code></td><td>What people see</td></tr>
+<tr><td><code>page</code></td><td>The HTML file</td></tr>
+<tr><td><code>replaces</code></td><td><code>"home"</code>, to stand in for the home screen</td></tr>
+</tbody></table></div>
+<h2 id="newer-versions">Newer versions<a class="here" href="#newer-versions" aria-label="Link to Newer versions">#</a></h2>
+<p>What is already stored must still fit. You can add a type, or a field that may be empty. You can also take the <code>!</code> off a field. A field cannot change its type: use a new one.</p>
+<nav class="steps" aria-label="Previous and next"><a href="first-add-on.html"><span>Previous</span>Your first add-on</a><a href="screens.html"><span>Next</span>Cards and pages</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#fields">Fields</a><a href="#cards">Cards</a><a href="#pages">Pages</a><a href="#newer-versions">Newer versions</a></nav>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../index.html">Home</a>
+  <a href="../api/index.html">Docs</a>
+</footer>
+<script src="../docs.js"></script>
+</body>
+</html>

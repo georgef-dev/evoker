@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Making requests – Evoker docs</title>
+<meta name="description" content="The API is plain GraphQL. These are the habits it keeps everywhere.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../themes.css">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Docs"><details><summary>Making requests</summary><div><p>Get started</p><a href="index.html">Introduction</a><a href="first-add-on.html">Your first add-on</a><p>Guides</p><a href="evoker-json.html">evoker.json</a><a href="screens.html">Cards and pages</a><a href="requests.html" aria-current="page">Making requests</a><a href="storing.html">Storing data</a><a href="programs.html">Programs</a><a href="internet.html">The internet</a><a href="permissions.html">Permissions</a><p>Reference</p><a href="queries.html">Queries</a><a href="mutations.html">Mutations</a><a href="types.html">Types</a><a href="events.html">Events</a></div></details></nav>
+<main id="content">
+<h1>Making requests</h1>
+<p class="lede">The API is plain GraphQL. These are the habits it keeps everywhere.</p>
+<h2 id="reading-one-thing">Reading one thing<a class="here" href="#reading-one-thing" aria-label="Link to Reading one thing">#</a></h2>
+<p>Each kind of thing can be read by its id. It is empty when there is no such thing.</p>
+<figure class="code"><figcaption>Query<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">query</i> (<i class="name">$id</i>: <i class="type">ID</i>!) {
+  work(<i class="name">id</i>: $id) { title state answer proof(<i class="name">first</i>: <i class="value">10</i>) { nodes { claim held } } }
+}</code></pre></figure>
+<h2 id="pages-of-a-list">Pages of a list<a class="here" href="#pages-of-a-list" aria-label="Link to Pages of a list">#</a></h2>
+<p>Every list comes in pages, with the newest first. A page has <code>nodes</code>, and <code>next</code> when there is more. Give that as <code>after</code> to get the following page.</p>
+<figure class="code"><figcaption>Query<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>{
+  repositories(<i class="name">first</i>: <i class="value">50</i>, <i class="name">after</i>: <i class="text">&quot;12&quot;</i>) {
+    nodes { id name }
+    next
+  }
+}</code></pre></figure>
+<p><code>first</code> is 20 unless you say otherwise, and at most 100.</p>
+<h2 id="values">Values<a class="here" href="#values" aria-label="Link to Values">#</a></h2>
+<div class="scroll"><table><thead><tr><th>Type</th><th>How it looks</th></tr></thead><tbody>
+<tr><td><code>ID</code></td><td>Text, such as <code>"12"</code>. Numbers are taken too</td></tr>
+<tr><td><code>Time</code></td><td><code>"2027-01-31T08:00:00Z"</code></td></tr>
+<tr><td><code>JSON</code></td><td>Any JSON value</td></tr>
+<tr><td>Money</td><td>A whole number of cents, in fields that end in <code>Cents</code></td></tr>
+</tbody></table></div>
+<h2 id="errors">Errors<a class="here" href="#errors" aria-label="Link to Errors">#</a></h2>
+<p>An error says what went wrong in plain words that can be shown to a person. This is what <code>stopWork(id: 999)</code> gives:</p>
+<figure class="code"><figcaption>Answer<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>{ <i class="name">&quot;data&quot;</i>: <i class="word">null</i>, <i class="name">&quot;errors&quot;</i>: [{ <i class="name">&quot;message&quot;</i>: <i class="text">&quot;there is no Work 999&quot;</i> }] }</code></pre></figure>
+<p>A field that leads to something you may not see comes back empty, with the reason in <code>errors</code>. The rest of the answer is still there.</p>
+<h2 id="limits">Limits<a class="here" href="#limits" aria-label="Link to Limits">#</a></h2>
+<div class="scroll"><table><thead><tr><th>One request may</th><th>At most</th></tr></thead><tbody>
+<tr><td>Have fields</td><td>400</td></tr><tr><td>Go deep</td><td>15 levels</td></tr><tr><td>Load things</td><td>2,000</td></tr><tr><td>Take</td><td>5 seconds</td></tr>
+</tbody></table></div>
+<h2 id="asking-the-schema">Asking the schema<a class="here" href="#asking-the-schema" aria-label="Link to Asking the schema">#</a></h2>
+<p>The schema describes itself, with your own types in it:</p>
+<figure class="code"><figcaption>Query<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>{ __schema { types { name fields { name } inputFields { name } } } }</code></pre></figure>
+<nav class="steps" aria-label="Previous and next"><a href="screens.html"><span>Previous</span>Cards and pages</a><a href="storing.html"><span>Next</span>Storing data</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#reading-one-thing">Reading one thing</a><a href="#pages-of-a-list">Pages of a list</a><a href="#values">Values</a><a href="#errors">Errors</a><a href="#limits">Limits</a><a href="#asking-the-schema">Asking the schema</a></nav>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../index.html">Home</a>
+  <a href="../api/index.html">Docs</a>
+</footer>
+<script src="../docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Permissions – Evoker docs</title>
+<meta name="description" content="An add-on can always use what it stores and see the work it started. It asks for everything else.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../themes.css">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Docs"><details><summary>Permissions</summary><div><p>Get started</p><a href="index.html">Introduction</a><a href="first-add-on.html">Your first add-on</a><p>Guides</p><a href="evoker-json.html">evoker.json</a><a href="screens.html">Cards and pages</a><a href="requests.html">Making requests</a><a href="storing.html">Storing data</a><a href="programs.html">Programs</a><a href="internet.html">The internet</a><a href="permissions.html" aria-current="page">Permissions</a><p>Reference</p><a href="queries.html">Queries</a><a href="mutations.html">Mutations</a><a href="types.html">Types</a><a href="events.html">Events</a></div></details></nav>
+<main id="content">
+<h1>Permissions</h1>
+<p class="lede">An add-on can always use what it stores and see the work it started. It asks for everything else.</p>
+<figure class="code"><figcaption>evoker.json<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="name">&quot;wants&quot;</i>: [
+  { <i class="name">&quot;permission&quot;</i>: <i class="text">&quot;work.start&quot;</i>, <i class="name">&quot;may&quot;</i>: <i class="text">&quot;READ&quot;</i>, <i class="name">&quot;why&quot;</i>: <i class="text">&quot;To answer a note that asks something&quot;</i> },
+  { <i class="name">&quot;permission&quot;</i>: <i class="text">&quot;agents.read&quot;</i>, <i class="name">&quot;why&quot;</i>: <i class="text">&quot;So you can choose who answers&quot;</i> }
+]</code></pre></figure>
+<p>The person reads each reason before they say yes. A newer version is offered and accepted the same way.</p>
+<h2 id="all-permissions">All permissions<a class="here" href="#all-permissions" aria-label="Link to All permissions">#</a></h2>
+<div class="scroll"><table><thead><tr><th>Permission</th><th>Lets it</th></tr></thead><tbody><tr><td><code>chat.read</code></td><td>Read the chat</td></tr>
+<tr><td><code>chat.speak</code></td><td>Say things in the chat</td></tr>
+<tr><td><code>work.read</code></td><td>See all work. What you started you always see</td></tr>
+<tr><td><code>work.start</code></td><td>Start work that may READ, or also CHANGE</td></tr>
+<tr><td><code>work.steer</code></td><td>Stop work you did not start</td></tr>
+<tr><td><code>repositories.read</code></td><td>See the repositories</td></tr>
+<tr><td><code>agents.read</code></td><td>See the agents, and choose who does your work</td></tr>
+<tr><td><code>rules.set</code></td><td>Set rules for work about your things</td></tr>
+<tr><td><code>notify</code></td><td>Send notifications</td></tr>
+<tr><td><code>network</code></td><td>Reach the sites you name, from your program</td></tr>
+<tr><td><code>replace</code></td><td>Stand in for one of Evoker’s own screens</td></tr>
+<tr><td><code>&lt;add-on&gt;.read</code></td><td>Read what another add-on stores</td></tr></tbody></table></div>
+<p><code>work.start</code> also needs <code>may</code>, which is <code>READ</code> or <code>CHANGE</code>. <code>network</code> needs <code>sites</code>.</p>
+<h2 id="money">Money<a class="here" href="#money" aria-label="Link to Money">#</a></h2>
+<p>The person decides in Settings what one piece of work may cost, and what an add-on may spend in a day. Work that asks for more gets what they set, so read <code>limitCents</code> back to see what yours got.</p>
+<h2 id="what-the-api-never-does">What the API never does<a class="here" href="#what-the-api-never-does" aria-label="Link to What the API never does">#</a></h2>
+<p>Some things happen only on Evoker’s own screens, with the person there. The API has no way to:</p>
+<ul>
+<li>answer a question that needs the person’s yes</li>
+<li>install an add-on, switch one on or off, or give it a permission</li>
+<li>sign somebody in</li>
+<li>raise the person’s spending limits</li>
+<li>delete a repository, or anything else for good that is not your own</li>
+</ul>
+<nav class="steps" aria-label="Previous and next"><a href="internet.html"><span>Previous</span>The internet</a><a href="queries.html"><span>Next</span>Queries</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#all-permissions">All permissions</a><a href="#money">Money</a><a href="#what-the-api-never-does">What the API never does</a></nav>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../index.html">Home</a>
+  <a href="../api/index.html">Docs</a>
+</footer>
+<script src="../docs.js"></script>
+</body>
+</html>

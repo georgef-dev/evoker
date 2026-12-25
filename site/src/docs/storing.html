@@ -1,0 +1,35 @@
+<h1>Storing data</h1>
+<p class="lede">Name a type under <code>stores</code>, and Evoker keeps it for you and adds it to the API.</p>
+<pre data-lang="json" data-title="evoker.json">"stores": {
+  "Note": { "text": "String!", "done": "Boolean!", "work": "Work" }
+}</pre>
+<h2>Fields</h2>
+<p>A field is one of these. With <code>!</code> it must be there, and <code>[Note!]!</code> is a list.</p>
+<ul>
+<li><code>String</code>, <code>Int</code>, <code>Float</code>, <code>Boolean</code>, <code>Time</code> or <code>JSON</code></li>
+<li>one of your own types, such as <code>Note</code></li>
+<li>one of Evoker’s: <a href="types.html#Work"><code>Work</code></a>, <a href="types.html#Repository"><code>Repository</code></a>, <a href="types.html#Agent"><code>Agent</code></a>, <a href="types.html#Artifact"><code>Artifact</code></a>, <a href="types.html#Question"><code>Question</code></a> or <a href="types.html#Message"><code>Message</code></a></li>
+</ul>
+<p>A link is given as an id, and read as the thing it leads to.</p>
+<h2>Reading</h2>
+<p>Your types have the add-on’s name in front. For <code>Note</code> in the add-on <code>notes</code>:</p>
+<pre data-lang="graphql" data-title="Query">{
+  notes_note(id: 3) { text }
+  notes_notes(first: 20) {
+    nodes { id text work { state answer } }
+    next
+  }
+}</pre>
+<h2>Writing</h2>
+<pre data-lang="graphql" data-title="A new one">mutation {
+  notes_putNote(input: { text: "Milk", done: false }) { id }
+}</pre>
+<pre data-lang="graphql" data-title="Replace one">mutation {
+  notes_putNote(id: 3, input: { text: "Oat milk", done: false }) { id }
+}</pre>
+<pre data-lang="graphql" data-title="Remove one">mutation {
+  notes_removeNote(id: 3)
+}</pre>
+<div class="note"><b>Putting replaces everything.</b> With an id, give every field again, also those that stay the same.</div>
+<h2>Who can use it</h2>
+<p>Only your add-on can change what it stores. Another add-on can read it if the person allows it <code>notes.read</code>.</p>

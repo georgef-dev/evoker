@@ -1,87 +1,71 @@
 <title>Evoker</title>
-<meta name="description" content="Evoker is malleable software: say what you want and agents build it, including Evoker’s own screens.">
-<meta name="claude:search" content="Website of Evoker, a place where you say what you want and agents build it. The home page plays a recording of Evoker’s own home screen being changed: a card asked for in the chat, installed, moved, a whole screen swapped and the theme changed. Visitors can try the four themes on the page itself. A second page documents the GraphQL API.">
+<meta name="description" content="Evoke software into existence. Say what you want, and agents build it into a place that is yours.">
+<meta name="claude:search" content="Website of Evoker, where you say what you want and agents build it. The home page is one scrolling story: a chat box turns into a conversation, then into add-ons, then into a project that agents work through, and ends with a home screen that is moved around and changes colour. Other pages are the documentation of its GraphQL API.">
 <!-- page -->
-<main id="content">
-<section class="band hero">
-  <div class="words">
-    <h1>Software that changes when you ask</h1>
-    <p class="lede">Evoker is malleable software. You say what you want and agents build it, and that includes Evoker itself: ask for a new card, move things around, or swap a whole screen for one you like better.</p>
-  </div>
-  <figure>
-    <div class="film"><video data-at="media/" muted loop playsinline aria-label="A recording of Evoker’s home being changed, in the five steps below"></video></div>
-    <ol class="steps">
-{{STEPS}}
-    </ol>
-    <figcaption class="under"><span>{{TOOK}}</span><button type="button" class="button" id="play">Play</button></figcaption>
-  </figure>
-</section>
+<main id="content" class="story">
+<div class="stage">
+  <svg class="ring" aria-hidden="true"><circle pathLength="1"/></svg>
+  <i class="spark" aria-hidden="true"></i>
+  <i class="flood" aria-hidden="true"></i>
+  <i class="ebb" aria-hidden="true"></i>
 
-<section class="band panel">
-  <div class="two">
-    <div>
-      <h2>Your home, not ours</h2>
-      <p class="soft">Most software gives everyone the same screens. Evoker starts with a small core and a blank canvas, and you shape the rest.</p>
-      <p class="soft">What you add is a small program of its own, called an add-on. You can switch it off or remove it, and Evoker’s own screens are always there underneath.</p>
-    </div>
-    <ul class="levels">
-      <li><h3>Move it</h3><p>Any card, anywhere, at any size. Your phone can look different from your computer.</p></li>
-      <li><h3>Ask for it</h3><p>Describe a card or a page in the chat. An agent builds it and Evoker shows you what it wants to see and do. It goes in when you say yes.</p></li>
-      <li><h3>Swap it</h3><p>An add-on can stand in for the chat, the list of work, or the whole home. If it breaks, Evoker’s own screen comes back.</p></li>
-      <li><h3>Dress it</h3><p>Four themes so far. Add-ons follow the one you choose.</p></li>
-    </ul>
-  </div>
-</section>
+  <section class="say title" data-say="hero"><h1>Evoke software into existence</h1></section>
+  <section class="say" data-say="chat"><h2>It starts with a chat</h2><p>Say what you want, in your own words.</p></section>
+  <section class="say" data-say="build"><h2>Agents build it</h2><p>You choose which ones, and what they may spend.</p></section>
+  <section class="say" data-say="yes"><h2>You say yes</h2><p>Nothing is added until you do.</p></section>
+  <section class="say wide" data-say="part"><h2>Now it’s part of Evoker</h2><p>What agents build for you are add-ons: small programs you can change, swap or throw away.</p></section>
+  <section class="say" data-say="goal"><h2>Take Projects</h2><p>You give a project something to reach.</p></section>
+  <section class="say" data-say="plan"><h2>A lead works out the steps</h2><p>It says how it understood you, and splits up the work.</p></section>
+  <section class="say" data-say="done"><h2>You get on with your day</h2><p>Agents take the steps one by one, within your limit.</p></section>
+  <section class="say top-one" data-say="move"><h2>Put things where you like</h2></section>
+  <section class="say top-one" data-say="dress"><h2>Change how it all looks</h2></section>
+  <section class="say end" data-say="yours"><h2>Make it yours</h2>
+    <div class="wear" role="group" aria-label="Themes">{{LOOKS}}</div>
+    <a class="button solid" href="api/index.html">Read the docs</a></section>
 
-<section class="band">
-  <h2>Try a look on this page</h2>
-  <p class="lede" style="margin-top:16px">These are Evoker’s own themes. This page wears them too.</p>
-  <div class="looks">
-{{LOOKS}}
+  <div class="mock today" data-name="Today" aria-hidden="true">
+    <b class="big">Good morning</b><p class="soft">One thing goes on by itself.</p>
+    <h4>Going on</h4><p class="line"><i class="dot live"></i><b>Colour the paths on the map</b><span>$0.38</span></p>
+    <h4>Since yesterday</h4><p class="line"><i class="dot"></i><b>Print recipes on one page</b><span>18:20</span></p>
   </div>
-</section>
+  <div class="mock board" data-name="Board" aria-hidden="true">
+    <div><h4>Now</h4><p class="tile"><b><i class="dot live"></i>Colour the paths</b><span>Ada · 6 min</span></p></div>
+    <div><h4>Next</h4><p class="tile"><b><i class="dot"></i>Check old walks</b><span>Waiting</span></p></div>
+    <div><h4>Finished</h4><p class="tile"><b><i class="dot"></i>Fetch the rain</b><span>Done · $0.61</span></p></div>
+  </div>
+  <div class="mock week" data-name="My week" aria-hidden="true"><p class="soft">9 built in the last 7 days</p><div class="bars">{{BARS}}</div></div>
+  <div class="mock talk" data-name="Talk" aria-hidden="true">
+    <p class="day">Yesterday</p><p class="mine">Can recipes fit on one page?</p><p>They do now. I printed three long ones to check.</p>
+    <p class="line"><i class="dot"></i><b>Print recipes on one page</b><span>Done</span></p>
+  </div>
 
-<section class="band panel">
-  <h2>It builds more than itself</h2>
-  <div class="loop">
-    <div><h3>Say what you want</h3><p>An app, a script, a change to code you already have, or an answer. There is one chat, and it takes files and pictures.</p></div>
-    <div><h3>Agents do the work</h3><p>A lead does it or hands out the parts. You choose the models: through Claude Code, Codex or Pi, with a token, or from your own computer.</p></div>
-    <div><h3>See what was checked</h3><p>Each piece of work says what was tested and what was not. You can have a second agent review every change.</p></div>
+  <div class="mock projects" data-name="Projects" aria-hidden="true">
+    <div class="all"><b class="big">Projects</b>
+      <p class="line pick"><i class="dot live"></i><b>Trail map</b><span>1 objective</span></p>
+      <p class="line"><i class="dot"></i><b>Recipe box</b><span>2 objectives</span></p>
+      <p class="line"><i class="dot"></i><b>Plant watch</b><span>Paused</span></p>
+      <p><span class="press">New project</span></p></div>
+    <div class="one"><b class="big">Trail map</b><p class="soft">Led by Ada · at most 2 at the same time</p>
+      <div class="objective"><b class="aim">Show walkers which paths will be muddy this weekend</b>
+        <p class="state"><i class="dot live"></i><span></span></p>
+        <p class="soft spent"></p>
+        <div class="fold how"><p>How the lead sees it: colour each path by how wet it will be, and check that against walks from last month.</p></div>
+        <div class="fold steps"><div>{{FEATURES}}</div></div>
+      </div></div>
   </div>
-</section>
 
-<section class="band">
-  <div class="two">
-    <div>
-      <h2>Some things stay put</h2>
-      <p class="soft">Being able to change everything only works if a few things hold. No agent and no add-on can change these.</p>
-    </div>
-    <ul class="levels">
-      <li><h3>Your yes is yours</h3><p>Only you install an add-on or give it a permission, on Evoker’s own screens.</p></li>
-      <li><h3>Agents are boxed in</h3><p>They work in a sandbox, on a copy, and do not see your files.</p></li>
-      <li><h3>Add-ons are too</h3><p>Each reaches its own things and what you allowed, and nothing else.</p></li>
-      <li><h3>There is a way back</h3><p>Evoker can back everything up before an add-on goes in, and restore it whole.</p></li>
-    </ul>
+  <div class="mock chat" aria-hidden="true">
+    <div class="log"><div>
+      <div class="fold f-ask"><div><p class="mine">Give me a place for my projects</p></div></div>
+      <div class="fold f-on"><p><small>Lead</small>On it. I’ll make it an add-on, so you can change it later.</p></div>
+      <div class="fold f-work"><div><p class="line"><i class="dot live"></i><b>A place for your projects</b><span class="cost"></span></p><p class="used"><i></i></p></div></div>
+      <div class="fold f-offer"><div><div class="need">Install the add-on <b>Projects</b>? It wants to:
+        <ul><li>Start work</li><li>See your agents</li><li>See your repositories</li></ul>
+        <span class="press solid yes">Yes</span> <span class="press">No</span></div></div></div>
+      <div class="fold f-in"><p><small>Evoker</small><b>Projects</b> is installed.</p></div>
+    </div></div>
+    <div class="box"><span class="field"></span><span class="press solid send">Send</span></div>
   </div>
-</section>
-
-<section class="band panel">
-  <div class="two">
-    <div>
-      <h2>One API for everything</h2>
-      <p class="soft">Add-ons use the same GraphQL API as Evoker’s own screens. What an add-on stores joins it, so one question can reach across both.</p>
-      <div class="act"><a class="button solid" href="api/index.html">Read about the API</a></div>
-    </div>
-<pre tabindex="0"><code>{
-  repositories(first: 5) {
-    nodes {
-      name
-      work(first: 3) {
-        nodes { title state spentCents }
-      }
-    }
-  }
-}</code></pre>
-  </div>
-</section>
+  <p class="hint" aria-hidden="true">Scroll</p>
+</div>
 </main>

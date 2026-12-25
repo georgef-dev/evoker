@@ -32,7 +32,7 @@ export const fields = {
   },
   Repository: {
     id: "", name: "Small letters, digits and hyphens.", about: "One line.", createdAt: "",
-    url: "Where else it is, such as GitHub.", sends: "How changes go there: as a PULL request, right away (PUSH), or not at all (HERE).",
+    url: "Where else it is, such as GitHub.", sends: "How changes go there: as a pull request (PULL_REQUEST), right away (PUSH), or not at all (HERE).",
     problem: "Why it could not be reached, last time.", work: "All work in it.",
   },
   Message: { id: "", by: "Who said it.", text: "In Markdown.", files: "What was given with it.", createdAt: "" },
@@ -119,4 +119,21 @@ export const events = {
   "work.asking": "It asks the person something.", "work.held": "Its change waits to go in.", "work.done": "It is done.", "work.failed": "It could not be done.",
   "work.stopped": "Somebody stopped it.", "question.asked": "Something waits for the person.", "question.answered": "The person answered.",
   "repository.changed": "Something new went in.", "agent.changed": "An agent was added or changed.", "row.changed": "One of your own things changed.",
+};
+
+/** What the changes take. */
+export const args = {
+  startWork: { input: "What to do, and how." },
+  stopWork: { id: "The work." },
+  newRepository: { name: "Small letters, digits and hyphens.", about: "One line about it." },
+  setRule: {
+    about: "The thing of yours that the work is about.", limitCents: "What all work about it may cost.",
+    atOnce: "How many agents may do it at a time. The rest waits.", reviewers: "Agents that look at each change. All must let it pass.",
+    needs: "Proof a change needs before it goes in: TESTS or MODEL.", hold: "Whether a change then waits for release or sendBack.",
+  },
+  release: { id: "The held work." },
+  sendBack: { id: "The held work.", why: "What to do. The agent reads it." },
+  wakeAt: { name: "Your name for it. The program gets it back.", at: "When. Leave it out to forget it." },
+  say: { text: "In Markdown.", files: "Only in place of the chat: files the person chose." },
+  notify: { title: "The first line.", text: "More, if there is more.", open: "The path of one of your pages." },
 };

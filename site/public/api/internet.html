@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The internet – Evoker docs</title>
+<meta name="description" content="An add-on’s program can reach the sites it names, once the person allows it.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../themes.css">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Docs"><details><summary>The internet</summary><div><p>Get started</p><a href="index.html">Introduction</a><a href="first-add-on.html">Your first add-on</a><p>Guides</p><a href="evoker-json.html">evoker.json</a><a href="screens.html">Cards and pages</a><a href="requests.html">Making requests</a><a href="storing.html">Storing data</a><a href="programs.html">Programs</a><a href="internet.html" aria-current="page">The internet</a><a href="permissions.html">Permissions</a><p>Reference</p><a href="queries.html">Queries</a><a href="mutations.html">Mutations</a><a href="types.html">Types</a><a href="events.html">Events</a></div></details></nav>
+<main id="content">
+<h1>The internet</h1>
+<p class="lede">An add-on’s program can reach the sites it names, once the person allows it.</p>
+<figure class="code"><figcaption>evoker.json<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="name">&quot;wants&quot;</i>: [
+  { <i class="name">&quot;permission&quot;</i>: <i class="text">&quot;network&quot;</i>, <i class="name">&quot;sites&quot;</i>: [<i class="text">&quot;api.example.com&quot;</i>], <i class="name">&quot;why&quot;</i>: <i class="text">&quot;To show the weather where you are&quot;</i> }
+]</code></pre></figure>
+<p>A site is written like <code>api.example.com</code>, or <code>*.example.com</code> for all below it. <code>"*"</code> is for add-ons where people give any address themselves, such as a feed reader. Only <code>https</code> works, and nothing on the person’s own network.</p>
+<h2 id="fetching">Fetching<a class="here" href="#fetching" aria-label="Link to Fetching">#</a></h2>
+<p>The program passes the request to <code>evoker fetch</code>:</p>
+<figure class="code"><figcaption>program.mjs<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">const</i> fetchIt = (request) =&gt; {
+  <i class="word">const</i> input = JSON.stringify(request);
+  <i class="word">const</i> said = JSON.parse(execFileSync(<i class="text">&quot;evoker&quot;</i>, [<i class="text">&quot;fetch&quot;</i>], { input, maxBuffer: <i class="value">20e6</i> }));
+  <i class="word">if</i> (said.error) <i class="word">throw</i> <i class="word">new</i> Error(said.error);
+  <i class="word">return</i> said;
+};
+
+<i class="word">const</i> { status, body } = fetchIt({ url: <i class="text">&quot;https://api.example.com/today&quot;</i> });</code></pre></figure>
+<p>A request can also have <code>method</code>, <code>headers</code> and <code>body</code>. The answer has the status, the headers and the <code>body</code>, or <code>base64</code> when it is not text. It may be 10 MB and take 25 seconds at most.</p>
+<h2 id="keys">Keys<a class="here" href="#keys" aria-label="Link to Keys">#</a></h2>
+<p>When a service needs a key, declare it. The person gives it in Settings, and your add-on never sees it.</p>
+<figure class="code"><figcaption>evoker.json<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="name">&quot;keys&quot;</i>: [
+  { <i class="name">&quot;name&quot;</i>: <i class="text">&quot;token&quot;</i>, <i class="name">&quot;title&quot;</i>: <i class="text">&quot;Your Example key&quot;</i>, <i class="name">&quot;site&quot;</i>: <i class="text">&quot;api.example.com&quot;</i>,
+    <i class="name">&quot;help&quot;</i>: <i class="text">&quot;Make one at example.com, under Account.&quot;</i> }
+]</code></pre></figure>
+<p>Write <code>{{token}}</code> where it belongs, in a header or in the address after the site. Evoker puts it in, for that one site only:</p>
+<figure class="code"><figcaption>program.mjs<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>fetchIt({
+  url: <i class="text">&quot;https://api.example.com/today&quot;</i>,
+  headers: { authorization: <i class="text">&quot;Bearer {{token}}&quot;</i> },
+});</code></pre></figure>
+<p>The program is woken with <code>{ "what": "time", "name": "key" }</code> when a key is given.</p>
+<div class="note"><b>Not yet.</b> Services that need a sign-in through the browser (OAuth) do not work.</div>
+<h2 id="showing-what-was-found">Showing what was found<a class="here" href="#showing-what-was-found" aria-label="Link to Showing what was found">#</a></h2>
+<p>Cards and pages do not fetch. Store what the program found and show that, with how old it is. Pictures may come straight from the allowed sites, with <code>&lt;img&gt;</code>.</p>
+<nav class="steps" aria-label="Previous and next"><a href="programs.html"><span>Previous</span>Programs</a><a href="permissions.html"><span>Next</span>Permissions</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#fetching">Fetching</a><a href="#keys">Keys</a><a href="#showing-what-was-found">Showing what was found</a></nav>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../index.html">Home</a>
+  <a href="../api/index.html">Docs</a>
+</footer>
+<script src="../docs.js"></script>
+</body>
+</html>

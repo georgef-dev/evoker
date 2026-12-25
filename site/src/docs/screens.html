@@ -1,0 +1,50 @@
+<h1>Cards and pages</h1>
+<p class="lede">Plain web pages in a frame of their own, with Evoker’s look and API.</p>
+<pre data-lang="html" data-title="notes.html"><!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Notes</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <script src="/add-on.js"></script>
+  <ul id="list" class="rows"></ul>
+  <script>
+    evoker.live("{ notes_notes { nodes { id text } } }", {}, ({ notes_notes }) => {
+      document.querySelector("#list").replaceChildren(...notes_notes.nodes.map(({ text }) => {
+        const li = document.createElement("li");
+        li.textContent = text;
+        return li;
+      }));
+    });
+  </script>
+</html></pre>
+<p>The frame has no sign-in, no storage of its own and no network. It loads its own files by relative addresses, and the two of Evoker’s above.</p>
+<h2 id="ask">evoker.ask</h2>
+<pre data-lang="js" data-title="Signature">const data = await evoker.ask(query, variables);</pre>
+<p>Asks once, and gives the data. It throws an <code>Error</code> whose message can be shown.</p>
+<h2 id="live">evoker.live</h2>
+<pre data-lang="js" data-title="Signature">const stop = evoker.live(query, variables, show, failed);</pre>
+<p>Asks now, and again whenever something changed. <code>show(data)</code> is called when the data is different, and <code>failed(error)</code> when it could not be had. Call <code>stop()</code> to end it.</p>
+<h2 id="open">evoker.open and evoker.path</h2>
+<pre data-lang="js" data-title="Example">evoker.open("/project/12");           // opens one of your pages
+const id = evoker.path.split("/")[2]; // "12", on that page</pre>
+<p>A plain link to another page does not work in the frame.</p>
+<h2>The look</h2>
+<p>A theme changes the values below. Name them instead of writing colours, and every theme works.</p>
+<table><thead><tr><th>Value</th><th>For</th></tr></thead><tbody>
+<tr><td><code>--page</code> <code>--panel</code> <code>--raised</code></td><td>The page, a card, and something on a card</td></tr>
+<tr><td><code>--ink</code> <code>--ink-soft</code></td><td>Text, and text that matters less</td></tr>
+<tr><td><code>--line</code> <code>--line-strong</code></td><td>Lines between things, and around what can be pressed</td></tr>
+<tr><td><code>--live</code> <code>--on-live</code></td><td>What runs now and the main button, and text on it</td></tr>
+<tr><td><code>--need</code> <code>--need-surface</code> <code>--need-line</code></td><td>What waits for the person</td></tr>
+<tr><td><code>--wrong</code></td><td>What failed</td></tr>
+</tbody></table>
+<p>These classes are ready to use: <code>button</code>, <code>button solid</code>, <code>fields</code>, <code>rows</code>, <code>row</code>, <code>panel</code>, <code>need-box</code>, <code>dot</code>, <code>dot live</code>, <code>dot need</code>, <code>meta</code>, <code>lede</code> and <code>wrong</code>.</p>
+<h2>Standing in for a screen</h2>
+<p>A card or page with <code>replaces</code> can take the place of Evoker’s chat, list of work, list of repositories or home. It needs the permission <code>replace</code>, and the person switches it on in Settings.</p>
+<ul>
+<li>If it is not up within ten seconds, or has an error nothing catches, Evoker’s own screen comes back.</li>
+<li>In place of the chat or the home, <a href="mutations.html#say"><code>say</code></a> speaks as the person. Send only what they typed and sent themselves.</li>
+<li>In place of the chat, <code>await evoker.addFiles()</code> has the person choose files and gives <code>[{ id, name }]</code> for <code>say</code>. <code>evoker.openFile(id)</code> opens one.</li>
+<li>Questions that need the person’s yes, Settings and the agents are always Evoker’s own.</li>
+</ul>

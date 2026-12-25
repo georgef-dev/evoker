@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your first add-on – Evoker docs</title>
+<meta name="description" content="A card that keeps notes, and has an agent look into one when you press a button. It is two files.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../themes.css">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Docs"><details><summary>Your first add-on</summary><div><p>Get started</p><a href="index.html">Introduction</a><a href="first-add-on.html" aria-current="page">Your first add-on</a><p>Guides</p><a href="evoker-json.html">evoker.json</a><a href="screens.html">Cards and pages</a><a href="requests.html">Making requests</a><a href="storing.html">Storing data</a><a href="programs.html">Programs</a><a href="internet.html">The internet</a><a href="permissions.html">Permissions</a><p>Reference</p><a href="queries.html">Queries</a><a href="mutations.html">Mutations</a><a href="types.html">Types</a><a href="events.html">Events</a></div></details></nav>
+<main id="content">
+<h1>Your first add-on</h1>
+<p class="lede">A card that keeps notes, and has an agent look into one when you press a button. It is two files.</p>
+<h2 id="1-describe-it">1. Describe it<a class="here" href="#1-describe-it" aria-label="Link to 1. Describe it">#</a></h2>
+<p>Make a folder called <code>notes</code> with this <code>evoker.json</code>. It stores one type, has one card, and asks for one permission.</p>
+<figure class="code"><figcaption>evoker.json<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>{
+  <i class="name">&quot;name&quot;</i>: <i class="text">&quot;notes&quot;</i>,
+  <i class="name">&quot;title&quot;</i>: <i class="text">&quot;Notes&quot;</i>,
+  <i class="name">&quot;version&quot;</i>: <i class="text">&quot;0.1.0&quot;</i>,
+  <i class="name">&quot;api&quot;</i>: <i class="value">0</i>,
+  <i class="name">&quot;stores&quot;</i>: {
+    <i class="name">&quot;Note&quot;</i>: { <i class="name">&quot;text&quot;</i>: <i class="text">&quot;String!&quot;</i>, <i class="name">&quot;work&quot;</i>: <i class="text">&quot;Work&quot;</i> }
+  },
+  <i class="name">&quot;cards&quot;</i>: [
+    { <i class="name">&quot;name&quot;</i>: <i class="text">&quot;open&quot;</i>, <i class="name">&quot;title&quot;</i>: <i class="text">&quot;Notes&quot;</i>, <i class="name">&quot;page&quot;</i>: <i class="text">&quot;card.html&quot;</i>, <i class="name">&quot;size&quot;</i>: [<i class="value">8</i>, <i class="value">18</i>] }
+  ],
+  <i class="name">&quot;wants&quot;</i>: [
+    { <i class="name">&quot;permission&quot;</i>: <i class="text">&quot;work.start&quot;</i>, <i class="name">&quot;may&quot;</i>: <i class="text">&quot;READ&quot;</i>, <i class="name">&quot;why&quot;</i>: <i class="text">&quot;To look into a note when you ask&quot;</i> }
+  ]
+}</code></pre></figure>
+<h2 id="2-write-the-card">2. Write the card<a class="here" href="#2-write-the-card" aria-label="Link to 2. Write the card">#</a></h2>
+<p>A card is a plain web page. <code>/add-on.css</code> gives it Evoker’s look, and <code>/add-on.js</code> gives it the API.</p>
+<figure class="code"><figcaption>card.html<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>&lt;!doctype html<i class="type">&gt;</i>
+<i class="type">&lt;html</i> lang=<i class="text">&quot;en&quot;</i><i class="type">&gt;</i>
+  <i class="type">&lt;meta</i> charset=<i class="text">&quot;utf-8&quot;</i> <i class="type">/&gt;</i>
+  <i class="type">&lt;meta</i> name=<i class="text">&quot;viewport&quot;</i> content=<i class="text">&quot;width=device-width, initial-scale=1&quot;</i> <i class="type">/&gt;</i>
+  <i class="type">&lt;title</i><i class="type">&gt;</i>Notes<i class="type">&lt;/title</i><i class="type">&gt;</i>
+  <i class="type">&lt;link</i> rel=<i class="text">&quot;stylesheet&quot;</i> href=<i class="text">&quot;/add-on.css&quot;</i> <i class="type">/&gt;</i>
+  <i class="type">&lt;script</i> src=<i class="text">&quot;/add-on.js&quot;</i><i class="type">&gt;</i><i class="type">&lt;/script</i><i class="type">&gt;</i>
+  <i class="type">&lt;form</i> id=<i class="text">&quot;add&quot;</i><i class="type">&gt;</i><i class="type">&lt;input</i> id=<i class="text">&quot;text&quot;</i> aria-label=<i class="text">&quot;A new note&quot;</i> placeholder=<i class="text">&quot;Write a note&quot;</i> <i class="type">/&gt;</i><i class="type">&lt;/form</i><i class="type">&gt;</i>
+  <i class="type">&lt;ul</i> id=<i class="text">&quot;list&quot;</i> class=<i class="text">&quot;rows&quot;</i><i class="type">&gt;</i><i class="type">&lt;/ul</i><i class="type">&gt;</i>
+  <i class="type">&lt;script</i><i class="type">&gt;</i>
+    <i class="word">const</i> list = document.querySelector(<i class="text">&quot;#list&quot;</i>);
+    <i class="word">const</i> text = document.querySelector(<i class="text">&quot;#text&quot;</i>);
+
+    <i class="note">// Shows the notes, and again whenever one changes.</i>
+    evoker.live(
+      <i class="text">&quot;{ notes_notes(first: 20) { nodes { id text work { state answer } } } }&quot;</i>,
+      {},
+      ({ notes_notes }) =<i class="type">&gt;</i> list.replaceChildren(...notes_notes.nodes.map(row)),
+    );
+
+    <i class="word">function</i> row({ id, text, work }) {
+      <i class="word">const</i> li = document.createElement(<i class="text">&quot;li&quot;</i>);
+      li.textContent = text;
+      <i class="word">const</i> more = document.createElement(work ? <i class="text">&quot;p&quot;</i> : <i class="text">&quot;button&quot;</i>);
+      more.className = work ? <i class="text">&quot;meta&quot;</i> : <i class="text">&quot;button&quot;</i>;
+      more.textContent = work ? work.answer ?? <i class="text">&quot;Looking into it…&quot;</i> : <i class="text">&quot;Look into it&quot;</i>;
+      <i class="word">if</i> (!work) more.onclick = () =<i class="type">&gt;</i> look(id, text);
+      li.append(more);
+      <i class="word">return</i> li;
+    }
+
+    <i class="note">// Has an agent look into a note, and keeps the work with it.</i>
+    <i class="word">async</i> <i class="word">function</i> look(id, text) {
+      <i class="word">const</i> { startWork } = <i class="word">await</i> evoker.ask(
+        <i class="text">`mutation ($ask: String!, $note: ID!) {
+          startWork(input: { ask: $ask, may: READ, about: { type: &quot;notes_Note&quot;, id: $note } }) { id }
+        }`</i>,
+        { ask: <i class="text">`Look into this, and answer in two sentences: ${text}`</i>, note: id },
+      );
+      <i class="word">await</i> evoker.ask(
+        <i class="text">`mutation ($id: ID!, $text: String!, $work: ID!) {
+          notes_putNote(id: $id, input: { text: $text, work: $work }) { id }
+        }`</i>,
+        { id, text, work: startWork.id },
+      );
+    }
+
+    document.querySelector(<i class="text">&quot;#add&quot;</i>).onsubmit = <i class="word">async</i> (event) =<i class="type">&gt;</i> {
+      event.preventDefault();
+      <i class="word">if</i> (!text.value.trim()) <i class="word">return</i>;
+      <i class="word">await</i> evoker.ask(<i class="text">&quot;mutation ($text: String!) { notes_putNote(input: { text: $text }) { id } }&quot;</i>, { text: text.value });
+      text.value = <i class="text">&quot;&quot;</i>;
+    };
+  <i class="type">&lt;/script</i><i class="type">&gt;</i>
+<i class="type">&lt;/html</i><i class="type">&gt;</i></code></pre></figure>
+<h2 id="3-try-it">3. Try it<a class="here" href="#3-try-it" aria-label="Link to 3. Try it">#</a></h2>
+<figure class="code"><figcaption>Terminal<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">cd</i> notes
+<i class="word">evoker</i> try .</code></pre></figure>
+<p>This starts a throwaway Evoker with only your add-on in it, and prints the addresses to open. A pretend agent answers, so nothing costs anything. Files are read anew each time you load the page.</p>
+<h2 id="4-offer-it">4. Offer it<a class="here" href="#4-offer-it" aria-label="Link to 4. Offer it">#</a></h2>
+<figure class="code"><figcaption>Terminal<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">evoker</i> offer .</code></pre></figure>
+<p>Run this on the computer Evoker runs on. If its data is not in <code>evoker-data</code> where you are, say where with <code>--data</code>. Evoker then shows the person what the add-on wants, and installs it when they say yes. The same command offers a newer version.</p>
+<div class="note"><b>Or just ask.</b> Describe an add-on in Evoker’s chat, and an agent goes through these steps for you.</div>
+<nav class="steps" aria-label="Previous and next"><a href="index.html"><span>Previous</span>Introduction</a><a href="evoker-json.html"><span>Next</span>evoker.json</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#1-describe-it">1. Describe it</a><a href="#2-write-the-card">2. Write the card</a><a href="#3-try-it">3. Try it</a><a href="#4-offer-it">4. Offer it</a></nav>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../index.html">Home</a>
+  <a href="../api/index.html">Docs</a>
+</footer>
+<script src="../docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Events – Evoker docs</title>
+<meta name="description" content="What happens in Evoker, and how to hear of it.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../themes.css">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Docs"><details><summary>Events</summary><div><p>Get started</p><a href="index.html">Introduction</a><a href="first-add-on.html">Your first add-on</a><p>Guides</p><a href="evoker-json.html">evoker.json</a><a href="screens.html">Cards and pages</a><a href="requests.html">Making requests</a><a href="storing.html">Storing data</a><a href="programs.html">Programs</a><a href="internet.html">The internet</a><a href="permissions.html">Permissions</a><p>Reference</p><a href="queries.html">Queries</a><a href="mutations.html">Mutations</a><a href="types.html">Types</a><a href="events.html" aria-current="page">Events</a></div></details></nav>
+<main id="content">
+<h1>Events</h1>
+<p class="lede">What happens in Evoker, and how to hear of it.</p>
+<p>A program is woken by the events it names under <a href="programs.html"><code>wakesOn</code></a>. Cards and pages do not need them: <a href="screens.html#live"><code>evoker.live</code></a> already shows what is new.</p>
+<h2 id="all-events">All events<a class="here" href="#all-events" aria-label="Link to All events">#</a></h2>
+<div class="scroll"><table><thead><tr><th>Event</th><th>When</th></tr></thead><tbody><tr><td><code>message.said</code></td><td>Somebody said something in the chat.</td></tr>
+<tr><td><code>work.waiting</code></td><td>Work was made, or waits again.</td></tr>
+<tr><td><code>work.started</code></td><td>An agent began.</td></tr>
+<tr><td><code>work.asking</code></td><td>It asks the person something.</td></tr>
+<tr><td><code>work.held</code></td><td>Its change waits to go in.</td></tr>
+<tr><td><code>work.done</code></td><td>It is done.</td></tr>
+<tr><td><code>work.failed</code></td><td>It could not be done.</td></tr>
+<tr><td><code>work.stopped</code></td><td>Somebody stopped it.</td></tr>
+<tr><td><code>question.asked</code></td><td>Something waits for the person.</td></tr>
+<tr><td><code>question.answered</code></td><td>The person answered.</td></tr>
+<tr><td><code>repository.changed</code></td><td>Something new went in.</td></tr>
+<tr><td><code>agent.changed</code></td><td>An agent was added or changed.</td></tr>
+<tr><td><code>row.changed</code></td><td>One of your own things changed.</td></tr></tbody></table></div>
+<h2 id="the-subscription">The subscription<a class="here" href="#the-subscription" aria-label="Link to The subscription">#</a></h2>
+<p>Behind both is one GraphQL subscription. Give the id of the last event you saw as <code>after</code>, to get what you missed.</p>
+<figure class="code"><figcaption>Subscription<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">subscription</i> {
+  events(<i class="name">after</i>: <i class="text">&quot;120&quot;</i>) { id at by what type thing }
+}</code></pre></figure>
+<p>See the type <a href="types.html#Event"><code>Event</code></a>.</p>
+<nav class="steps" aria-label="Previous and next"><a href="types.html"><span>Previous</span>Types</a><span></span></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#all-events">All events</a><a href="#the-subscription">The subscription</a></nav>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../index.html">Home</a>
+  <a href="../api/index.html">Docs</a>
+</footer>
+<script src="../docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+<h1>Your first add-on</h1>
+<p class="lede">A card that keeps notes, and has an agent look into one when you press a button. It is two files.</p>
+<h2>1. Describe it</h2>
+<p>Make a folder called <code>notes</code> with this <code>evoker.json</code>. It stores one type, has one card, and asks for one permission.</p>
+<pre data-lang="json" data-title="evoker.json">{{EXAMPLE_JSON}}</pre>
+<h2>2. Write the card</h2>
+<p>A card is a plain web page. <code>/add-on.css</code> gives it Evoker’s look, and <code>/add-on.js</code> gives it the API.</p>
+<pre data-lang="html" data-title="card.html">{{EXAMPLE_CARD}}</pre>
+<h2>3. Try it</h2>
+<pre data-lang="sh" data-title="Terminal">cd notes
+evoker try .</pre>
+<p>This starts a throwaway Evoker with only your add-on in it, and prints the addresses to open. A pretend agent answers, so nothing costs anything. Files are read anew each time you load the page.</p>
+<h2>4. Offer it</h2>
+<pre data-lang="sh" data-title="Terminal">evoker offer .</pre>
+<p>Run this on the computer Evoker runs on. If its data is not in <code>evoker-data</code> where you are, say where with <code>--data</code>. Evoker then shows the person what the add-on wants, and installs it when they say yes. The same command offers a newer version.</p>
+<div class="note"><b>Or just ask.</b> Describe an add-on in Evoker’s chat, and an agent goes through these steps for you.</div>

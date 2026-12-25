@@ -1,0 +1,41 @@
+<h1>Evoker API</h1>
+<p class="lede">Everything in Evoker is reached through one GraphQL API. Its own screens use it, and so do add-ons.</p>
+<div class="note"><b>Version 0.</b> The API may still change. For now it is for add-ons only: keys for programs outside Evoker are planned, and not there yet.</div>
+<h2>What you can build</h2>
+<p>An add-on is a folder with an <code>evoker.json</code> at its top. It runs inside Evoker, so there is no server, sign-in or database to set up. It can have any of these:</p>
+<table><thead><tr><th>Part</th><th>What it is</th></tr></thead><tbody>
+<tr><td><a href="evoker-json.html#cards">Cards</a></td><td>Pieces for the person’s home screen</td></tr>
+<tr><td><a href="evoker-json.html#pages">Pages</a></td><td>Whole screens, with a link at the top of Evoker</td></tr>
+<tr><td><a href="storing.html">Types</a></td><td>Things it stores, which join the API</td></tr>
+<tr><td><a href="programs.html">A program</a></td><td>Code that runs when something happens</td></tr>
+<tr><td><a href="programs.html#abilities">Abilities</a></td><td>Tools that agents can use</td></tr>
+</tbody></table>
+<h2>How you reach the API</h2>
+<table><thead><tr><th>From</th><th>With</th></tr></thead><tbody>
+<tr><td>A card or page</td><td><a href="screens.html#ask"><code>evoker.ask()</code></a> and <a href="screens.html#live"><code>evoker.live()</code></a></td></tr>
+<tr><td>A program</td><td>The command <a href="programs.html#calling"><code>evoker ask</code></a></td></tr>
+<tr><td>An agent</td><td>The <a href="programs.html#abilities">abilities</a> your add-on declares</td></tr>
+</tbody></table>
+<p>There are no keys to handle. Evoker knows which add-on is asking, and what the person allowed it.</p>
+<h2>A first request</h2>
+<p>This gives the last two pieces of work. It needs the permission <a href="permissions.html"><code>work.read</code></a>.</p>
+<pre data-lang="graphql" data-title="Query">{
+  allWork(first: 2) {
+    nodes { title state spentCents repository { name } }
+    next
+  }
+}</pre>
+<pre data-lang="json" data-title="Answer">{
+  "data": {
+    "allWork": {
+      "nodes": [
+        { "title": "Show rain on the trail map", "state": "DONE",
+          "spentCents": 133, "repository": { "name": "trail-map" } },
+        { "title": "Print recipes on one page", "state": "DONE",
+          "spentCents": 64, "repository": { "name": "recipe-box" } }
+      ],
+      "next": "9"
+    }
+  }
+}</pre>
+<p>Next: <a href="first-add-on.html">make your first add-on</a>.</p>

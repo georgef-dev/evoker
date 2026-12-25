@@ -1,0 +1,47 @@
+<h1>Programs</h1>
+<p class="lede">Code that runs when something happens, also when no screen is open.</p>
+<pre data-lang="json" data-title="evoker.json">"program": {
+  "run": ["node", "program.mjs"],
+  "wakesOn": ["row.changed", "work.done", "work.failed"]
+}</pre>
+<p>A program is woken, does what there is to do, and ends. One runs at a time, for two minutes at most. It can read its own folder but not write to it, so what it keeps, it stores through the API.</p>
+<h2>What it is told</h2>
+<p>It gets one JSON value on its input. Most often, that is what happened since last time:</p>
+<pre data-lang="json" data-title="Input">{
+  "wake": [
+    { "what": "work.done", "type": "Work", "id": "7", "at": "2027-01-31T08:00:00Z" },
+    { "what": "time", "name": "every-morning", "at": "2027-01-31T08:00:00Z" }
+  ]
+}</pre>
+<p>It hears only of what it may see, and never of what it did itself. All events are listed under <a href="events.html">Events</a>. Right after installing, it is told <code>{ "what": "time", "name": "installed" }</code>.</p>
+<h2 id="calling">Calling the API</h2>
+<p>Pass the request to <code>evoker ask</code> as JSON:</p>
+<pre data-lang="js" data-title="program.mjs">import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const ask = (query, variables) => {
+  const input = JSON.stringify({ query, variables });
+  const { data, errors } = JSON.parse(execFileSync("evoker", ["ask"], { input }));
+  if (errors) throw new Error(errors[0].message);
+  return data;
+};
+
+const told = JSON.parse(readFileSync(0, "utf8"));
+for (const { what, id } of told.wake ?? []) {
+  if (what !== "work.done") continue;
+  const { work } = ask("query ($id: ID!) { work(id: $id) { title } }", { id });
+  ask("mutation ($text: String!) { say(text: $text) }", { text: `Done: ${work.title}` });
+}</pre>
+<h2>Waking at a time</h2>
+<p>Set a time with <a href="mutations.html#wakeAt"><code>wakeAt</code></a>. Each is told once, so set the next one for something that repeats. If Evoker was off, a time that passed is told late, once.</p>
+<h2>When it fails</h2>
+<p>If it exits with an error, it is told the same again, up to three times. So look at how things are now and do what is left, instead of counting on each event coming once. Give work a <code>once</code> name, so that it does not start twice.</p>
+<h2 id="abilities">Abilities</h2>
+<p>An ability is a tool for agents. With this, the lead and the agents your add-on starts get a tool called <code>notes_keep</code>:</p>
+<pre data-lang="json" data-title="evoker.json">"abilities": [
+  { "name": "keep", "does": "Keeps a note the person wants to remember",
+    "input": { "text": "String!" } }
+]</pre>
+<p>When one uses it, your program is woken with this. What it prints is the answer the agent reads.</p>
+<pre data-lang="json" data-title="Input">{ "ability": "keep", "input": { "text": "Milk" }, "work": "7" }</pre>
+<p><code>work</code> is what the agent is doing, or <code>null</code> for the lead in the chat. To refuse, write why to the error output and exit with 1: the agent reads that and can try again.</p>

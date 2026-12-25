@@ -1,0 +1,32 @@
+<h1>The internet</h1>
+<p class="lede">An add-on’s program can reach the sites it names, once the person allows it.</p>
+<pre data-lang="json" data-title="evoker.json">"wants": [
+  { "permission": "network", "sites": ["api.example.com"], "why": "To show the weather where you are" }
+]</pre>
+<p>A site is written like <code>api.example.com</code>, or <code>*.example.com</code> for all below it. <code>"*"</code> is for add-ons where people give any address themselves, such as a feed reader. Only <code>https</code> works, and nothing on the person’s own network.</p>
+<h2>Fetching</h2>
+<p>The program passes the request to <code>evoker fetch</code>:</p>
+<pre data-lang="js" data-title="program.mjs">const fetchIt = (request) => {
+  const input = JSON.stringify(request);
+  const said = JSON.parse(execFileSync("evoker", ["fetch"], { input, maxBuffer: 20e6 }));
+  if (said.error) throw new Error(said.error);
+  return said;
+};
+
+const { status, body } = fetchIt({ url: "https://api.example.com/today" });</pre>
+<p>A request can also have <code>method</code>, <code>headers</code> and <code>body</code>. The answer has the status, the headers and the <code>body</code>, or <code>base64</code> when it is not text. It may be 10 MB and take 25 seconds at most.</p>
+<h2>Keys</h2>
+<p>When a service needs a key, declare it. The person gives it in Settings, and your add-on never sees it.</p>
+<pre data-lang="json" data-title="evoker.json">"keys": [
+  { "name": "token", "title": "Your Example key", "site": "api.example.com",
+    "help": "Make one at example.com, under Account." }
+]</pre>
+<p>Write <code>{{token}}</code> where it belongs, in a header or in the address after the site. Evoker puts it in, for that one site only:</p>
+<pre data-lang="js" data-title="program.mjs">fetchIt({
+  url: "https://api.example.com/today",
+  headers: { authorization: "Bearer {{token}}" },
+});</pre>
+<p>The program is woken with <code>{ "what": "time", "name": "key" }</code> when a key is given.</p>
+<div class="note"><b>Not yet.</b> Services that need a sign-in through the browser (OAuth) do not work.</div>
+<h2>Showing what was found</h2>
+<p>Cards and pages do not fetch. Store what the program found and show that, with how old it is. Pictures may come straight from the allowed sites, with <code>&lt;img&gt;</code>.</p>

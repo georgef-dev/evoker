@@ -1,0 +1,34 @@
+<h1>Making requests</h1>
+<p class="lede">The API is plain GraphQL. These are the habits it keeps everywhere.</p>
+<h2>Reading one thing</h2>
+<p>Each kind of thing can be read by its id. It is empty when there is no such thing.</p>
+<pre data-lang="graphql" data-title="Query">query ($id: ID!) {
+  work(id: $id) { title state answer proof(first: 10) { nodes { claim held } } }
+}</pre>
+<h2>Pages of a list</h2>
+<p>Every list comes in pages, with the newest first. A page has <code>nodes</code>, and <code>next</code> when there is more. Give that as <code>after</code> to get the following page.</p>
+<pre data-lang="graphql" data-title="Query">{
+  repositories(first: 50, after: "12") {
+    nodes { id name }
+    next
+  }
+}</pre>
+<p><code>first</code> is 20 unless you say otherwise, and at most 100.</p>
+<h2>Values</h2>
+<table><thead><tr><th>Type</th><th>How it looks</th></tr></thead><tbody>
+<tr><td><code>ID</code></td><td>Text, such as <code>"12"</code>. Numbers are taken too</td></tr>
+<tr><td><code>Time</code></td><td><code>"2027-01-31T08:00:00Z"</code></td></tr>
+<tr><td><code>JSON</code></td><td>Any JSON value</td></tr>
+<tr><td>Money</td><td>A whole number of cents, in fields that end in <code>Cents</code></td></tr>
+</tbody></table>
+<h2>Errors</h2>
+<p>An error says what went wrong in plain words that can be shown to a person. This is what <code>stopWork(id: 999)</code> gives:</p>
+<pre data-lang="json" data-title="Answer">{ "data": null, "errors": [{ "message": "there is no Work 999" }] }</pre>
+<p>A field that leads to something you may not see comes back empty, with the reason in <code>errors</code>. The rest of the answer is still there.</p>
+<h2>Limits</h2>
+<table><thead><tr><th>One request may</th><th>At most</th></tr></thead><tbody>
+<tr><td>Have fields</td><td>400</td></tr><tr><td>Go deep</td><td>15 levels</td></tr><tr><td>Load things</td><td>2,000</td></tr><tr><td>Take</td><td>5 seconds</td></tr>
+</tbody></table>
+<h2>Asking the schema</h2>
+<p>The schema describes itself, with your own types in it:</p>
+<pre data-lang="graphql" data-title="Query">{ __schema { types { name fields { name } inputFields { name } } } }</pre>

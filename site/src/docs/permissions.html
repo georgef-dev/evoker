@@ -1,0 +1,21 @@
+<h1>Permissions</h1>
+<p class="lede">An add-on can always use what it stores and see the work it started. It asks for everything else.</p>
+<pre data-lang="json" data-title="evoker.json">"wants": [
+  { "permission": "work.start", "may": "READ", "why": "To answer a note that asks something" },
+  { "permission": "agents.read", "why": "So you can choose who answers" }
+]</pre>
+<p>The person reads each reason before they say yes. A newer version is offered and accepted the same way.</p>
+<h2>All permissions</h2>
+{{PERMISSIONS}}
+<p><code>work.start</code> also needs <code>may</code>, which is <code>READ</code> or <code>CHANGE</code>. <code>network</code> needs <code>sites</code>.</p>
+<h2>Money</h2>
+<p>The person decides in Settings what one piece of work may cost, and what an add-on may spend in a day. Work that asks for more gets what they set, so read <code>limitCents</code> back to see what yours got.</p>
+<h2>What the API never does</h2>
+<p>Some things happen only on Evoker’s own screens, with the person there. The API has no way to:</p>
+<ul>
+<li>answer a question that needs the person’s yes</li>
+<li>install an add-on, switch one on or off, or give it a permission</li>
+<li>sign somebody in</li>
+<li>raise the person’s spending limits</li>
+<li>delete a repository, or anything else for good that is not your own</li>
+</ul>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storing data – Evoker docs</title>
+<meta name="description" content="Name a type under stores, and Evoker keeps it for you and adds it to the API.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../themes.css">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+<script src="../look.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">To the content</a>
+<header class="top">
+  <a class="logo" href="../index.html"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="21.5" cy="6.5" r="4.5"/></svg>Evoker</a>
+  <span class="in">Docs</span><button type="button" class="find" id="find">Search<kbd>/</kbd></button>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Docs"><details><summary>Storing data</summary><div><p>Get started</p><a href="index.html">Introduction</a><a href="first-add-on.html">Your first add-on</a><p>Guides</p><a href="evoker-json.html">evoker.json</a><a href="screens.html">Cards and pages</a><a href="requests.html">Making requests</a><a href="storing.html" aria-current="page">Storing data</a><a href="programs.html">Programs</a><a href="internet.html">The internet</a><a href="permissions.html">Permissions</a><p>Reference</p><a href="queries.html">Queries</a><a href="mutations.html">Mutations</a><a href="types.html">Types</a><a href="events.html">Events</a></div></details></nav>
+<main id="content">
+<h1>Storing data</h1>
+<p class="lede">Name a type under <code>stores</code>, and Evoker keeps it for you and adds it to the API.</p>
+<figure class="code"><figcaption>evoker.json<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="name">&quot;stores&quot;</i>: {
+  <i class="name">&quot;Note&quot;</i>: { <i class="name">&quot;text&quot;</i>: <i class="text">&quot;String!&quot;</i>, <i class="name">&quot;done&quot;</i>: <i class="text">&quot;Boolean!&quot;</i>, <i class="name">&quot;work&quot;</i>: <i class="text">&quot;Work&quot;</i> }
+}</code></pre></figure>
+<h2 id="fields">Fields<a class="here" href="#fields" aria-label="Link to Fields">#</a></h2>
+<p>A field is one of these. With <code>!</code> it must be there, and <code>[Note!]!</code> is a list.</p>
+<ul>
+<li><code>String</code>, <code>Int</code>, <code>Float</code>, <code>Boolean</code>, <code>Time</code> or <code>JSON</code></li>
+<li>one of your own types, such as <code>Note</code></li>
+<li>one of Evoker’s: <a href="types.html#Work"><code>Work</code></a>, <a href="types.html#Repository"><code>Repository</code></a>, <a href="types.html#Agent"><code>Agent</code></a>, <a href="types.html#Artifact"><code>Artifact</code></a>, <a href="types.html#Question"><code>Question</code></a> or <a href="types.html#Message"><code>Message</code></a></li>
+</ul>
+<p>A link is given as an id, and read as the thing it leads to.</p>
+<h2 id="reading">Reading<a class="here" href="#reading" aria-label="Link to Reading">#</a></h2>
+<p>Your types have the add-on’s name in front. For <code>Note</code> in the add-on <code>notes</code>:</p>
+<figure class="code"><figcaption>Query<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>{
+  notes_note(<i class="name">id</i>: <i class="value">3</i>) { text }
+  notes_notes(<i class="name">first</i>: <i class="value">20</i>) {
+    nodes { id text work { state answer } }
+    next
+  }
+}</code></pre></figure>
+<h2 id="writing">Writing<a class="here" href="#writing" aria-label="Link to Writing">#</a></h2>
+<figure class="code"><figcaption>A new one<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">mutation</i> {
+  notes_putNote(<i class="name">input</i>: { <i class="name">text</i>: <i class="text">&quot;Milk&quot;</i>, <i class="name">done</i>: <i class="word">false</i> }) { id }
+}</code></pre></figure>
+<figure class="code"><figcaption>Replace one<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">mutation</i> {
+  notes_putNote(<i class="name">id</i>: <i class="value">3</i>, <i class="name">input</i>: { <i class="name">text</i>: <i class="text">&quot;Oat milk&quot;</i>, <i class="name">done</i>: <i class="word">false</i> }) { id }
+}</code></pre></figure>
+<figure class="code"><figcaption>Remove one<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">mutation</i> {
+  notes_removeNote(<i class="name">id</i>: <i class="value">3</i>)
+}</code></pre></figure>
+<div class="note"><b>Putting replaces everything.</b> With an id, give every field again, also those that stay the same.</div>
+<h2 id="who-can-use-it">Who can use it<a class="here" href="#who-can-use-it" aria-label="Link to Who can use it">#</a></h2>
+<p>Only your add-on can change what it stores. Another add-on can read it if the person allows it <code>notes.read</code>.</p>
+<nav class="steps" aria-label="Previous and next"><a href="requests.html"><span>Previous</span>Making requests</a><a href="programs.html"><span>Next</span>Programs</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#fields">Fields</a><a href="#reading">Reading</a><a href="#writing">Writing</a><a href="#who-can-use-it">Who can use it</a></nav>
+</div>
+<dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
+<footer>
+  <span>Version 0 of the API. It may still change.</span>
+  <a href="../index.html">Home</a>
+  <a href="../api/index.html">Docs</a>
+</footer>
+<script src="../docs.js"></script>
+</body>
+</html>
