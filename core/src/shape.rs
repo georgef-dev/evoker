@@ -106,6 +106,27 @@ pub fn core() -> Vec<Shape> {
                 ("limitCents", kept("Int!")),
                 ("spentCents", kept("Int!")),
                 ("answer", kept("String")),
+                (
+                    "proof",
+                    Field::Leading {
+                        of: "Proof",
+                        field: "work",
+                    },
+                ),
+                (
+                    "artifacts",
+                    Field::Leading {
+                        of: "Artifact",
+                        field: "work",
+                    },
+                ),
+                (
+                    "questions",
+                    Field::Leading {
+                        of: "Question",
+                        field: "work",
+                    },
+                ),
                 ("createdAt", kept("Time!")),
                 ("startedAt", kept("Time")),
                 ("endedAt", kept("Time")),
@@ -136,6 +157,44 @@ pub fn core() -> Vec<Shape> {
                 ("model", kept("String!")),
                 ("effort", kept("String")),
                 ("atOnce", kept("Int!")),
+                ("leads", kept("Boolean!")),
+                ("retired", kept("Boolean!")),
+                ("pausedUntil", kept("Int")),
+            ],
+        ),
+        shape(
+            "Question",
+            Permission::WorkRead,
+            vec![
+                ("work", kept("Work")),
+                ("by", kept("String!")),
+                ("text", kept("String!")),
+                ("choices", kept("[String!]!")),
+                ("needsYes", kept("Boolean!")),
+                ("answer", kept("String")),
+                ("createdAt", kept("Time!")),
+            ],
+        ),
+        shape(
+            "Proof",
+            Permission::WorkRead,
+            vec![
+                ("work", kept("Work")),
+                ("claim", kept("String!")),
+                ("how", kept("Check!")),
+                ("held", kept("Boolean")),
+                ("evidence", kept("String")),
+                ("createdAt", kept("Time!")),
+            ],
+        ),
+        shape(
+            "Artifact",
+            Permission::WorkRead,
+            vec![
+                ("work", kept("Work")),
+                ("name", kept("String!")),
+                ("bytes", kept("Int!")),
+                ("createdAt", kept("Time!")),
             ],
         ),
         shape(
@@ -151,7 +210,7 @@ pub fn core() -> Vec<Shape> {
 }
 
 /// The choices of the core's enums.
-pub const ENUMS: [(&str, &[&str]); 2] = [
+pub const ENUMS: [(&str, &[&str]); 3] = [
     (
         "WorkState",
         &[
@@ -159,4 +218,5 @@ pub const ENUMS: [(&str, &[&str]); 2] = [
         ],
     ),
     ("May", &["READ", "CHANGE"]),
+    ("Check", &["TESTS", "REVIEW", "MODEL", "NONE"]),
 ];

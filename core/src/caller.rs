@@ -81,6 +81,9 @@ pub enum Caller {
         name: String,
         allowed: BTreeSet<Permission>,
     },
+    /// An agent at work, or, without work, the lead answering in the chat. It reads through the API,
+    /// and acts through its tools.
+    Agent(Option<i64>),
     /// A program outside, by the name of its key.
     Program {
         name: String,
@@ -96,6 +99,13 @@ impl Caller {
                 matches!(permission, Permission::Stored(owner) if owner == name)
                     || allowed.contains(permission)
             }
+            Caller::Agent(work) => match permission {
+                Permission::WorkRead | Permission::RepositoriesRead | Permission::AgentsRead => {
+                    true
+                }
+                Permission::ChatRead | Permission::Stored(_) => work.is_none(),
+                _ => false,
+            },
             Caller::Program { allowed, .. } => allowed.contains(permission),
         }
     }
@@ -117,6 +127,8 @@ impl Caller {
         match self {
             Caller::Person(id) => format!("person:{id}"),
             Caller::AddOn { name, .. } => format!("add-on:{name}"),
+            Caller::Agent(None) => "lead".into(),
+            Caller::Agent(Some(work)) => format!("work:{work}"),
             Caller::Program { name, .. } => format!("program:{name}"),
         }
     }
@@ -127,6 +139,8 @@ impl fmt::Display for Caller {
         match self {
             Caller::Person(_) => f.write_str("the person"),
             Caller::AddOn { name, .. } => write!(f, "the add-on {name}"),
+            Caller::Agent(None) => f.write_str("the lead"),
+            Caller::Agent(Some(work)) => write!(f, "work {work}"),
             Caller::Program { name, .. } => write!(f, "the program {name}"),
         }
     }

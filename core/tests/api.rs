@@ -210,7 +210,7 @@ async fn only_an_add_on_changes_what_it_stores() {
 
 #[tokio::test]
 async fn add_ons_come_and_go_while_it_runs() {
-    let mut api = api();
+    let api = api();
     keep(&api, "Kept", "").await;
     let person = Caller::Person(1);
     let read = "{ ideas_ideas { nodes { title } } }";

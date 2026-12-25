@@ -1,0 +1,121 @@
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use clap::{Parser, Subcommand};
+
+use evoker::api::Api;
+use evoker::caller::Caller;
+use evoker::engine::Engine;
+use evoker::error::Result;
+use evoker::store::Store;
+
+#[derive(Parser)]
+#[command(version, about = "Say what you want, and agents build it")]
+struct Cli {
+    /// The folder with everything Evoker keeps.
+    #[arg(
+        long,
+        env = "EVOKER_DATA",
+        default_value = "evoker-data",
+        global = true
+    )]
+    data: PathBuf,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Run Evoker.
+    Serve {
+        #[arg(long, default_value = "127.0.0.1:7778")]
+        listen: String,
+    },
+    /// Make a link that signs a person in, once.
+    Invite {
+        name: String,
+        #[arg(long, default_value = "http://127.0.0.1:7778")]
+        url: String,
+    },
+    /// Add an agent. The first one leads.
+    Agent {
+        name: String,
+        /// claude or codex
+        runtime: String,
+        model: String,
+        #[arg(long)]
+        effort: Option<String>,
+        #[arg(long, default_value_t = 2)]
+        at_once: i64,
+    },
+    /// Say something in the chat.
+    Say { text: String },
+    /// Ask the API.
+    Query { query: String },
+    /// An agent's tools, in its sandbox.
+    #[command(hide = true)]
+    Tools,
+}
+
+fn main() -> ExitCode {
+    match run(Cli::parse()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("evoker: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<()> {
+    if let Command::Tools = cli.command {
+        let socket = std::env::var_os(evoker::sandbox::SOCKET).unwrap_or_default();
+        return evoker::tools::relay(&PathBuf::from(socket));
+    }
+    evoker::private::create_dir_all(&cli.data)?;
+    let mut store = Store::open(&cli.data.join("evoker.db"))?;
+    // Whoever can run this has the host, and all of Evoker with it.
+    let host = Caller::Person(0);
+    match cli.command {
+        Command::Tools => {}
+        Command::Invite { name, url } => {
+            let code = store.invite(&name)?;
+            println!("{}/sign-in/{code}", url.trim_end_matches('/'));
+        }
+        Command::Agent {
+            name,
+            runtime,
+            model,
+            effort,
+            at_once,
+        } => {
+            store.add_agent(&host, &name, &runtime, &model, effort.as_deref(), at_once)?;
+        }
+        Command::Say { text } => {
+            store.say(&host, &text)?;
+        }
+        Command::Query { query } => {
+            let api = Api::new(store, &[])?;
+            let answer = tokio::runtime::Runtime::new()?.block_on(api.ask(host, query.as_str()));
+            println!("{}", serde_json::to_string_pretty(&answer)?);
+        }
+        Command::Serve { listen } => {
+            let api = Arc::new(Api::new(store, &[])?);
+            let engine = Engine::start(api.clone(), &cli.data)?;
+            tokio::runtime::Runtime::new()?.block_on(async {
+                let listener = tokio::net::TcpListener::bind(&listen).await?;
+                eprintln!("evoker: on http://{listen}");
+                let mut ended =
+                    tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+                tokio::select! {
+                    served = axum::serve(listener, evoker::web::router(api, &cli.data)) => served,
+                    _ = ended.recv() => Ok(()),
+                    _ = tokio::signal::ctrl_c() => Ok(()),
+                }
+            })?;
+            engine.stop();
+        }
+    }
+    Ok(())
+}

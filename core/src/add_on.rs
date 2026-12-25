@@ -171,6 +171,7 @@ pub fn many(name: &str) -> String {
     match name {
         "Repository" => "repositories".into(),
         "Work" => "allWork".into(),
+        "Proof" => "allProof".into(),
         _ => one(name) + "s",
     }
 }

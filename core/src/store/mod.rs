@@ -1,6 +1,11 @@
 //! What Evoker keeps, in one SQLite database.
 
+mod sign_in;
+mod work;
+
 use std::path::Path;
+
+pub use work::{Agent, Due, Outcome, Turn};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
 use serde_json::{Map, Value};
@@ -16,7 +21,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 1] = [include_str!("schema.sql")];
+const MIGRATIONS: [&str; 1] = [include_str!("../schema.sql")];
 
 pub struct Store {
     conn: Connection,
@@ -50,7 +55,24 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
         "Agent" => (
             "agents",
             "json_object('name', name, 'runtime', runtime, 'model', model, 'effort', effort,
-              'atOnce', at_once)",
+              'atOnce', at_once, 'leads', json(iif(leads, 'true', 'false')),
+              'retired', json(iif(retired, 'true', 'false')), 'pausedUntil', paused_until)",
+        ),
+        "Question" => (
+            "questions",
+            "json_object('work', work, 'by', by, 'text', text, 'choices', json(choices),
+              'needsYes', json(iif(does IS NULL, 'false', 'true')), 'answer', answer,
+              'createdAt', created_at)",
+        ),
+        "Proof" => (
+            "proof",
+            "json_object('work', work, 'claim', claim, 'how', how,
+              'held', json(CASE held WHEN 1 THEN 'true' WHEN 0 THEN 'false' ELSE 'null' END),
+              'evidence', evidence, 'createdAt', created_at)",
+        ),
+        "Artifact" => (
+            "artifacts",
+            "json_object('work', work, 'name', name, 'bytes', bytes, 'createdAt', created_at)",
         ),
         "Message" => (
             "messages",
@@ -65,6 +87,7 @@ fn column(field: &str) -> Result<&'static str> {
     match field {
         "partOf" => Ok("part_of"),
         "repository" => Ok("repository"),
+        "work" => Ok("work"),
         _ => refused(format!("nothing is found by {field}")),
     }
 }
@@ -268,6 +291,8 @@ enum Sight {
     All,
     /// Only what it did itself.
     Own(String),
+    /// Only what is about its own work.
+    OfOwn(String),
     /// Only what its own work is on.
     Worked(String),
 }
@@ -277,6 +302,7 @@ impl Sight {
         let (more, key) = match self {
             Sight::All => return,
             Sight::Own(key) => (" AND by = ?", key),
+            Sight::OfOwn(key) => (" AND work IN (SELECT id FROM work WHERE by = ?)", key),
             Sight::Worked(key) => (" AND id IN (SELECT repository FROM work WHERE by = ?)", key),
         };
         *sql += more;
@@ -292,6 +318,7 @@ fn sight(caller: &Caller, shape: &Shape) -> Result<Sight> {
     if caller.may(&Permission::WorkStart) {
         match shape.name.as_str() {
             "Work" => return Ok(Sight::Own(caller.key())),
+            "Question" | "Proof" | "Artifact" => return Ok(Sight::OfOwn(caller.key())),
             "Repository" => return Ok(Sight::Worked(caller.key())),
             _ => {}
         }
@@ -340,5 +367,45 @@ fn bind(value: &Value) -> rusqlite::types::Value {
         Value::Number(number) => number.as_i64().unwrap_or_default().into(),
         Value::String(text) => text.clone().into(),
         _ => rusqlite::types::Value::Null,
+    }
+}
+
+/// Something that happened.
+#[derive(Debug, Clone)]
+pub struct Event {
+    pub id: i64,
+    pub at: String,
+    pub by: String,
+    pub what: String,
+    pub of: String,
+    pub thing: i64,
+}
+
+impl Store {
+    pub fn last_event(&self) -> Result<i64> {
+        Ok(self
+            .conn
+            .query_row("SELECT coalesce(max(id), 0) FROM events", [], |row| {
+                row.get(0)
+            })?)
+    }
+
+    pub fn next_event(&self, after: i64) -> Result<Option<Event>> {
+        Ok(self
+            .conn
+            .prepare_cached(
+                "SELECT id, at, by, what, type, thing FROM events WHERE id > ? ORDER BY id LIMIT 1",
+            )?
+            .query_row([after], |row| {
+                Ok(Event {
+                    id: row.get(0)?,
+                    at: row.get(1)?,
+                    by: row.get(2)?,
+                    what: row.get(3)?,
+                    of: row.get(4)?,
+                    thing: row.get(5)?,
+                })
+            })
+            .optional()?)
     }
 }

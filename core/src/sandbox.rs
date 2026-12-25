@@ -1,0 +1,399 @@
+//! What keeps agents inside their boundaries (`docs/core.md`): each runs in a sandbox that holds its
+//! own folder and home, and nothing of Evoker's or a person's.
+//!
+//! It reaches Evoker over a socket only, through its tools ([`crate::tools`]). Nothing outside
+//! follows a path the agent controls: folders it writes to are mounted at fixed places, and the few
+//! files read back from them are never followed through a link.
+
+use std::ffi::OsString;
+use std::io::{Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use crate::error::{Result, refused};
+use crate::runtime::Runtime;
+
+const HOME: &str = "/home/agent";
+/// Where the socket and git's settings are in the sandbox, read-only.
+const EVOKER_DIR: &str = "/run/evoker";
+const EVOKER_BIN: &str = "/run/evoker-bin";
+/// Set in the sandbox only: where Evoker listens.
+pub const SOCKET: &str = "EVOKER_SOCKET";
+const LOGIN_EVERY: Duration = Duration::from_secs(1);
+
+/// What of the host a session needs to run programs. None of it is Evoker's or a human's.
+const SYSTEM: [&str; 13] = [
+    "/bin",
+    "/etc",
+    "/lib",
+    "/lib64",
+    "/nix",
+    "/run/booted-system",
+    "/run/current-system",
+    "/run/nscd",
+    "/run/resolvconf",
+    "/run/systemd/resolve",
+    "/sbin",
+    "/usr",
+    "/etc/profiles",
+];
+/// Kept from the host's environment. Everything else is left out.
+const ENVIRONMENT: [&str; 9] = [
+    "DISABLE_AUTOUPDATER",
+    "LANG",
+    "LC_ALL",
+    "LOCALE_ARCHIVE",
+    "NIX_SSL_CERT_FILE",
+    "SSL_CERT_FILE",
+    "TERM",
+    "TZ",
+    "TZDIR",
+];
+
+/// Where a runtime keeps what it needs, under the home folder: its folder, and the file in it that
+/// holds its login.
+struct Needs {
+    dir: &'static str,
+    login: &'static str,
+    settings: &'static [&'static str],
+}
+
+fn needs(runtime: Runtime) -> Needs {
+    match runtime {
+        Runtime::Claude => Needs {
+            dir: ".claude",
+            login: ".credentials.json",
+            settings: &[],
+        },
+        Runtime::Codex => Needs {
+            dir: ".codex",
+            login: "auth.json",
+            settings: &["models_cache.json"],
+        },
+    }
+}
+
+/// `evoker` as the sandbox has it.
+pub fn evoker() -> String {
+    format!("{EVOKER_BIN}/evoker")
+}
+
+pub fn check_available() -> Result<()> {
+    let works = Command::new("bwrap")
+        .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    if works {
+        return Ok(());
+    }
+    refused(
+        "agents run only in a sandbox, and this host has none: put bubblewrap's `bwrap` on \
+         Evoker's PATH, and allow user namespaces",
+    )
+}
+
+/// The sandbox of one turn.
+pub struct Sandbox {
+    pub runtime: Runtime,
+    pub workspace: PathBuf,
+    /// The repository the workspace borrows objects from, which the agent only reads.
+    pub repository: Option<PathBuf>,
+    /// The agent keeps its own things here, from turn to turn.
+    pub state: PathBuf,
+    /// Evoker writes here, and the agent only reads.
+    pub ours: PathBuf,
+}
+
+impl Sandbox {
+    fn runtime_dir(&self) -> PathBuf {
+        self.state.join(match self.runtime {
+            Runtime::Claude => "claude",
+            Runtime::Codex => "codex",
+        })
+    }
+
+    /// Makes the folders, and returns `command` as it runs in the sandbox.
+    pub fn wrap(&self, command: &Command) -> Result<Command> {
+        check_available()?;
+        let temporary = self.state.join("tmp");
+        if temporary.exists() {
+            std::fs::remove_dir_all(&temporary)?;
+        }
+        for dir in [
+            &temporary,
+            &self.state.join("cache"),
+            &self.runtime_dir(),
+            &self.ours,
+        ] {
+            crate::private::create_dir_all(dir)?;
+        }
+        crate::private::write(&self.ours.join("gitconfig"), git_settings())?;
+        let needs = needs(self.runtime);
+        let host = host_home().join(needs.dir);
+        for name in needs.settings {
+            if let Ok(content) = std::fs::read(host.join(name)) {
+                replace(&self.runtime_dir(), name, &content)?;
+            }
+        }
+        // Its first process is bubblewrap's own, whose environment the agent can read there. So
+        // it starts with none of the host's.
+        let mut wrapped = Command::new("env");
+        let mut path = OsString::from("PATH=");
+        path.push(std::env::var_os("PATH").unwrap_or_default());
+        wrapped.arg("-i").arg(path).arg("bwrap");
+        wrapped.args([
+            "--unshare-user",
+            "--unshare-pid",
+            "--unshare-ipc",
+            "--unshare-uts",
+            "--unshare-cgroup-try",
+            "--die-with-parent",
+            "--new-session",
+            "--clearenv",
+        ]);
+        for path in SYSTEM {
+            wrapped.args(["--ro-bind-try", path, path]);
+        }
+        wrapped.args(["--proc", "/proc", "--dev", "/dev"]);
+        let mut mount = |how: &str, from: &Path, to: &Path| {
+            wrapped.arg(how).arg(from).arg(to);
+        };
+        let home = Path::new(HOME);
+        mount("--bind", &temporary, Path::new("/tmp"));
+        mount("--bind", &self.state.join("cache"), &home.join(".cache"));
+        mount("--bind", &self.runtime_dir(), &home.join(needs.dir));
+        if let Some(repository) = &self.repository {
+            mount("--ro-bind", repository, repository);
+        }
+        mount("--bind", &self.workspace, &self.workspace);
+        mount("--ro-bind", &self.ours, Path::new(EVOKER_DIR));
+        mount("--ro-bind", &own_binary()?, Path::new(&evoker()));
+        for (name, value) in self.environment(command) {
+            wrapped.arg("--setenv").arg(name).arg(value);
+        }
+        wrapped
+            .arg("--chdir")
+            .arg(&self.workspace)
+            .arg("--")
+            .arg(command.get_program())
+            .args(command.get_args());
+        Ok(wrapped)
+    }
+
+    fn environment(&self, command: &Command) -> Vec<(OsString, OsString)> {
+        let mut variables: Vec<(OsString, OsString)> = ENVIRONMENT
+            .into_iter()
+            .filter_map(|name| Some((name.into(), std::env::var_os(name)?)))
+            .collect();
+        variables.extend(
+            command
+                .get_envs()
+                .filter_map(|(name, value)| Some((name.into(), value?.into()))),
+        );
+        let programs = std::env::var_os("PATH").unwrap_or_default();
+        let programs = std::iter::once(PathBuf::from(EVOKER_BIN)).chain(
+            std::env::split_paths(&programs)
+                .filter(|dir| SYSTEM.iter().any(|system| dir.starts_with(system))),
+        );
+        let cache = |name: &str| OsString::from(format!("{HOME}/.cache/{name}"));
+        let mut set = |name: &str, value: OsString| variables.push((name.into(), value));
+        set(
+            "PATH",
+            std::env::join_paths(programs).unwrap_or_else(|_| EVOKER_BIN.into()),
+        );
+        set("HOME", HOME.into());
+        set("USER", "agent".into());
+        set("CARGO_HOME", cache("cargo"));
+        set("npm_config_cache", cache("npm"));
+        set(
+            "GIT_CONFIG_GLOBAL",
+            format!("{EVOKER_DIR}/gitconfig").into(),
+        );
+        // NixOS shell startup would replace PATH with the host's.
+        set("__NIXOS_SET_ENVIRONMENT_DONE", "1".into());
+        set("__ETC_PROFILE_DONE", "1".into());
+        set(SOCKET, format!("{EVOKER_DIR}/sock").into());
+        variables
+    }
+
+    /// Answers the agent with `answer`, and keeps its login and the host's the same, until the
+    /// [`Serving`] is dropped.
+    pub fn serve(&self, answer: impl Fn(UnixStream) + Send + Sync + 'static) -> Result<Serving> {
+        crate::private::create_dir_all(&self.ours)?;
+        crate::private::create_dir_all(&self.runtime_dir())?;
+        let socket = self.ours.join("sock");
+        let _ = std::fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket)?;
+        crate::private::tighten_file(&socket)?;
+        listener.set_nonblocking(true)?;
+        let mut login = Login::of(self);
+        login.sync();
+        let done = Arc::new(AtomicBool::new(false));
+        let answer = Arc::new(answer);
+        let thread = std::thread::spawn({
+            let done = done.clone();
+            move || {
+                let mut synced = Instant::now();
+                while !done.load(Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((stream, _)) => {
+                            let answer = answer.clone();
+                            let _ = stream.set_nonblocking(false);
+                            let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+                            std::thread::spawn(move || answer(stream));
+                        }
+                        Err(_) => std::thread::sleep(Duration::from_millis(20)),
+                    }
+                    if synced.elapsed() >= LOGIN_EVERY {
+                        login.sync();
+                        synced = Instant::now();
+                    }
+                }
+                login.sync();
+            }
+        });
+        Ok(Serving {
+            done,
+            thread: Some(thread),
+            ours: self.ours.clone(),
+        })
+    }
+}
+
+/// While it lives, the agent is answered.
+pub struct Serving {
+    done: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+    ours: PathBuf,
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        self.done.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        let _ = std::fs::remove_dir_all(&self.ours);
+    }
+}
+
+/// A runtime's login, which it renews by replacing the file. The session has a copy, and
+/// whichever of the two changed last is copied to the other.
+struct Login {
+    host: PathBuf,
+    dir: PathBuf,
+    name: &'static str,
+    /// What both held when they last agreed.
+    agreed: Option<Vec<u8>>,
+}
+
+impl Login {
+    fn of(sandbox: &Sandbox) -> Login {
+        let needs = needs(sandbox.runtime);
+        Login {
+            host: host_home().join(needs.dir).join(needs.login),
+            dir: sandbox.runtime_dir(),
+            name: needs.login,
+            agreed: None,
+        }
+    }
+
+    fn sync(&mut self) {
+        let Ok(host) = std::fs::read(&self.host) else {
+            return;
+        };
+        let theirs = read_plain(&self.dir.join(self.name));
+        let renewed = self.agreed.as_ref() == Some(&host);
+        let result = match theirs {
+            Some(theirs) if theirs == host => Ok(host),
+            // Only the session's changed since, and it is still a login of the same shape.
+            Some(theirs) if renewed && same_shape(&host, &theirs) => {
+                crate::private::write_atomic(&self.host, &theirs).map(|()| theirs)
+            }
+            _ => replace(&self.dir, self.name, &host).map(|()| host),
+        };
+        match result {
+            Ok(agreed) => self.agreed = Some(agreed),
+            Err(error) => eprintln!("evoker: copying the login {}: {error}", self.host.display()),
+        }
+    }
+}
+
+/// Whether both are JSON objects with the same names in them, so a broken or emptied login never
+/// replaces the host's.
+fn same_shape(host: &[u8], theirs: &[u8]) -> bool {
+    let names = |content: &[u8]| {
+        let value: serde_json::Value = serde_json::from_slice(content).ok()?;
+        let names: Vec<String> = value.as_object()?.keys().cloned().collect();
+        Some(names)
+    };
+    names(host).is_some_and(|host| names(theirs).as_ref() == Some(&host))
+}
+
+/// Reads a small regular file, not following a link the agent may have put there.
+fn read_plain(path: &Path) -> Option<Vec<u8>> {
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut content = Vec::new();
+    file.take(1024 * 1024).read_to_end(&mut content).ok()?;
+    Some(content)
+}
+
+/// Puts a file in a directory the agent writes to, replacing whatever is there, link or not.
+fn replace(dir: &Path, name: &str, content: &[u8]) -> std::io::Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(content)?;
+    file.persist(dir.join(name))?;
+    Ok(())
+}
+
+/// This build of `evoker`. A deploy may replace the file while a session runs, and `/proc` still
+/// has the one running. A test's own binary is not `evoker`, which Cargo puts one directory up.
+fn own_binary() -> Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    if cfg!(debug_assertions)
+        && let Some(deps) = exe.parent().filter(|dir| dir.ends_with("deps"))
+    {
+        return Ok(deps.with_file_name("evoker"));
+    }
+    Ok(if exe.exists() {
+        exe
+    } else {
+        PathBuf::from("/proc/self/exe")
+    })
+}
+
+fn host_home() -> PathBuf {
+    std::env::var_os("HOME").map_or_else(|| PathBuf::from("/nonexistent"), PathBuf::from)
+}
+
+/// Git's settings in the sandbox: whose name is on commits, and nothing that holds a credential.
+fn git_settings() -> String {
+    let mut settings = String::from("[safe]\n\tdirectory = *\n[user]\n");
+    for (name, otherwise) in [("name", "Evoker agent"), ("email", "agent@evoker.invalid")] {
+        let value = Command::new("git")
+            .args(["config", "--global", &format!("user.{name}")])
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+            .filter(|value| !value.is_empty() && !value.contains(['"', '\\', '\n']))
+            .unwrap_or_else(|| otherwise.into());
+        settings.push_str(&format!("\t{name} = \"{value}\"\n"));
+    }
+    settings
+}

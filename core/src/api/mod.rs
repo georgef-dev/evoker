@@ -1,15 +1,17 @@
 //! The GraphQL door (`docs/api.md`). The schema is made from shapes ([`crate::shape`]) while Evoker
 //! runs, and made again when an add-on comes, changes or goes.
 
+mod listen;
 mod read;
 mod write;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use async_graphql::dynamic::{Enum, Object, Scalar, Schema, TypeRef, Union, ValueAccessor};
+use async_graphql::futures_util::Stream;
 use async_graphql::{Request, Response};
 
 use crate::add_on::Manifest;
@@ -54,6 +56,14 @@ struct Asking {
 }
 
 impl Asking {
+    fn new(caller: Caller, time: Duration) -> Asking {
+        Asking {
+            caller,
+            left: AtomicUsize::new(MAX_THINGS),
+            until: Instant::now() + time,
+        }
+    }
+
     /// Counts things about to be loaded.
     fn take(&self, things: usize) -> Result<()> {
         if Instant::now() > self.until {
@@ -74,34 +84,54 @@ impl Asking {
 
 pub struct Api {
     store: Arc<Mutex<Store>>,
-    schema: Schema,
+    schema: RwLock<Schema>,
 }
 
 impl Api {
     pub fn new(store: Store, add_ons: &[Manifest]) -> Result<Api> {
         let store = Arc::new(Mutex::new(store));
-        let schema = build(&store, add_ons)?;
+        let schema = RwLock::new(build(&store, add_ons)?);
         Ok(Api { store, schema })
     }
 
+    pub fn store(&self) -> MutexGuard<'_, Store> {
+        self.store.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn schema(&self) -> Schema {
+        self.schema
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     /// Makes the schema again, for the add-ons there are now. If it cannot, the old one stays.
-    pub fn renew(&mut self, add_ons: &[Manifest]) -> Result<()> {
-        self.schema = build(&self.store, add_ons)?;
+    pub fn renew(&self, add_ons: &[Manifest]) -> Result<()> {
+        let schema = build(&self.store, add_ons)?;
+        *self.schema.write().unwrap_or_else(PoisonError::into_inner) = schema;
         Ok(())
     }
 
     pub async fn ask(&self, caller: Caller, request: impl Into<Request>) -> Response {
-        let asking = Asking {
-            caller,
-            left: AtomicUsize::new(MAX_THINGS),
-            until: Instant::now() + MAX_TIME,
-        };
-        self.schema.execute(request.into().data(asking)).await
+        self.schema()
+            .execute(request.into().data(Asking::new(caller, MAX_TIME)))
+            .await
+    }
+
+    /// Answers a subscription, for as long as it is listened to.
+    pub fn listen(
+        &self,
+        caller: Caller,
+        request: Request,
+    ) -> impl Stream<Item = Response> + Send + use<> {
+        // It goes on for long, and loads nothing but events.
+        let asking = Asking::new(caller, Duration::from_secs(24 * 60 * 60));
+        self.schema().execute_stream(request.data(asking))
     }
 
     /// The schema as text.
     pub fn describe(&self) -> String {
-        self.schema.sdl()
+        self.schema().sdl()
     }
 }
 
@@ -124,7 +154,7 @@ fn build(store: &Arc<Mutex<Store>>, add_ons: &[Manifest]) -> Result<Schema> {
     let mut query = Object::new("Query");
     let mut mutation = Object::new("Mutation");
     let mut thing = Union::new(THING);
-    let mut builder = Schema::build("Query", Some("Mutation"), None)
+    let mut builder = Schema::build("Query", Some("Mutation"), Some("Subscription"))
         .limit_depth(MAX_DEPTH)
         .limit_complexity(MAX_FIELDS)
         .register(Scalar::new("Time"))
@@ -148,6 +178,8 @@ fn build(store: &Arc<Mutex<Store>>, add_ons: &[Manifest]) -> Result<Schema> {
     }
     builder
         .register(thing)
+        .register(listen::event())
+        .register(listen::subscription(&core))
         .register(query)
         .register(write::core(mutation, &core))
         .finish()

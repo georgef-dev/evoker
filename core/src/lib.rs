@@ -3,6 +3,13 @@
 pub mod add_on;
 pub mod api;
 pub mod caller;
+pub mod engine;
 pub mod error;
+pub mod git;
+pub mod private;
+pub mod runtime;
+pub mod sandbox;
 pub mod shape;
 pub mod store;
+pub mod tools;
+pub mod web;

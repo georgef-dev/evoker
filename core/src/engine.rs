@@ -1,0 +1,259 @@
+//! Lets agents take their turns: each a run of its runtime in a sandbox, until there is nothing to
+//! do. Turns end with Evoker, and are taken again when it is back.
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::time::{Duration, Instant};
+
+use crate::api::Api;
+use crate::error::Result;
+use crate::runtime::{Reader, Runtime, Seen, command};
+use crate::sandbox::Sandbox;
+use crate::store::{Outcome, Turn};
+use crate::tools::{Desk, answer};
+
+const LOOK_EVERY: Duration = Duration::from_millis(300);
+/// How long one turn may take.
+const CHAT_TIME: Duration = Duration::from_secs(10 * 60);
+const WORK_TIME: Duration = Duration::from_secs(3 * 60 * 60);
+/// How long a runtime may go on after it said it was done.
+const END_TIME: Duration = Duration::from_secs(10);
+
+pub struct Engine {
+    api: Arc<Api>,
+    data: PathBuf,
+    stopping: AtomicBool,
+    running: AtomicUsize,
+}
+
+impl Engine {
+    /// `data` is the folder with everything Evoker keeps.
+    pub fn start(api: Arc<Api>, data: &Path) -> Result<Arc<Engine>> {
+        crate::sandbox::check_available()?;
+        api.store().recover()?;
+        let engine = Arc::new(Engine {
+            api,
+            data: std::path::absolute(data)?,
+            stopping: AtomicBool::new(false),
+            running: AtomicUsize::new(0),
+        });
+        std::thread::spawn({
+            let engine = engine.clone();
+            move || {
+                while !engine.stopping.load(Ordering::Relaxed) {
+                    if let Err(error) = engine.look() {
+                        eprintln!("evoker: {error}");
+                    }
+                    std::thread::sleep(LOOK_EVERY);
+                }
+            }
+        });
+        Ok(engine)
+    }
+
+    /// Ends what runs, and waits for it.
+    pub fn stop(&self) {
+        self.stopping.store(true, Ordering::Relaxed);
+        let until = Instant::now() + Duration::from_secs(20);
+        while self.running.load(Ordering::Relaxed) > 0 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn look(self: &Arc<Self>) -> Result<()> {
+        loop {
+            let turn = {
+                let mut store = self.api.store();
+                let Some(due) = store.due()? else {
+                    return Ok(());
+                };
+                store.begin(due)?
+            };
+            self.running.fetch_add(1, Ordering::Relaxed);
+            let engine = self.clone();
+            std::thread::spawn(move || {
+                let mut end = End::default();
+                let outcome = engine
+                    .take(&turn, &mut end)
+                    .unwrap_or_else(|error| Outcome::Broke(error.to_string()));
+                let ended = engine.api.store().end(
+                    &turn,
+                    end.session.as_deref(),
+                    end.session_cents,
+                    &outcome,
+                );
+                if let Err(error) = ended {
+                    eprintln!("evoker: turn {}: {error}", turn.id);
+                }
+                engine.running.fetch_sub(1, Ordering::Relaxed);
+            });
+        }
+    }
+
+    fn take(&self, turn: &Turn, end: &mut End) -> Result<Outcome> {
+        let runtime: Runtime = turn.agent.runtime.parse()?;
+        let home = self.data.join("agents").join(match turn.work {
+            None => "chat".into(),
+            Some(work) => format!("work-{work}"),
+        });
+        let workspace = home.join("folder");
+        crate::private::create_dir_all(&home)?;
+        let repository = turn.repository.map(|id| crate::git::path(&self.data, id));
+        if !workspace.exists() {
+            match turn.repository {
+                Some(id) => crate::git::clone(&self.data, id, &workspace)?,
+                None => crate::private::create_dir_all(&workspace)?,
+            }
+        }
+        let sandbox = Sandbox {
+            runtime,
+            workspace,
+            repository,
+            state: home.join("state"),
+            // A socket's path may not be long.
+            ours: self.data.join("run").join(turn.id.to_string()),
+        };
+        let desk = Desk {
+            api: self.api.clone(),
+            data: self.data.clone(),
+            work: turn.work,
+            repository: turn.repository,
+            change: turn.change,
+        };
+        let _serving = sandbox.serve(move |stream| answer(&desk, stream))?;
+        let run = command(
+            runtime,
+            &turn.agent,
+            &turn.prompt,
+            turn.session.as_deref(),
+            &crate::sandbox::evoker(),
+        );
+        let kept = self.data.join("turns");
+        crate::private::create_dir_all(&kept)?;
+        let child = sandbox
+            .wrap(&run)?
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(crate::private::create(
+                &kept.join(format!("{}.err", turn.id)),
+            )?)
+            .spawn()?;
+        let kept = kept.join(format!("{}.jsonl", turn.id));
+        self.follow(turn, runtime, Running(child), &kept, end)
+    }
+
+    fn follow(
+        &self,
+        turn: &Turn,
+        runtime: Runtime,
+        mut child: Running,
+        kept: &Path,
+        end: &mut End,
+    ) -> Result<Outcome> {
+        let output = child.0.stdout.take().expect("its output is piped");
+        let mut kept = crate::private::create(kept)?;
+        let (send, lines) = channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(output).lines() {
+                if line.is_err() || send.send(line.unwrap_or_default()).is_err() {
+                    return;
+                }
+            }
+        });
+        let earlier = match &turn.session {
+            Some(session) => self.api.store().session_cents(session)?,
+            None => 0,
+        };
+        let mut reader = Reader::new(runtime, &turn.agent.model);
+        let mut until = Instant::now()
+            + if turn.work.is_some() {
+                WORK_TIME
+            } else {
+                CHAT_TIME
+            };
+        let mut said = None;
+        let mut limited = None;
+        let mut finished = None;
+        loop {
+            match lines.recv_timeout(LOOK_EVERY) {
+                Ok(line) => {
+                    // The pieces of a message come again whole.
+                    if !line.contains("\"content_block_delta\"") {
+                        writeln!(kept, "{line}")?;
+                    }
+                    for seen in reader.read(&line) {
+                        let cost = match seen {
+                            Seen::Session(id) => {
+                                end.session = Some(id);
+                                continue;
+                            }
+                            Seen::Said(text) => {
+                                said = Some(text);
+                                continue;
+                            }
+                            Seen::Limited(at) => {
+                                limited = limited.or(Some(at));
+                                continue;
+                            }
+                            Seen::Finished { failed } => {
+                                finished = Some(failed);
+                                until = until.min(Instant::now() + END_TIME);
+                                continue;
+                            }
+                            Seen::Cost(cents) => cents.ceil() as i64,
+                            Seen::SessionCost(cents) => {
+                                end.session_cents = Some(cents.ceil() as i64);
+                                (cents.ceil() as i64 - earlier).max(0)
+                            }
+                        };
+                        let may = self.api.store().spent(turn.id, turn.work, cost)?;
+                        let over = turn.work.is_none() && cost > turn.left_cents;
+                        if (over || !may) && finished.is_none() {
+                            let stopped = self.api.store().is_stopped(turn.work)?;
+                            return Ok(if stopped {
+                                Outcome::Stopped
+                            } else {
+                                Outcome::Spent
+                            });
+                        }
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            if self.stopping.load(Ordering::Relaxed) || self.api.store().is_stopped(turn.work)? {
+                return Ok(Outcome::Stopped);
+            }
+            if Instant::now() > until {
+                break;
+            }
+        }
+        Ok(match (finished, limited, said) {
+            (Some(None), _, Some(said)) => Outcome::Said(said),
+            (_, Some(at), _) => Outcome::Limited(at),
+            (Some(Some(why)), ..) => Outcome::Broke(why),
+            (Some(None), _, None) => Outcome::Broke("it said nothing".into()),
+            (None, ..) => Outcome::Broke("its agent ended without an answer".into()),
+        })
+    }
+}
+
+#[derive(Default)]
+struct End {
+    session: Option<String>,
+    session_cents: Option<i64>,
+}
+
+/// A runtime that ends with this. Everything in its sandbox ends with it.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}

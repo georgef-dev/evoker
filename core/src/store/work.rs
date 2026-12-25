@@ -1,0 +1,853 @@
+//! What is to be done, who does it, and how it ended.
+//!
+//! Work goes `WAITING` → `WORKING` → `DONE`, turn by turn of its agent. A turn that leaves parts
+//! open waits for them, and one that asked waits for the answer. Then the next turn continues it.
+
+use rusqlite::{OptionalExtension, Row as SqlRow, Transaction, params};
+
+use super::{NOW, Store, check_text, record};
+use crate::caller::{Caller, Permission};
+use crate::error::{Error, Result, refused};
+
+/// After this many turns in a row that broke, work has failed.
+const MAX_BROKE: i64 = 3;
+const OPEN: &str = "('WAITING', 'WORKING', 'ASKING', 'HELD')";
+
+#[derive(Debug, Clone)]
+pub struct Agent {
+    pub id: i64,
+    pub name: String,
+    pub runtime: String,
+    pub model: String,
+    pub effort: Option<String>,
+}
+
+/// A turn to take now.
+#[derive(Debug)]
+pub struct Due {
+    pub agent: Agent,
+    /// None answers in the chat.
+    pub work: Option<i64>,
+}
+
+#[derive(Debug)]
+pub struct Turn {
+    pub id: i64,
+    pub agent: Agent,
+    pub work: Option<i64>,
+    /// The runtime's session to continue.
+    pub session: Option<String>,
+    pub prompt: String,
+    /// What it may still cost.
+    pub left_cents: i64,
+    pub change: bool,
+    pub repository: Option<i64>,
+}
+
+/// How a turn ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    Said(String),
+    Broke(String),
+    /// Its account is at its limit, until then in seconds since 1970.
+    Limited(Option<i64>),
+    /// It reached its spending limit.
+    Spent,
+    /// It was stopped, or Evoker was.
+    Stopped,
+}
+
+const AGENT: &str = "a.id, a.name, a.runtime, a.model, a.effort";
+
+fn agent(row: &SqlRow) -> rusqlite::Result<Agent> {
+    Ok(Agent {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        runtime: row.get(2)?,
+        model: row.get(3)?,
+        effort: row.get(4)?,
+    })
+}
+
+impl Store {
+    pub fn add_agent(
+        &mut self,
+        by: &Caller,
+        name: &str,
+        runtime: &str,
+        model: &str,
+        effort: Option<&str>,
+        at_once: i64,
+    ) -> Result<i64> {
+        person(by)?;
+        runtime.parse::<crate::runtime::Runtime>()?;
+        self.write(|tx| {
+            // The first one leads until a person chooses another.
+            tx.execute(
+                "INSERT INTO agents (name, runtime, model, effort, at_once, leads)
+                 VALUES (?, ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM agents WHERE leads))",
+                params![name, runtime, model, effort, at_once],
+            )?;
+            let id = tx.last_insert_rowid();
+            record(tx, by, "agent.changed", "Agent", id)?;
+            Ok(id)
+        })
+    }
+
+    pub fn setting(&self, name: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT value FROM settings WHERE name = ?", [name], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    pub fn set(&mut self, by: &Caller, name: &str, value: &str) -> Result<()> {
+        person(by)?;
+        self.conn.execute(
+            "INSERT INTO settings VALUES (?1, ?2) ON CONFLICT DO UPDATE SET value = ?2",
+            [name, value],
+        )?;
+        Ok(())
+    }
+
+    /// The most work may cost before a person is asked, in cents.
+    pub fn limit_cents(&self) -> Result<i64> {
+        Ok(self
+            .setting("limit.work")?
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(2500))
+    }
+
+    /// What should begin now: the chat first, then the oldest work an agent is free for.
+    pub fn due(&self) -> Result<Option<Due>> {
+        let free = "a.retired = 0 AND coalesce(a.paused_until, 0) <= unixepoch()";
+        let chat = self
+            .conn
+            .query_row(
+                &format!(
+                    "SELECT {AGENT} FROM agents a WHERE {free}
+                       AND EXISTS (SELECT 1 FROM messages WHERE by NOT IN ('lead', 'evoker')
+                             AND by NOT LIKE 'work:%'
+                             AND id > (SELECT coalesce(max(message), 0) FROM turns WHERE work IS NULL))
+                       AND NOT EXISTS (SELECT 1 FROM turns WHERE work IS NULL AND ended_at IS NULL)
+                     ORDER BY a.leads DESC, a.id LIMIT 1"
+                ),
+                [],
+                agent,
+            )
+            .optional()?;
+        if let Some(agent) = chat {
+            return Ok(Some(Due { agent, work: None }));
+        }
+        Ok(self
+            .conn
+            .query_row(
+                &format!(
+                    "SELECT {AGENT}, w.id FROM work w JOIN agents a
+                         ON a.id = coalesce(w.agent, a.id)
+                      WHERE w.state = 'WAITING' AND {free}
+                        AND (SELECT count(*) FROM turns t WHERE t.agent = a.id
+                               AND t.work IS NOT NULL AND t.ended_at IS NULL) < a.at_once
+                        AND NOT (w.on_parts AND EXISTS (SELECT 1 FROM work p
+                               WHERE p.part_of = w.id AND p.state IN {OPEN}))
+                      ORDER BY w.id, a.leads, a.id LIMIT 1"
+                ),
+                [],
+                |row| {
+                    Ok(Due {
+                        agent: agent(row)?,
+                        work: Some(row.get(5)?),
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// Begins a turn, and says what its agent is told.
+    pub fn begin(&mut self, due: Due) -> Result<Turn> {
+        let limit = self.limit_cents()?;
+        self.write(|tx| {
+            let Due { agent, work } = due;
+            let turn = match work {
+                None => {
+                    let last: i64 =
+                        tx.query_row("SELECT max(id) FROM messages", [], |row| row.get(0))?;
+                    tx.execute(
+                        &format!(
+                            "INSERT INTO turns (agent, message, started_at) VALUES (?, ?, {NOW})"
+                        ),
+                        [agent.id, last],
+                    )?;
+                    Turn {
+                        id: tx.last_insert_rowid(),
+                        prompt: chat_prompt(tx)?,
+                        agent,
+                        work: None,
+                        session: None,
+                        // An answer costs little. This only stops one that runs away.
+                        left_cents: limit.min(200),
+                        change: false,
+                        repository: None,
+                    }
+                }
+                Some(id) => {
+                    let (ask, may, session, repository, on_parts): (String, String, _, _, bool) =
+                        tx.query_row(
+                            "SELECT ask, may, session, repository, on_parts FROM work WHERE id = ?",
+                            [id],
+                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                        )?;
+                    let session: Option<String> = session;
+                    let prompt = work_prompt(tx, id, &ask, session.is_some(), on_parts)?;
+                    tx.execute(
+                        &format!(
+                            "INSERT INTO turns (work, agent, session, started_at)
+                             VALUES (?, ?, ?, {NOW})"
+                        ),
+                        params![id, agent.id, session],
+                    )?;
+                    let turn = tx.last_insert_rowid();
+                    tx.execute(
+                        &format!(
+                            "UPDATE work SET state = 'WORKING', agent = ?, on_parts = 0,
+                                    started_at = coalesce(started_at, {NOW}) WHERE id = ?"
+                        ),
+                        [agent.id, id],
+                    )?;
+                    record(tx, &Caller::Agent(Some(id)), "work.started", "Work", id)?;
+                    Turn {
+                        id: turn,
+                        agent,
+                        work: Some(id),
+                        session,
+                        prompt,
+                        left_cents: left(tx, id)?,
+                        change: may == "CHANGE",
+                        repository,
+                    }
+                }
+            };
+            Ok(turn)
+        })
+    }
+
+    /// Keeps what a turn has cost by now. Says whether it may go on.
+    pub fn spent(&mut self, turn: i64, work: Option<i64>, cents: i64) -> Result<bool> {
+        self.write(|tx| {
+            let before: i64 =
+                tx.query_row("SELECT spent_cents FROM turns WHERE id = ?", [turn], |r| {
+                    r.get(0)
+                })?;
+            tx.execute(
+                "UPDATE turns SET spent_cents = ? WHERE id = ?",
+                [cents, turn],
+            )?;
+            let Some(work) = work else { return Ok(true) };
+            // What a part costs is spent of the work it belongs to.
+            tx.execute(
+                &format!("UPDATE work SET spent_cents = spent_cents + ? WHERE id IN ({ABOVE})"),
+                [cents - before, work],
+            )?;
+            let state: String =
+                tx.query_row("SELECT state FROM work WHERE id = ?", [work], |row| {
+                    row.get(0)
+                })?;
+            Ok(left(tx, work)? > 0 && state != "STOPPED")
+        })
+    }
+
+    /// Whether the work a turn is for was stopped.
+    pub fn is_stopped(&self, work: Option<i64>) -> Result<bool> {
+        let Some(work) = work else { return Ok(false) };
+        Ok(self.conn.query_row(
+            "SELECT state = 'STOPPED' FROM work WHERE id = ?",
+            [work],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// What the runtime said its session had cost in all, when an earlier turn of it ended.
+    pub fn session_cents(&self, session: &str) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT coalesce(max(session_cents), 0) FROM turns WHERE session = ?",
+            [session],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// Ends a turn, and settles what comes of its work.
+    pub fn end(
+        &mut self,
+        turn: &Turn,
+        session: Option<&str>,
+        session_cents: Option<i64>,
+        outcome: &Outcome,
+    ) -> Result<()> {
+        self.write(|tx| {
+            let ended = tx.execute(
+                &format!(
+                    "UPDATE turns SET ended_at = {NOW}, how = ?, session = coalesce(?, session),
+                            session_cents = ? WHERE id = ? AND ended_at IS NULL"
+                ),
+                params![format!("{outcome:?}"), session, session_cents, turn.id],
+            )?;
+            if ended == 0 {
+                return Ok(());
+            }
+            if let Outcome::Limited(until) = outcome {
+                tx.execute(
+                    "UPDATE agents SET paused_until = coalesce(?, unixepoch() + 900) WHERE id = ?",
+                    params![until, turn.agent.id],
+                )?;
+            }
+            match turn.work {
+                None => answered(tx, turn, outcome),
+                Some(work) => settle(tx, work, turn, session, outcome),
+            }
+        })
+    }
+
+    /// Goes on where Evoker was stopped: turns that were running are over, and their work waits.
+    pub fn recover(&mut self) -> Result<()> {
+        self.write(|tx| {
+            tx.execute(
+                "UPDATE turns SET message = NULL WHERE ended_at IS NULL AND work IS NULL",
+                [],
+            )?;
+            tx.execute(
+                &format!(
+                    "UPDATE turns SET ended_at = {NOW}, how = 'Stopped' WHERE ended_at IS NULL"
+                ),
+                [],
+            )?;
+            tx.execute(
+                "UPDATE work SET state = 'WAITING' WHERE state = 'WORKING'",
+                [],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Starts work for a turn: from the chat, or a part of the work it is for.
+    pub fn delegate(
+        &mut self,
+        from: Option<i64>,
+        ask: &str,
+        change: bool,
+        repository: Option<i64>,
+        agent: Option<&str>,
+        limit_cents: Option<i64>,
+    ) -> Result<i64> {
+        check_text(ask)?;
+        let most = self.limit_cents()?;
+        self.write(|tx| {
+            let most = from.map_or(Ok(most), |work| left(tx, work))?;
+            let limit = limit_cents.unwrap_or(most);
+            if limit <= 0 || limit > most {
+                return refused(format!("the limit may be at most {most} cents"));
+            }
+            if let Some(from) = from {
+                let depth: i64 = tx.query_row(
+                    &format!("SELECT count(*) FROM work WHERE id IN ({ABOVE})"),
+                    [from],
+                    |row| row.get(0),
+                )?;
+                if depth >= 3 {
+                    return refused("parts go only this deep: do it yourself");
+                }
+            }
+            if let Some(repository) = repository {
+                exists(tx, "repositories", repository)?;
+            } else if change {
+                return refused("say which repository to change, or make one first");
+            }
+            let agent: Option<i64> = agent
+                .map(|name| {
+                    tx.query_row(
+                        "SELECT id FROM agents WHERE name = ? AND retired = 0",
+                        [name],
+                        |row| row.get(0),
+                    )
+                    .optional()?
+                    .ok_or_else(|| Error::Missing(format!("agent {name}")))
+                })
+                .transpose()?;
+            let by = Caller::Agent(from);
+            tx.execute(
+                &format!(
+                    "INSERT INTO work (ask, state, may, by, agent, repository, part_of,
+                                       limit_cents, created_at)
+                     VALUES (?, 'WAITING', ?, ?, ?, ?, ?, ?, {NOW})"
+                ),
+                params![
+                    ask,
+                    if change { "CHANGE" } else { "READ" },
+                    by.key(),
+                    agent,
+                    repository,
+                    from,
+                    limit
+                ],
+            )?;
+            let id = tx.last_insert_rowid();
+            record(tx, &by, "work.waiting", "Work", id)?;
+            Ok(id)
+        })
+    }
+
+    /// Asks a person something for a piece of work, which then waits.
+    pub fn question(&mut self, work: Option<i64>, text: &str, choices: &[String]) -> Result<i64> {
+        check_text(text)?;
+        self.write(|tx| add_question(tx, work, text, choices, None))
+    }
+
+    /// Answers a question. What a yes does happens here, so only a person may.
+    pub fn answer(&mut self, by: &Caller, id: i64, answer: &str) -> Result<()> {
+        person(by)?;
+        check_text(answer)?;
+        self.write(|tx| {
+            let (work, does): (Option<i64>, Option<String>) = tx
+                .query_row(
+                    "SELECT work, does FROM questions WHERE id = ? AND answer IS NULL",
+                    [id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()?
+                .ok_or_else(|| Error::Missing(format!("open question {id}")))?;
+            tx.execute(
+                &format!("UPDATE questions SET answer = ?, answered_at = {NOW} WHERE id = ?"),
+                params![answer, id],
+            )?;
+            record(tx, by, "question.answered", "Question", id)?;
+            let Some(work) = work else { return Ok(()) };
+            if does.as_deref() == Some("limit") {
+                if answer != "Yes" {
+                    return stop(tx, by, work);
+                }
+                // As much again, for it and all it is a part of.
+                tx.execute(
+                    &format!(
+                        "UPDATE work SET limit_cents = max(limit_cents,
+                             spent_cents + (SELECT limit_cents FROM work WHERE id = ?1))
+                          WHERE id IN ({})",
+                        ABOVE.replace('?', "?1")
+                    ),
+                    [work],
+                )?;
+            }
+            tx.execute(
+                "UPDATE work SET state = 'WAITING' WHERE id = ? AND state = 'ASKING'
+                    AND NOT EXISTS (SELECT 1 FROM questions WHERE work = work.id AND answer IS NULL)",
+                [work],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn stop_work(&mut self, by: &Caller, id: i64) -> Result<()> {
+        self.write(|tx| {
+            let whose: String = tx
+                .query_row("SELECT by FROM work WHERE id = ?", [id], |row| row.get(0))
+                .optional()?
+                .ok_or_else(|| Error::Missing(format!("Work {id}")))?;
+            // The lead stops what it started, as a person asked it to.
+            if whose != by.key() && *by != Caller::Agent(None) {
+                by.check(&Permission::WorkSteer)?;
+            }
+            stop(tx, by, id)
+        })
+    }
+
+    pub fn prove(
+        &mut self,
+        work: i64,
+        claim: &str,
+        how: &str,
+        held: Option<bool>,
+        evidence: &str,
+    ) -> Result<()> {
+        check_text(claim)?;
+        self.write(|tx| {
+            tx.execute(
+                &format!(
+                    "INSERT INTO proof (work, claim, how, held, evidence, created_at)
+                     VALUES (?, ?, ?, ?, ?, {NOW})"
+                ),
+                params![work, claim, how, held, evidence],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn attach(&mut self, work: i64, name: &str, bytes: usize) -> Result<i64> {
+        self.write(|tx| {
+            tx.execute(
+                &format!(
+                    "INSERT INTO artifacts (work, name, bytes, created_at) VALUES (?, ?, ?, {NOW})"
+                ),
+                params![work, name, bytes as i64],
+            )?;
+            Ok(tx.last_insert_rowid())
+        })
+    }
+
+    pub fn repository_changed(&mut self, work: Option<i64>, repository: i64) -> Result<()> {
+        self.write(|tx| {
+            record(
+                tx,
+                &Caller::Agent(work),
+                "repository.changed",
+                "Repository",
+                repository,
+            )
+        })
+    }
+
+    pub fn work_on(&mut self, work: i64, repository: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE work SET repository = ? WHERE id = ?",
+            [repository, work],
+        )?;
+        Ok(())
+    }
+}
+
+/// The ids of a piece of work and all it is a part of.
+const ABOVE: &str = "WITH RECURSIVE up(id) AS (VALUES (?) UNION
+    SELECT part_of FROM work JOIN up USING (id) WHERE part_of IS NOT NULL) SELECT id FROM up";
+
+/// What work may still cost: the least that is left of it and of all it is a part of.
+fn left(tx: &Transaction, work: i64) -> Result<i64> {
+    Ok(tx.query_row(
+        &format!("SELECT min(limit_cents - spent_cents) FROM work WHERE id IN ({ABOVE})"),
+        [work],
+        |row| row.get(0),
+    )?)
+}
+
+pub(super) fn person(by: &Caller) -> Result<()> {
+    match by {
+        Caller::Person(_) => Ok(()),
+        _ => refused(format!("only a person may do this, not {by}")),
+    }
+}
+
+fn exists(tx: &Transaction, table: &str, id: i64) -> Result<()> {
+    let sql = format!("SELECT 1 FROM {table} WHERE id = ?");
+    if tx.prepare(&sql)?.exists([id])? {
+        return Ok(());
+    }
+    Err(Error::Missing(format!("{id} in {table}")))
+}
+
+fn message(tx: &Transaction, by: &str, text: &str) -> Result<()> {
+    tx.execute(
+        &format!("INSERT INTO messages (by, text, created_at) VALUES (?, ?, {NOW})"),
+        [by, text],
+    )?;
+    let id = tx.last_insert_rowid();
+    record(tx, &Caller::Agent(None), "message.said", "Message", id)
+}
+
+fn add_question(
+    tx: &Transaction,
+    work: Option<i64>,
+    text: &str,
+    choices: &[String],
+    does: Option<&str>,
+) -> Result<i64> {
+    let by = Caller::Agent(work);
+    tx.execute(
+        &format!(
+            "INSERT INTO questions (work, by, text, choices, does, created_at)
+             VALUES (?, ?, ?, ?, ?, {NOW})"
+        ),
+        params![work, by.key(), text, serde_json::to_string(choices)?, does],
+    )?;
+    let id = tx.last_insert_rowid();
+    record(tx, &by, "question.asked", "Question", id)?;
+    Ok(id)
+}
+
+/// Stops work with all its parts. Turns that run for it end when they see it.
+fn stop(tx: &Transaction, by: &Caller, id: i64) -> Result<()> {
+    tx.execute(
+        &format!(
+            "WITH RECURSIVE down(id) AS (VALUES (?) UNION
+                 SELECT work.id FROM work JOIN down ON part_of = down.id)
+             UPDATE work SET state = 'STOPPED', ended_at = {NOW}
+              WHERE id IN (SELECT id FROM down) AND state IN {OPEN}"
+        ),
+        [id],
+    )?;
+    record(tx, by, "work.stopped", "Work", id)
+}
+
+fn answered(tx: &Transaction, turn: &Turn, outcome: &Outcome) -> Result<()> {
+    match outcome {
+        Outcome::Said(text) => message(tx, "lead", text),
+        // Somebody else answers, or the same one later.
+        Outcome::Limited(_) | Outcome::Stopped => {
+            tx.execute("UPDATE turns SET message = NULL WHERE id = ?", [turn.id])?;
+            Ok(())
+        }
+        Outcome::Broke(why) => message(
+            tx,
+            "evoker",
+            &format!(
+                "I could not answer: {why}. What you said is kept. Say anything to try again."
+            ),
+        ),
+        Outcome::Spent => message(tx, "evoker", "This answer cost too much, so I stopped it."),
+    }
+}
+
+fn settle(
+    tx: &Transaction,
+    work: i64,
+    turn: &Turn,
+    session: Option<&str>,
+    outcome: &Outcome,
+) -> Result<()> {
+    let set = |state: &str| -> Result<()> {
+        tx.execute(
+            &format!(
+                "UPDATE work SET state = ?1, session = coalesce(?2, session),
+                        ended_at = iif(?1 IN {OPEN}, NULL, {NOW})
+                  WHERE id = ?3 AND state = 'WORKING'"
+            ),
+            params![state, session, work],
+        )?;
+        record(
+            tx,
+            &Caller::Agent(Some(work)),
+            &format!("work.{}", state.to_lowercase()),
+            "Work",
+            work,
+        )
+    };
+    let state: String = tx.query_row("SELECT state FROM work WHERE id = ?", [work], |row| {
+        row.get(0)
+    })?;
+    if state != "WORKING" {
+        return Ok(());
+    }
+    match outcome {
+        Outcome::Stopped => set("WAITING"),
+        Outcome::Limited(_) => {
+            // Another agent may do it, and knows nothing of this one's session.
+            tx.execute("UPDATE work SET agent = NULL WHERE id = ?", [work])?;
+            set("WAITING")?;
+            tx.execute("UPDATE work SET session = NULL WHERE id = ?", [work])?;
+            Ok(())
+        }
+        Outcome::Spent => {
+            let limit: i64 =
+                tx.query_row("SELECT limit_cents FROM work WHERE id = ?", [work], |r| {
+                    r.get(0)
+                })?;
+            let text = format!(
+                "Work {work} reached its limit of ${}.{:02}. May it spend as much again?",
+                limit / 100,
+                limit % 100
+            );
+            add_question(
+                tx,
+                Some(work),
+                &text,
+                &["Yes".into(), "No".into()],
+                Some("limit"),
+            )?;
+            set("ASKING")
+        }
+        Outcome::Broke(why) => {
+            let broke: i64 = tx.query_row(
+                "UPDATE work SET broke = broke + 1 WHERE id = ? RETURNING broke",
+                [work],
+                |row| row.get(0),
+            )?;
+            if broke < MAX_BROKE {
+                return set("WAITING");
+            }
+            tx.execute(
+                "UPDATE work SET answer = ? WHERE id = ?",
+                params![why, work],
+            )?;
+            set("FAILED")?;
+            tell(tx, work, &format!("It failed: {why}"))
+        }
+        Outcome::Said(text) => {
+            tx.execute(
+                "UPDATE work SET answer = ?, broke = 0 WHERE id = ?",
+                params![text, work],
+            )?;
+            let has = |sql: &str| -> Result<bool> { Ok(tx.prepare(sql)?.exists([work])?) };
+            if has("SELECT 1 FROM questions WHERE work = ? AND answer IS NULL")? {
+                return set("ASKING");
+            }
+            // Parts that ended while this turn ran are news to it as well.
+            let started: String = tx.query_row(
+                "SELECT started_at FROM turns WHERE id = ?",
+                [turn.id],
+                |r| r.get(0),
+            )?;
+            let news = format!(
+                "SELECT 1 FROM work WHERE part_of = ?1 AND (state IN {OPEN} OR ended_at > '{started}')"
+            );
+            if has(&news)? {
+                tx.execute("UPDATE work SET on_parts = 1 WHERE id = ?", [work])?;
+                return set("WAITING");
+            }
+            set("DONE")?;
+            tell(tx, work, text)
+        }
+    }
+}
+
+/// Says in the chat how work ended that was asked for there. A part tells whom it is a part of.
+fn tell(tx: &Transaction, work: i64, text: &str) -> Result<()> {
+    let whole: bool = tx.query_row(
+        "SELECT part_of IS NULL FROM work WHERE id = ?",
+        [work],
+        |row| row.get(0),
+    )?;
+    if whole {
+        message(tx, &format!("work:{work}"), text)?;
+    }
+    Ok(())
+}
+
+const ABOUT_WORK: &str = "\
+You work for Evoker, in a sandbox of your own. Nobody reads along while you work: what you say last
+is your answer, in plain words, for the person who asked.
+- Your tools named `evoker` are how you reach the rest: read anything you may with `query`, hand out
+  parts, ask, submit, attach files and say what is proven.
+- To change a repository, commit in your folder and call `submit`. Only what is submitted is kept.
+- Do it alone unless parts help. Give parts to others with `start_work`, then end your turn: you go on
+  when all have ended, with their answers. A part sees only what you write in it.
+- Decide yourself what can be decided. Use `ask` only for what is truly the person's to choose, then
+  end your turn.
+- Say with `prove` what you checked, how, and what you did not check. Never claim more.
+- Publish nothing, buy nothing and contact nobody.
+";
+
+fn work_prompt(
+    tx: &Transaction,
+    id: i64,
+    ask: &str,
+    goes_on: bool,
+    on_parts: bool,
+) -> Result<String> {
+    let mut prompt = String::new();
+    if !goes_on {
+        prompt += &format!("{ABOUT_WORK}\nYou do work {id}. What is asked:\n\n{ask}\n");
+    }
+    let mut said = tx.prepare(
+        "SELECT text, answer FROM questions WHERE work = ? AND answer IS NOT NULL ORDER BY id",
+    )?;
+    for row in said.query_map([id], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })? {
+        let (question, answer) = row?;
+        prompt += &format!("\nYou asked: {question}\nThe person answered: {answer}\n");
+    }
+    if on_parts || !goes_on {
+        let mut parts = tx.prepare(
+            "SELECT id, ask, state, coalesce(answer, '') FROM work WHERE part_of = ? ORDER BY id",
+        )?;
+        let rows = parts.query_map([id], |r| {
+            Ok(format!(
+                "\nPart {} ended {}.\nAsked: {}\nIts answer: {}\n",
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(3)?
+            ))
+        })?;
+        for part in rows {
+            prompt += &part?;
+        }
+    }
+    if goes_on {
+        prompt += "\nGo on from here.\n";
+    }
+    Ok(prompt)
+}
+
+const ABOUT_CHAT: &str = "\
+You are the lead in Evoker. A person talks to you here, in one chat that never ends. Answer what they
+said last, in plain short words.
+- When they want something made or changed, start it with `start_work` right away and say so in a
+  sentence. That includes a question that needs a long look. For something new, call `new_repository`
+  first. Write into the work everything its agent needs: it does not see this chat.
+- You choose who does it and how, unless the person says how: then do as they say.
+- Read with `query` before you say how things stand. Never guess.
+- Use `ask` only for what is truly theirs to choose.
+- The answers of finished work show up in this chat by themselves.
+";
+
+fn chat_prompt(tx: &Transaction) -> Result<String> {
+    let mut prompt = String::from(ABOUT_CHAT);
+    let list = |sql: &str| -> Result<String> {
+        let mut statement = tx.prepare(sql)?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(if rows.is_empty() {
+            "none".into()
+        } else {
+            rows.join("\n")
+        })
+    };
+    prompt += "\nAgents:\n";
+    prompt += &list(
+        "SELECT name || ' (' || model || coalesce(', effort ' || effort, '') || ', ' || at_once
+             || ' at once' || iif(coalesce(paused_until, 0) > unixepoch(), ', at its limit', '')
+             || ')' FROM agents WHERE retired = 0 ORDER BY id",
+    )?;
+    prompt += "\n\nRepositories:\n";
+    prompt += &list(
+        "SELECT id || ' ' || name || ': ' || about FROM repositories ORDER BY id DESC LIMIT 40",
+    )?;
+    prompt += "\n\nWork, newest first:\n";
+    prompt += &list(
+        "SELECT id || ' ' || state || ': ' || substr(ask, 1, 200) FROM work
+          WHERE part_of IS NULL ORDER BY id DESC LIMIT 20",
+    )?;
+    prompt += "\n\nThe chat, oldest first:\n";
+    prompt += &list(
+        "SELECT text FROM (SELECT id, '[' || by || '] ' || substr(text, 1, 4000) AS text
+           FROM messages ORDER BY id DESC LIMIT 40) ORDER BY id",
+    )?;
+    Ok(prompt)
+}
+
+impl Store {
+    #[expect(clippy::too_many_arguments, reason = "all there is to an agent")]
+    pub fn change_agent(
+        &mut self,
+        by: &Caller,
+        id: i64,
+        model: &str,
+        effort: Option<&str>,
+        at_once: i64,
+        leads: bool,
+        retired: bool,
+    ) -> Result<()> {
+        person(by)?;
+        self.write(|tx| {
+            exists(tx, "agents", id)?;
+            if leads {
+                tx.execute("UPDATE agents SET leads = 0", [])?;
+            }
+            tx.execute(
+                "UPDATE agents SET model = ?, effort = ?, at_once = ?, leads = ?, retired = ?
+                  WHERE id = ?",
+                params![model, effort, at_once, leads, retired, id],
+            )?;
+            record(tx, by, "agent.changed", "Agent", id)
+        })
+    }
+}
