@@ -730,6 +730,8 @@ is your answer, in plain words, for the person who asked.
 - To change a repository, commit in your folder and call `submit`. Only what is submitted is kept.
 - Do it alone unless parts help. Give parts to others with `start_work`, then end your turn: you go on
   when all have ended, with their answers. A part sees only what you write in it.
+- Keep to the size of what was asked. A small change gets one quick look at whether it works, not a
+  test suite.
 - Decide yourself what can be decided. Use `ask` only for what is truly the person's to choose, then
   end your turn.
 - Say with `prove` what you checked, how, and what you did not check. Never claim more.
