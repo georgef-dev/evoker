@@ -396,11 +396,11 @@ const projectSettings = () => {
       make("div", { className: "item", key: "where" }, make("div", { className: "item-words" }, make("p", {}, "Where the work goes"),
         make("p", { className: "meta" }, p.repository ? `To the repository ${p.repository.name}.` : p.place ? `To ${p.place.owner}/${p.place.name}, which is not there yet.` : "This project has no repository. Agents only give answers.")),
       make("div", { className: "item-end" }, button("Change", openWhere, { id: "change-where" }))),
-      removing === "project" ? askRemove("project", cut(p.name, 40), "Its work stops, and its objectives and history are gone. Repositories and what is on the internet stay.", async () => { await changeProject({ removed: true }); evoker.open("/"); }) : null,
+      removing === "project" ? askRemove("project", cut(p.name, 40), "Its work stops, and its objectives and history are gone. Repositories and what is on the internet stay.", async () => { await changeProject({ removed: true }); evoker.open("/", { instead: true }); }) : null,
       removing === "project" ? null : make("div", { className: "panel-foot" }, removeButton("project"))))));
 };
 
-const back = () => make("button", { className: "back", type: "button", key: "back", onclick: () => evoker.open("/") }, "Projects");
+const back = () => make("button", { className: "back", type: "button", key: "back", onclick: () => evoker.back("/") }, evoker.from ?? "Projects");
 
 function render() {
   const problem = wrong ? make("p", { className: "wrong", role: "alert", key: "wrong" }, wrong) : null;

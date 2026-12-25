@@ -1,7 +1,7 @@
 {
   "name": "projects",
   "title": "Projects",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "api": 0,
   "stores": {
     "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!" },

@@ -193,6 +193,9 @@ by relative addresses, and the two of Evoker's above. They give:
 - `evoker.live(query, variables, show, failed)`: the same, and `show` again whenever the data is
   different. It gives back a function that stops it. Do not write over a field somebody is typing in.
 - `evoker.open("/project/12")`: opens one of your pages. A plain link to another page does not work.
+  With `{ instead: true }` as well, nobody comes back to the page it is called from, like a form that is done.
+- `evoker.back("/")`: goes to where the person came from, which may be their home or another page. `evoker.from` is
+  what that is called. If they came from nowhere, it is `undefined`, and your page `/` opens.
 - A plain link to a site, `<a href="https://…">`, opens in a new tab. The first time, Evoker shows the person
   the address and asks. `evoker.visit(url)` does the same from a button.
 - `evoker.path`: where the person is within the add-on.
@@ -258,7 +261,7 @@ the long text when it is opened. Say each thing once.
 | For | Use |
 | --- | --- |
 | The top of a page | `.title` with the `h1`, and at most one or two buttons on its right |
-| The page of one thing | `button.back` above the title, named after where it leads: "Projects" |
+| The page of one thing | `button.back` above the title, with `evoker.from ?? "Projects"` as its text and `evoker.back("/")` as what it does |
 | A part of a page | `section.group`: an `h2`, at most one sentence in `p.meta`, then a `.panel` |
 | A list of things | `.panel` with one `.item` for each: `.item-words` (its name, below it `.meta`), and `.item-end` for a word or a control. No loose lines on the bare page |
 | Something that opens a page | `button.item`. It gets an arrow by itself |

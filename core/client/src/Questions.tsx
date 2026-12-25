@@ -6,6 +6,7 @@ import { changed, type Me, own, useAsk } from "./api";
 import { Bar } from "./Bar";
 import { Markdown } from "./Markdown";
 import { Do } from "./parts";
+import { Back } from "./trail";
 
 interface Question { id: string; text: string; choices: string[]; answer: string | null; work: { id: string } | null }
 interface Asking {
@@ -134,8 +135,9 @@ export function QuestionsPage({ me, at }: { me: Me; at: string }) {
   return (
     <main class="page">
       <Bar me={me} at={at} />
+      <Back me={me} to="#/" />
       <div class="title"><h1>For you to answer</h1></div>
-      {open?.length === 0 && <p class="lede">Nothing waits for you. <a href="#/">Back to the screen</a></p>}
+      {open?.length === 0 && <p class="lede">Nothing waits for you.</p>}
       <Questions />
     </main>
   );

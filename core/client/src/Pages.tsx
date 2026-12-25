@@ -3,6 +3,7 @@
 import { createContext } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { type Me, own } from "./api";
+import { pageOf } from "./Frame";
 import { Do } from "./parts";
 
 export interface Entry { key: string; title: string; to: string; id?: string; from?: string }
@@ -21,7 +22,15 @@ export function entries(me: Me): Entry[] {
 }
 
 const isAt = (at: string, { to }: Entry) => (to.endsWith("/") ? at.startsWith(to) : at === to);
-const SCREENS: Record<string, string> = { "#/settings": "Settings", "#/agents": "Agents", "#/questions": "Questions", "#/checks": "Checks" };
+const SCREENS: Record<string, string> = { "#/settings": "Settings", "#/agents": "Agents", "#/questions": "Questions", "#/checks": "Formal checks" };
+
+/** What a page is called, if it is there. */
+export function titleOf(me: Me, at: string): string | undefined {
+  if (!at || at === "#/") return "Home";
+  const [, name, path] = at.match(/^#\/add-on\/([^/]+)(\/.*)?$/) ?? [];
+  const addOn = me.addOns.find((one) => one.name === name && one.on);
+  return SCREENS[at] ?? me.pages.find(({ id }) => at === `#/page/${id}`)?.title ?? (addOn && pageOf(addOn, path ?? "/")?.title);
+}
 
 /** Opens the list where pages are added, named, put in order and removed. */
 export const EditPages = createContext<() => void>(() => undefined);

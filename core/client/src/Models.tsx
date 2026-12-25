@@ -4,6 +4,7 @@ import { changed, type Me, own, useAsk } from "./api";
 import { Bar } from "./Bar";
 import { Group } from "./fields";
 import { Do, when } from "./parts";
+import { Back } from "./trail";
 
 type State = "WAITING" | "CHECKING" | "HOLDS" | "FAILS" | "UNABLE";
 interface Model {
@@ -59,7 +60,7 @@ export function ModelsPage({ me, at }: { me: Me; at: string }) {
   return (
     <main class="page">
       <Bar me={me} at={at} />
-      <a class="back" href="#/settings">Settings</a>
+      <Back me={me} to="#/settings" />
       <div class="title"><h1>Formal checks</h1></div>
       <p class="lede checks-lede">A formal model describes one rule. Evoker goes through every order in which things can happen, and looks for one that breaks it. It checks again by itself when a model changes.</p>
       {[...places].map(([place, all]) => (

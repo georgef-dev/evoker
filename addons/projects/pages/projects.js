@@ -19,7 +19,7 @@ const render = () => {
 const close = () => { formOpen = 0; newForm = null; render(); document.getElementById("new")?.focus(); };
 async function open() {
   try {
-    newForm = await projectForm((id) => evoker.open(`/project/${id}`), close);
+    newForm = await projectForm((id) => evoker.open(`/project/${id}`, { instead: evoker.path === "/new" }), close);
     formOpen = ++times;
     render();
     newForm.querySelector("input").focus();

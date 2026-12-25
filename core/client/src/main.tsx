@@ -12,6 +12,7 @@ import { AskingAround, QuestionsPage } from "./Questions";
 import { Settings } from "./Settings";
 import { SignIn } from "./SignIn";
 import { wear } from "./themes";
+import { cameFrom, goBack, moved } from "./trail";
 import "./tokens.css";
 import "./base.css";
 import "./controls.css";
@@ -29,8 +30,8 @@ function App() {
   const [at, setAt] = useState(location.hash);
   useEffect(() => {
     const go = () => {
+      moved();
       setAt(location.hash);
-      scrollTo(0, 0);
     };
     addEventListener("hashchange", go);
     return () => removeEventListener("hashchange", go);
@@ -86,7 +87,7 @@ function Screen({ me, renew, there, at }: { me: Me; renew: () => Promise<void>; 
     return (
       <main class="whole">
         <Bar me={me} at={at} />
-        {page ? <Frame key={`${addOn.base}${path}`} addOn={addOn} file={page.page} title={page.title} path={path} within="page" />
+        {page ? <Frame key={`${addOn.base}${path}`} addOn={addOn} file={page.page} title={page.title} path={path} within="page" from={cameFrom(me)} back={(to) => goBack(me, to)} />
           : <p class="lede">There is nothing here. The add-on may be switched off.</p>}
       </main>
     );

@@ -29,7 +29,11 @@
 <h2 id="open">evoker.open and evoker.path</h2>
 <pre data-lang="js" data-title="Example">evoker.open("/project/12");           // opens one of your pages
 const id = evoker.path.split("/")[2]; // "12", on that page</pre>
-<p>A plain link to another page does not work in the frame.</p>
+<p>A plain link to another page does not work in the frame. With <code>evoker.open(path, { instead: true })</code>, nobody comes back to the page it is called from, like a form that is done.</p>
+<h2 id="back">evoker.back and evoker.from</h2>
+<pre data-lang="js" data-title="Example">button.textContent = evoker.from ?? "Projects"; // what the page is called that the person came from
+button.onclick = () =&gt; evoker.back("/");         // goes there</pre>
+<p>People open a page from many places: their home, another page, a notification. If they came from nowhere, <code>evoker.from</code> is <code>undefined</code>, and <code>evoker.back(path)</code> opens your page at that path.</p>
 <h2 id="visit">Links to the internet</h2>
 <p>A plain link to a site, <code>&lt;a href=&quot;https://…&quot;&gt;</code>, opens in a new tab. The first time, Evoker shows the person the whole address and asks. They can choose not to be asked again for that site.</p>
 <pre data-lang="js" data-title="Example">evoker.visit("https://example.com/walks"); // the same, from a button</pre>

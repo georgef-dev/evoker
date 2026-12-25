@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { type AddOn, addFile, askAs, onChange } from "./api";
 import { worn } from "./themes";
+import { openInstead } from "./trail";
 
 export const pageOf = (addOn: AddOn, path: string) => addOn.pages
   .filter((page) => path === page.path || path.startsWith(page.path.endsWith("/") ? page.path : `${page.path}/`))
@@ -41,19 +42,25 @@ function Leave({ addOn, url, close }: { addOn: AddOn; url: URL; close: () => voi
 }
 
 /** `place` is the screen of the core it stands in for, and `broke` hears why it cannot. */
-export function Frame({ addOn, file, title, path = "/", within, place, broke }: {
+export function Frame({ addOn, file, title, path = "/", within, place, broke, from, back }: {
   addOn: AddOn; file: string; title: string; path?: string; within: "card" | "page"; place?: string; broke?: (why: string) => void;
+  from?: string; back?: (to: string) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [leaving, setLeaving] = useState<URL>();
-  const [source] = useState(() => `${addOn.base}${file}#${encodeURIComponent(JSON.stringify({ in: within, path, theme: worn() }))}`);
+  const [source] = useState(() => `${addOn.base}${file}#${encodeURIComponent(JSON.stringify({ in: within, path, from, theme: worn() }))}`);
   useEffect(() => {
     const tell = (what: object) => frame.current?.contentWindow?.postMessage(what, "*");
     const hear = async ({ source, data }: MessageEvent) => {
       if (source !== frame.current?.contentWindow || !data) return;
       if (data.up) clearTimeout(slow);
       if (typeof data.broke === "string") broke?.(data.broke.slice(0, 200));
-      if (typeof data.open === "string") location.hash = `#/add-on/${addOn.name}/${data.open.replace(/^\/+/, "")}`;
+      const page = (path: string) => `#/add-on/${addOn.name}/${path.replace(/^\/+/, "")}`;
+      if (typeof data.open === "string") {
+        if (data.instead && within === "page" && !place) openInstead(page(data.open));
+        else location.hash = page(data.open);
+      }
+      if (typeof data.back === "string") back ? back(page(data.back)) : (location.hash = page(data.back));
       // Only right after a press, so that nothing is opened behind the person's back.
       if (typeof data.visit === "string" && navigator.userActivation?.isActive !== false && URL.canParse(data.visit)) {
         const url = new URL(data.visit);

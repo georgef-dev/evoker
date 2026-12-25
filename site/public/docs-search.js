@@ -24,6 +24,7 @@ window.DOCS = [["Introduction","index.html","","Everything in Evoker is reached 
 ["evoker.ask","screens.html#ask","Cards and pages",""],
 ["evoker.live","screens.html#live","Cards and pages",""],
 ["evoker.open and evoker.path","screens.html#open","Cards and pages",""],
+["evoker.back and evoker.from","screens.html#back","Cards and pages",""],
 ["Links to the internet","screens.html#visit","Cards and pages",""],
 ["The look","screens.html#the-look","Cards and pages",""],
 ["Standing in for a screen","screens.html#standing-in-for-a-screen","Cards and pages",""],

@@ -16,6 +16,7 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 
 ### Fixes
 
+- The link above a page leads back to where you came from, and says where that is. It always led to the same place.
 - Agents commit with the private address GitHub gives you. GitHub refused their changes when you keep your own address private there.
 - When GitHub still refuses a change for that reason, Evoker says so in plain words, and what to do.
 

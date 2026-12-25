@@ -375,12 +375,10 @@ parley: async (n) => {
     await p.says("Waits for your yes");
     await p.run(ON_SCREEN("A question for you"));
     if (pictures) await p.picture(`${pictures}/parley-2.png`);
-    await p.run(PRESS("A question for you"));
     await p.run(ON_SCREEN("a-company/parley?"));
     if (pictures) await p.picture(`${pictures}/parley-question.png`);
     await p.run(PRESS("Yes"));
     await until("it is on GitHub", async () => (await now.send("{ repository(id: 2) { url } }")).repository.url);
-    await p.run("history.back()");
     await p.until("document.querySelector('[data-key=repository] a')?.href === 'https://github.com/a-company/parley'");
     if (pictures) await p.picture(`${pictures}/parley-3.png`);
     const tabs = (await b.addresses()).length;

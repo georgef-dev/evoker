@@ -34,6 +34,8 @@
   const evoker = {
     /** Where the person is within the add-on: "/" or whatever was opened. */
     path: given.path ?? "/",
+    /** What the page is called that the person came from, in Evoker or in the add-on. Nothing if they came from nowhere. */
+    from: given.from,
     /** Asks the API, and gives its data. Throws what went wrong, in words to show. */
     ask: (query, variables) => tell({ ask: { query, variables } }),
     /** Where it stands in for the chat: has the person choose files, and gives `[{ id, name }]` for `say`. */
@@ -60,8 +62,10 @@
       void again();
       return () => lives.delete(again);
     },
-    /** Opens one of the add-on's own pages. */
-    open: (path) => parent.postMessage({ open: String(path) }, "*"),
+    /** Opens one of the add-on's own pages. With `{ instead: true }`, nobody comes back to this one. */
+    open: (path, { instead = false } = {}) => parent.postMessage({ open: String(path), instead }, "*"),
+    /** Goes to where the person came from, or opens the add-on's own page `path` if they came from nowhere. */
+    back: (path = "/") => parent.postMessage({ back: String(path) }, "*"),
     /** Opens an address on the internet in a new tab. A plain link to one does the same. */
     visit: (url) => parent.postMessage({ visit: String(url) }, "*"),
   };
