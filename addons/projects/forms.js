@@ -1,24 +1,51 @@
-// The two forms: for a project, and for an objective.
-const field = (label, input, hint) => make("label", {}, make("span", {}, label), input, hint ? make("span", { className: "meta" }, hint) : null);
+// Fields and forms: for a project, for an objective, and for the parts of them that belong together.
+let fieldNumber = 0;
+// One field: its name and a sentence on the left, or above it when it needs the width.
+const field = (label, input, hint, tall) => {
+  const id = input.id || (input.id = `field-${++fieldNumber}`);
+  const words = make("p", { className: "meta", id: `${id}-hint`, hidden: !hint }, hint ?? "");
+  input.setAttribute("aria-describedby", words.id);
+  const node = make("div", { className: `item${tall ? " tall" : ""}` },
+    make("div", { className: "item-words" }, make("p", {}, make("label", { htmlFor: id }, label)), words),
+    make("div", { className: "item-end" }, input.wrapper ?? input));
+  node.say = (text) => { words.textContent = text; words.hidden = !text; };
+  return node;
+};
 const select = (options, value) => {
   const node = make("select", {}, options.map(([v, text]) => make("option", { value: v }, text)));
   if (value !== undefined && value !== null && options.some(([v]) => v === String(value))) node.value = value;
   return node;
 };
-const form = (fields, save, saveWord, cancel) => {
-  const wrong = make("p", { className: "wrong", role: "alert", hidden: true });
-  const button = make("button", { className: "button solid", type: "submit" }, saveWord);
+const dollars = (cents, more = {}) => {
+  const input = make("input", { type: "text", inputMode: "decimal", autocomplete: "off", value: cents === null ? "" : (cents / 100).toFixed(2), ...more });
+  input.wrapper = make("span", { className: "kept-field" }, make("span", { ariaHidden: "true" }, "$"), input);
+  return input;
+};
+const centsOf = (text) => {
+  const cents = /^\d+([.,]\d{1,2})?$/.test(text.trim()) ? Math.round(Number(text.trim().replace(",", ".")) * 100) : NaN;
+  if (!(cents >= 100 && cents <= 1000000)) throw new Error("Give a limit from $1 to $10000, like 7.50.");
+  return cents;
+};
+const stepper = (label, value, change, least = 1, most = 20) => make("div", { className: "stepper", role: "group", ariaLabel: label },
+  make("button", { type: "button", ariaLabel: "Fewer", disabled: value <= least, onclick: () => change(value - 1) }, "−"), make("output", {}, String(value)),
+  make("button", { type: "button", ariaLabel: "More", disabled: value >= most, onclick: () => change(value + 1) }, "+"));
+
+// A form in a panel, with Cancel and then the button that finishes it.
+const form = (fields, save, saveWord, cancel, isPanel = true) => {
+  const wrong = make("p", { className: "said-line wrong", role: "alert", hidden: true });
+  const finish = make("button", { className: "button solid", type: "submit", "data-main": "2" }, saveWord);
   const node = make("form", {
+    className: isPanel ? "panel" : "",
     onsubmit: async (event) => {
       event.preventDefault();
-      if (button.disabled) return; // Pressed twice.
-      button.disabled = true;
+      if (finish.disabled) return; // Pressed twice.
+      finish.disabled = true;
       wrong.hidden = true;
       try { await save(); } catch (error) { wrong.textContent = error.message; wrong.hidden = false; }
-      button.disabled = false;
+      finish.disabled = false;
     },
-  }, make("div", { className: "fields stack" }, fields), wrong, make("div", { className: "bar" }, button, cancel && make("button", { className: "button", type: "button", onclick: cancel }, "Cancel")));
-  node.submitButton = button;
+  }, fields, wrong, make("div", { className: "panel-foot" }, cancel && button("Cancel", cancel), finish));
+  node.submitButton = finish;
   return node;
 };
 
@@ -34,27 +61,27 @@ const HERE = "~here";
 const OTHER = "~other";
 
 // Asks where a new repository goes and what it is called. Nothing is chosen beforehand: a repository is
-// only ever made where the person said.
+// only ever made where the person said. `projectName` is the field that holds the project's name, or { value }.
 const newPlace = (projectName, before) => {
   const owner = make("select", { required: true });
-  const other = make("input", { placeholder: "The name in its address: github.com/name", maxLength: 39, pattern: "[A-Za-z0-9](-?[A-Za-z0-9])*", title: "Letters, digits and single hyphens" });
+  const other = make("input", { placeholder: "github.com/name", maxLength: 39, pattern: "[A-Za-z0-9](-?[A-Za-z0-9])*", title: "Letters, digits and single hyphens" });
   const name = make("input", { required: true, maxLength: 60, pattern: "[a-z0-9]+(-+[a-z0-9]+)*", title: "Small letters, digits and hyphens", value: before?.name ?? slug(projectName.value) });
-  const hint = make("span", { className: "meta" });
-  const otherField = field("Which organisation", other);
   const again = make("button", { className: "button", type: "button", hidden: true }, "Look again");
-  const node = make("div", { className: "fields stack" },
-    make("label", {}, make("span", {}, "Under which owner"), owner, hint), again, otherField,
-    field("What the repository is called", name));
+  const ownerField = field("Under which owner", owner, " ", true);
+  ownerField.querySelector(".item-end").append(again);
+  const otherField = field("Which organisation", other, "The name in its address.");
+  const nameField = field("What the repository is called", name, null, true);
   let owners = null; // Null when Evoker is not signed in to GitHub.
   let looking = true;
   let problem = null;
+  let usable = true;
   let typed = Boolean(before);
   let earlier = before?.owner;
   name.oninput = () => { typed = true; };
   const follow = () => { if (!typed) name.value = slug(projectName.value); };
-  projectName.addEventListener("input", follow);
+  projectName.addEventListener?.("input", follow);
 
-  const show = () => {
+  const refresh = () => {
     const had = owner.value;
     const options = [["", looking ? "Looking at GitHub…" : "Choose…"],
       ...(owners ? [...owners.map((o) => [o.name, o.own ? `${o.name} (your own account)` : o.name]), [OTHER, "Another organisation…"]] : []),
@@ -67,37 +94,38 @@ const newPlace = (projectName, before) => {
       earlier = null;
     }
     const chosen = owner.value;
-    hint.textContent = chosen === HERE ? "It is not on GitHub then, and has no web address. You can put it there later from Evoker's first screen, under “What you’ve made”."
+    ownerField.say(chosen === HERE ? "It is not on GitHub then, and has no web address. You can put it there later from Evoker's first screen, under “What you’ve made”."
       : looking ? "Finding out which organisations you have."
       : problem ? `GitHub could not be asked: ${problem}`
       : !owners ? "GitHub is not connected to Evoker yet. Sign in to GitHub in Evoker's Settings, in another tab so that what you typed here stays, and then look again. Or keep the repository only in Evoker."
       : chosen ? "It is made on GitHub as a private repository when you press the button."
       : owners.some((o) => !o.own) ? "Nothing is made before you choose."
-      : `GitHub names only your own account${owners.length ? `, ${owners[0].name}` : ""}. If you expected an organisation, choose “Another organisation” and type its name.`;
+      : `GitHub names only your own account${owners.length ? `, ${owners[0].name}` : ""}. If you expected an organisation, choose “Another organisation” and type its name.`);
+    ownerField.hidden = nameField.hidden = !usable;
     again.hidden = looking || Boolean(owners);
-    otherField.hidden = chosen !== OTHER;
-    other.disabled = chosen !== OTHER;
+    otherField.hidden = !usable || chosen !== OTHER;
+    owner.disabled = name.disabled = !usable; // So that a hidden field cannot stop the form.
+    other.disabled = otherField.hidden;
     other.required = chosen === OTHER;
   };
-  owner.onchange = show;
+  owner.onchange = refresh;
 
   const look = async () => {
     [looking, problem] = [true, null];
-    show();
+    refresh();
     try { ({ owners } = await evoker.ask("{ owners { name own } }")); } catch (error) { [owners, problem] = [null, error.message]; }
     looking = false;
-    show();
+    refresh();
   };
   again.onclick = look;
   look();
-  show();
 
   let made = null; // What was made already, if saving failed after it. A second try must not make another one.
   let tried = null;
   return {
-    node,
-    usable: (yes) => { node.hidden = !yes; for (const input of [owner, name, other]) input.disabled = !yes; if (yes) show(); },
-    stop: () => { projectName.removeEventListener("input", follow); },
+    nodes: [ownerField, otherField, nameField],
+    use: (yes) => { usable = yes; refresh(); },
+    stop: () => { projectName.removeEventListener?.("input", follow); },
     // Gives { repository } when it is kept in Evoker, and { place } when it goes on GitHub. The program makes that
     // one, so that it goes on when this page is closed.
     save: async () => {
@@ -121,48 +149,65 @@ const newPlace = (projectName, before) => {
   };
 };
 
-const projectForm = async (project, saved, cancel) => {
-  const [agents, repositories] = await Promise.all([everything("agents", "id name leads retired"), everything("repositories", "id name")]);
-  const usable = agents.filter((a) => !a.retired);
-  const name = make("input", { required: true, maxLength: 80, value: project?.name ?? "" });
-  const about = make("textarea", { rows: 3, value: project?.about ?? "" });
-  const lead = select(usable.map((a) => [a.id, a.name]), project?.lead?.id ?? usable.find((a) => a.leads)?.id);
-  const atOnce = make("input", { type: "number", min: 1, max: 20, step: 1, required: true, value: project?.atOnce ?? 2 });
+// Where the work goes: a new repository, one that is there, or none.
+const whereFields = (project, projectName, repositories) => {
   const coming = project && waitsForPlace(project) ? project.place : null;
-  const place = select([...(coming ? [["coming", `Its new repository, ${coming.owner}/${coming.name}`]] : []), ["new", "A new repository"],
+  const where = select([...(coming ? [["coming", `Its new repository, ${coming.owner}/${coming.name}`]] : []), ["new", "A new repository"],
     ...repositories.map((r) => [r.id, `${r.name} (exists already)`]), ["", "No repository, only answers"]],
   coming ? "coming" : project ? project.repository?.id ?? "" : "new");
-  const fresh = newPlace(name);
-  const showPlace = () => fresh.usable(place.value === "new");
-  place.onchange = showPlace;
-  showPlace();
-  const node = form([
-    field("Name", name),
-    field("What it is about", about, "You can leave this empty."),
-    field("Who leads", lead, "The lead works out the features and checks them."),
-    field("How many things at the same time", atOnce),
-    field("Where the work goes", place),
-    fresh.node,
-  ], async () => {
-    const where = place.value === "new" ? await fresh.save()
-      : place.value === "coming" ? { repository: null, place: coming.id }
-      : { repository: place.value || null, place: null };
-    const id = await putProject(project?.id ?? null, {
-      name: name.value.trim(), about: about.value.trim() || null, lead: lead.value, atOnce: Number(atOnce.value), ...where,
-      paused: project?.paused ?? false, removed: false,
-    });
-    fresh.stop();
-    await saved(id);
-  }, project ? "Save" : "Make project", () => { fresh.stop(); cancel(); });
+  const fresh = newPlace(projectName);
+  const refresh = () => fresh.use(where.value === "new");
+  where.onchange = refresh;
+  refresh();
+  return {
+    nodes: [field("Where the work goes", where, "Agents build in a repository. Without one they can only answer.", true), ...fresh.nodes],
+    where,
+    stop: fresh.stop,
+    save: async () => (where.value === "new" ? fresh.save() : where.value === "coming" ? { repository: null, place: coming.id } : { repository: where.value || null, place: null }),
+  };
+};
+const whereForm = async (project, save, cancel) => {
+  const its = whereFields(project, { value: project.name }, await everything("repositories", "id name"));
+  const node = form(its.nodes, async () => save(await its.save()), "", cancel, false);
+  const word = () => { node.submitButton.textContent = its.where.value === "new" ? "Make repository" : "Use this"; };
+  its.where.addEventListener("change", word);
+  word();
   return node;
 };
 
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+// A new project. Only its name and the owner must be given. The rest is filled in.
+const projectForm = async (saved, cancel) => {
+  const [agents, repositories] = await Promise.all([everything("agents", "id name leads retired"), everything("repositories", "id name")]);
+  const usable = agents.filter((a) => !a.retired);
+  const name = make("input", { required: true, maxLength: 80 });
+  const about = make("textarea", { rows: 2 });
+  const lead = select(usable.map((a) => [a.id, a.name]), usable.find((a) => a.leads)?.id);
+  const where = whereFields(null, name, repositories);
+  let atOnce = 2;
+  const steps = make("div");
+  const more = unfold(undefined, "Who leads, and how much at once", " ");
+  const refresh = () => {
+    inside(steps, make("div", {}, stepper("At the same time", atOnce, (n) => { atOnce = n; refresh(); })));
+    more.querySelector(".meta").textContent = facts(lead.selectedOptions[0] ? `${lead.selectedOptions[0].text} leads` : "Nobody leads", `${count(atOnce, "thing")} at the same time`);
+  };
+  lead.onchange = refresh;
+  refresh();
+  more.append(make("div", { className: "inside" }, field("Who leads", lead, "The lead works out the features and checks them."), atOnceItem(steps)));
+  return form([
+    field("Name", name, null, true),
+    field("What it is about", about, "The lead and the agents read this. You can leave it empty.", true),
+    ...where.nodes, more,
+  ], async () => {
+    const id = await putProject(null, { name: name.value.trim(), about: about.value.trim() || null, lead: lead.value || null, atOnce, ...await where.save(), paused: false, removed: false });
+    where.stop();
+    await saved(id);
+  }, "Make project", () => { where.stop(); cancel(); });
+};
+const atOnceItem = (control) => make("div", { className: "item" }, make("div", { className: "item-words" }, make("p", {}, "At the same time"),
+  make("p", { className: "meta" }, "How many things agents may do at once in this project.")), make("div", { className: "item-end" }, control));
 
-const objectiveForm = async (projectId, objective, others, saved, cancel) => {
-  const repositories = await everything("repositories", "id name");
-  const text = make("textarea", { rows: 3, required: true, value: objective?.text ?? "" });
-  const limit = make("input", { type: "number", min: 1, max: 10000, step: "0.01", required: true, value: ((objective?.limitCents ?? 1000) / 100).toFixed(2) });
+// When an objective starts. `others` are those it can follow.
+const whenFields = (objective, others, repositories, changed) => {
   const starts = select([["once", "Once, right away"], ["schedule", "Again and again, on a schedule"],
     ...(others.length ? [["after", "Each time another objective is met"]] : []),
     ...(repositories.length ? [["repository", "Each time a repository changes"]] : [])], objective?.starts);
@@ -171,47 +216,70 @@ const objectiveForm = async (projectId, objective, others, saved, cancel) => {
   const minute = make("input", { type: "number", min: 0, max: 59, step: 1, required: true, value: Number((objective?.time ?? "09:00").split(":")[1]) });
   const weekday = select([1, 2, 3, 4, 5, 6, 0].map((d) => [String(d), DAYS[d]]), objective?.every === "week" ? objective.day : 1);
   const date = make("input", { type: "number", min: 1, max: 28, step: 1, required: true, value: objective?.every === "month" ? objective.day : 1 });
-  const after = select(others.map((o) => [o.id, o.text.slice(0, 60)]), objective?.after?.id);
+  const after = select(others.map((o) => [o.id, nameOf(o)]), objective?.after?.id);
   const repository = select(repositories.map((r) => [r.id, r.name]), objective?.repository?.id);
   const zone = objective?.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const fields = {
     every: field("How often", every), weekday: field("On", weekday), date: field("On day of the month", date),
-    time: field("At", time, `Time in ${zone}`), minute: field("Minutes past the hour", minute),
-    after: field("After", after), repository: field("Which repository", repository, "Changes made by projects themselves do not count."),
+    time: field("At", time, `Time in ${zone}.`), minute: field("Minutes past the hour", minute),
+    after: field("After", after, null, true), repository: field("Which repository", repository, "Changes made by projects themselves do not count.", true),
   };
-  const limitHint = make("span", { className: "meta" });
-  const node = form([field("What should be reached", text), field("When", starts), ...Object.values(fields),
-    make("label", {}, make("span", {}, "Limit in dollars"), limit, limitHint)], async () => {
-    const kind = starts.value;
-    if (kind === "after") {
-      for (let id = after.value; id;) {
-        if (id === objective?.id) throw new Error("These objectives would start each other forever. Choose another one.");
-        const o = others.find((x) => x.id === id);
-        id = o?.starts === "after" ? o.after?.id : null;
-      }
-    }
-    const scheduled = kind === "schedule";
-    await saved(await putObjective(objective?.id ?? null, {
-      project: projectId, text: text.value.trim(), limitCents: Math.round(Number(limit.value) * 100), removed: false, starts: kind,
-      every: scheduled ? every.value : null,
-      time: !scheduled ? null : every.value === "hour" ? `00:${minute.value.padStart(2, "0")}` : time.value,
-      day: !scheduled ? null : every.value === "week" ? Number(weekday.value) : every.value === "month" ? Number(date.value) : null,
-      zone: scheduled ? zone : null,
-      after: kind === "after" ? after.value : null, repository: kind === "repository" ? repository.value : null,
-    }));
-  }, "Save", cancel);
-  const show = () => {
+  const refresh = () => {
     const scheduled = starts.value === "schedule";
     const shown = { every: scheduled, weekday: scheduled && every.value === "week", date: scheduled && every.value === "month",
       time: scheduled && every.value !== "hour", minute: scheduled && every.value === "hour", after: starts.value === "after", repository: starts.value === "repository" };
-    for (const [name, label] of Object.entries(fields)) {
-      label.hidden = !shown[name];
-      label.querySelector("input, select").disabled = !shown[name]; // So that a hidden field cannot stop the form.
+    for (const [name, node] of Object.entries(fields)) {
+      node.hidden = !shown[name];
+      node.querySelector("input, select").disabled = !shown[name]; // So that a hidden field cannot stop the form.
     }
-    limitHint.textContent = starts.value === "once" ? "The most that all work on it may cost." : "The most that all work on it may cost, each time.";
-    node.submitButton.textContent = objective ? "Save" : starts.value === "once" ? "Add and start" : "Add";
+    changed(starts.value);
   };
-  starts.onchange = every.onchange = show;
-  show();
+  starts.onchange = every.onchange = refresh;
+  return {
+    nodes: [field("When", starts, null, true), ...Object.values(fields)],
+    refresh,
+    value: () => {
+      const kind = starts.value;
+      if (kind === "after") {
+        for (let id = after.value; id;) {
+          if (id === objective?.id) throw new Error("These objectives would start each other forever. Choose another one.");
+          const o = others.find((x) => x.id === id);
+          id = o?.starts === "after" ? o.after?.id : null;
+        }
+      }
+      const scheduled = kind === "schedule";
+      return {
+        starts: kind, every: scheduled ? every.value : null,
+        time: !scheduled ? null : every.value === "hour" ? `00:${minute.value.padStart(2, "0")}` : time.value,
+        day: !scheduled ? null : every.value === "week" ? Number(weekday.value) : every.value === "month" ? Number(date.value) : null,
+        zone: scheduled ? zone : null,
+        after: kind === "after" ? after.value : null, repository: kind === "repository" ? repository.value : null,
+      };
+    },
+  };
+};
+// Its parts belong together, and it can start work. So this is not kept until the person presses the button.
+const whenForm = async (objective, begun, others, save, cancel) => {
+  let node;
+  const when = whenFields(objective, others, await everything("repositories", "id name"), (kind) => { if (node) node.submitButton.textContent = kind === "once" && !begun ? "Use this and start" : "Use this"; });
+  node = form(when.nodes, () => save(when.value()), "Use this", cancel, false);
+  when.refresh();
+  return node;
+};
+
+const objectiveForm = async (projectId, others, saved, cancel) => {
+  const text = make("textarea", { rows: 3, required: true });
+  const limit = dollars(1000, { required: true });
+  const limitField = field("Limit in dollars", limit, " ");
+  let node;
+  const when = whenFields(null, others, await everything("repositories", "id name"), (kind) => {
+    limitField.say(kind === "once" ? "The most that all work on it may cost." : "The most that all work on it may cost, each time.");
+    if (node) node.submitButton.textContent = kind === "once" ? "Add and start" : "Add";
+  });
+  node = form([field("What should be reached", text, "The lead works out the features for it.", true), ...when.nodes, limitField], async () => {
+    await putObjective(null, { project: projectId, text: text.value.trim(), limitCents: centsOf(limit.value), removed: false, ...when.value() });
+    await saved();
+  }, "Add", cancel);
+  when.refresh();
   return node;
 };

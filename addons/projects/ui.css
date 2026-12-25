@@ -1,34 +1,32 @@
-* { box-sizing: border-box; }
-body { overflow-wrap: anywhere; }
-.rows { list-style: none; margin: 0; padding: 0; }
-.grow { flex: 1; min-width: 0; }
-.name { display: block; }
-button.project { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--tap); padding: var(--space-2) 0;
-  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.project .meta { display: block; margin: 0; }
-.dot { margin: 0; }
-.bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
-.stack { display: grid; gap: var(--space-4); }
-.stack > * { min-width: 0; margin: 0; }
-.objective { display: grid; gap: var(--space-3); }
-.objective > * { min-width: 0; margin: 0; }
-html[data-in] .objective h2, .objective h2 { font-size: var(--text-l); margin: 0; white-space: pre-wrap; }
-.state { display: flex; align-items: center; gap: var(--space-2); }
-.text { white-space: pre-wrap; margin: 0; }
-.feature { border-top: 1px solid var(--line); }
-.feature summary { display: flex; align-items: center; gap: var(--space-3); min-height: var(--tap); padding: var(--space-2) 0; cursor: pointer; list-style: none; }
-.feature summary::-webkit-details-marker { display: none; }
-.feature .text { padding: 0 0 var(--space-3); }
-.feature .meta { flex: none; }
-form { display: grid; gap: var(--space-4); }
-form input, form select, form textarea { width: 100%; min-width: 0; min-height: var(--tap); }
-.fields label { display: grid; gap: var(--space-1); }
-[hidden] { display: none !important; }
-form textarea { min-height: 6rem; }
-form h2, .place h2, html[data-in] .place h2 { font-size: var(--text-l); margin: 0; }
-.place { display: grid; gap: var(--space-3); }
-.place > * { min-width: 0; margin: 0; }
-.objective .rows p { margin: 0; }
-.outcomes { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); }
-.fields > button { justify-self: start; }
-.fields.stack .fields.stack { gap: var(--space-4); }
+/* Only what Evoker's own style sheet does not have. */
+.title { flex-wrap: wrap; }
+.title h1 { overflow-wrap: anywhere; min-width: 0; flex: 1 1 12rem; }
+.stands { margin-top: var(--space-2); }
+.item-words .meter-bar + .meta { margin-top: var(--space-2); }
+.panel-head .meter-bar { display: block; max-width: 20rem; margin-bottom: var(--space-1); }
+.short { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+details[open] > summary .short { display: none !important; }
+.item-end select, .item-end input { max-width: 100%; }
+.item.tall { justify-content: stretch; }
+.item.tall .item-end > :is(input, textarea) { flex: 1; width: 100%; }
+.need-box .panel { margin-top: var(--space-3); }
+.need-box > * + :is(p, .markdown) { margin-top: var(--space-2); }
+.need-box .buttons { align-items: center; }
+.panel > .need-box, .inside > .need-box { margin: var(--space-3) var(--space-4) var(--space-4); }
+/* What unfolds in a panel can hold items of its own. */
+.inside > :not(.said-line, .need-box) { border-top: 1px solid var(--line); }
+.inside > .item-more { padding-top: var(--space-3); }
+.inside details > .item-more { border-top: 0; }
+.inside .inside { margin-left: var(--space-4); border-left: 1px solid var(--line); }
+form > .item:not([hidden]) ~ .item { border-top: 1px solid var(--line); }
+form > .panel-foot { border-top: 1px solid var(--line); }
+.group > [data-key] > .panel { margin-top: var(--space-3); }
+.item-more > .meta:not(:first-child) { margin-top: var(--space-5); }
+.item-more > .meta + .markdown { margin-top: var(--space-1); }
+.group > .panel + .panel { margin-top: var(--space-4); }
+.group > .need-box + .need-box { margin-top: var(--space-4); }
+.said-line:not(.wrong, :has(.check, .wrong)) { height: 0; margin: 0 !important; overflow: hidden; }
+.need-box > .said-line, [data-key="said"] > .said-line { padding: 0; }
+.said-line.wrong { padding-block: 0 var(--space-3); }
+[data-in="card"] .title { min-height: 0; margin-bottom: var(--space-1); }
+[data-in="card"] .item { min-height: 56px; }

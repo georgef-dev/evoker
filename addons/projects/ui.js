@@ -1,40 +1,173 @@
 // What the pages and the card share.
+
+// ---- Elements. A page is described anew each time something changed, and `show` brings what is on the screen
+// in line with that. So what is open stays open, and a field somebody types in is left alone.
 const make = (tag, props = {}, ...children) => {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(props)) {
-    if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    if (value === undefined || value === null) continue;
+    if (name === "key") node.dataset.key = value;
     else if (name in node && name !== "list") node[name] = value;
     else node.setAttribute(name, value);
   }
-  node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  node.append(...children.flat(3).filter((c) => c !== null && c !== undefined && c !== false));
+  if (tag === "select" && props.value !== undefined && props.value !== null) node.value = props.value;
   return node;
 };
-const money = (cents) => `$${(cents / 100).toFixed(2)}`;
-const ended = (work) => ["DONE", "FAILED", "STOPPED"].includes(work.state);
-const day = (time) => new Date(time).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const works = (run) => (run ? [...run.leading, ...run.features.map((f) => f.work)].filter(Boolean) : []);
-const asking = (run) => works(run).some((w) => w.state === "ASKING");
-const going = (run) => works(run).some((w) => !ended(w));
-const doneOf = (run) => `${run.features.filter((f) => f.work?.state === "DONE").length} of ${run.features.length} features done`;
-const dot = (kind) => make("span", { className: `dot ${kind}`, ariaHidden: "true" });
-
-// Where a run stands, in words, and the dot that goes with it.
-const standing = (run, paused) => {
-  if (!run) return paused ? ["Paused", ""] : ["Not started yet", ""];
-  if (asking(run)) return ["Waits for your answer in Evoker", "need"];
-  if (run.state === "met") return ["Done", ""];
-  if (run.state === "unmet") return ["Ended, but not met", "need"];
-  if (run.state === "limit") return ["Stopped: the limit is reached", "need"];
-  if (run.state === "failed") return ["Failed", "need"];
-  if (run.problem) return ["Could not start", "need"];
-  if (paused && !going(run)) return ["Paused", ""];
-  const lead = run.leading.at(-1);
-  if (lead && !ended(lead)) return [run.leading.length === 1 ? "The lead is planning" : "The lead is checking", "live"];
-  return going(run) ? ["Being worked on", "live"] : ["Waits for its turn", ""];
+// Something with a life of its own, like a form. It is made once, and then stays until it is no longer asked for.
+const own = (key, fill) => {
+  const node = make("div", { key });
+  node.fill = fill;
+  return node;
 };
+const HANDLERS = ["onclick", "onchange", "oninput", "onsubmit", "onkeydown"];
+const become = (here, wanted) => {
+  if (here.nodeType !== 1) { if (here.nodeValue !== wanted.nodeValue) here.nodeValue = wanted.nodeValue; return; }
+  if (wanted.fill) return;
+  for (const { name } of [...here.attributes]) if (!wanted.hasAttribute(name) && name !== "open") here.removeAttribute(name);
+  for (const { name, value } of wanted.attributes) if (name !== "open" && here.getAttribute(name) !== value) here.setAttribute(name, value);
+  for (const name of HANDLERS) here[name] = wanted[name];
+  if (here.tagName !== "TEXTAREA") inside(here, wanted);
+  if ("value" in wanted && /^(INPUT|TEXTAREA|SELECT)$/.test(here.tagName) && here !== document.activeElement && here.value !== wanted.value) here.value = wanted.value;
+};
+const place = (parent, node, before) => (node.isConnected && parent.moveBefore ? parent.moveBefore(node, before) : parent.insertBefore(node, before));
+const inside = (here, wanted) => {
+  const keys = new Set([...wanted.children].map((c) => c.dataset.key).filter(Boolean));
+  for (const old of [...here.children]) if (old.dataset.key && !keys.has(old.dataset.key)) old.remove();
+  const keyed = new Map([...here.children].filter((c) => c.dataset.key).map((c) => [c.dataset.key, c]));
+  let at = here.firstChild;
+  for (const next of [...wanted.childNodes]) {
+    const key = next.dataset?.key;
+    const old = key ? keyed.get(key) : at;
+    if (old && old.nodeName === next.nodeName && old.dataset?.key === key) {
+      if (old === at) at = at.nextSibling; else place(here, old, at);
+      become(old, next);
+    } else {
+      if (next.fill) next.append(next.fill());
+      for (const n of next.querySelectorAll?.("[data-key]") ?? []) if (n.fill) n.append(n.fill());
+      for (const n of [next, ...next.querySelectorAll?.("details") ?? []]) if (n.tagName === "DETAILS" && wasOpen.get(n.dataset.key)) n.open = true;
+      here.insertBefore(next, at);
+    }
+  }
+  while (at) { const after = at.nextSibling; at.remove(); at = after; }
+};
+// At most one solid button is on the screen: that of what the person is doing, or else of the first thing that waits.
+const wasOpen = new Map(); // What is unfolded, by its key, for when it moves to another part of the page.
+let [showing, later] = [false, null];
+const show = (...nodes) => {
+  if (showing) { later = nodes; return; } // Taking a field away can keep what was typed in it, and that shows again.
+  showing = true;
+  try {
+    for (const d of document.querySelectorAll("details[data-key]")) wasOpen.set(d.dataset.key, d.open);
+    inside(document.body, make("div", {}, ...nodes));
+  } finally { showing = false; }
+  if (later) { const next = later; later = null; return show(...next); }
+  const mains = [...document.querySelectorAll("[data-main]")].filter((b) => b.checkVisibility());
+  const first = mains.reduce((a, b) => (a && Number(a.dataset.main) >= Number(b.dataset.main) ? a : b), null);
+  for (const b of mains) b.classList.toggle("solid", b === first);
+};
+
+const dot = (kind) => make("span", { className: `dot ${kind}`.trim(), ariaHidden: "true" });
+const button = (word, onclick, more = {}) => make("button", { className: "button", type: "button", onclick, ...more }, word);
+const small = (word, onclick, more = {}) => button(word, onclick, { className: "text-control", ...more });
+const facts = (...words) => words.filter(Boolean).join(" · ");
+const unfold = (key, title, meta, ...more) => make("details", { key }, make("summary", { className: "item" }, make("span", { className: "item-words" },
+  make("span", {}, title), meta ? make("span", { className: "meta" }, meta) : null)), ...more);
+
+// ---- Words
+const money = (cents) => `$${(cents / 100).toFixed(2)}`;
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const day = (time) => (new Date(time).toDateString() === new Date().toDateString() ? `today at ${new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+  : new Date(time).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }));
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+// ---- How things stand
+const ended = (work) => ["DONE", "FAILED", "STOPPED"].includes(work.state);
+const works = (run) => (run ? [...run.leading, ...run.features.map((f) => f.work)].filter(Boolean) : []);
+const asking = (run) => works(run).filter((w) => w.state === "ASKING");
+const going = (run) => works(run).some((w) => !ended(w));
+const isDone = (f) => f.work?.state === "DONE";
+const spentOn = (run) => (run ? works(run).reduce((a, w) => a + w.spentCents, run.beforeCents) : 0);
 
 // Its new repository is not there yet, and until then its work waits.
 const waitsForPlace = (project) => Boolean(project.place && !project.repository);
+const making = (project) => waitsForPlace(project) && !["failed", "unsure"].includes(project.place.state);
+const lostTrigger = (o) => (o.starts === "after" && (!o.after || o.after.removed)) || (o.starts === "repository" && !o.repository);
+
+// Where an objective stands, in words, and the dot that goes with it.
+const standing = (project, o, track) => {
+  const run = track?.run;
+  if (asking(run).length) return ["Asks you something", "need"];
+  if (run?.state === "limit") return ["The money is used up", "need"];
+  if (run?.state === "unmet") return ["Ended, but not met", "need"];
+  if (run?.state === "failed") return ["Failed", "need"];
+  if (run?.state === "going" && run.problem) return ["Could not start", "need"];
+  if (lostTrigger(o)) return ["Does not know when to start", "need"];
+  if (run?.state === "met") return ["Done", ""];
+  if (going(run)) {
+    const lead = run.leading.at(-1);
+    if (lead && !ended(lead)) return [run.leading.length === 1 ? "The lead is planning" : "The lead is checking", "live"];
+    return ["Being worked on", "live"];
+  }
+  if (project.paused) return ["Paused", ""];
+  if (waitsForPlace(project)) return ["Waits for the repository", ""];
+  if (run) return ["Waits for its turn", ""];
+  return [o.starts === "once" ? "Starts in a moment" : o.starts === "schedule" ? "Waits for its time" : o.starts === "after" ? "Waits for another objective" : "Waits for a change", ""];
+};
+
+// All that waits for the person, the most pressing first.
+const needsOf = (project, tracks) => {
+  const needs = [];
+  if (waitsForPlace(project) && !making(project)) needs.push({ kind: "place", word: project.place.state === "unsure" ? "Not clear whether the repository was made" : "The repository was not made" });
+  for (const track of tracks) {
+    const [word, dotted] = standing(project, track.objective, track);
+    if (dotted === "need") needs.push({ kind: word, word, track });
+  }
+  if (project.repository?.problem) needs.push({ kind: "repository", word: "Changes do not get to GitHub" });
+  return needs.sort((a, b) => (b.kind === "Asks you something") - (a.kind === "Asks you something"));
+};
+
+// How far it is. What the lead no longer needed for an objective that is met does not count.
+const progress = (tracks) => {
+  let [done, total] = [0, 0];
+  for (const { run } of tracks) if (run) {
+    const n = run.features.filter(isDone).length;
+    done += n;
+    total += run.state === "met" ? n : run.features.length;
+  }
+  return { done, total, words: !total ? null : done === total ? `${count(total, "feature")} done` : `${done} of ${total} features done` };
+};
+const meter = ({ done, total }) => (total && done < total ? make("span", { className: "meter-bar", ariaHidden: "true" }, make("span", { style: `width: ${Math.round((done / total) * 100)}%` })) : null);
+
+// What a whole project does.
+const stands = (project, tracks) => {
+  const needs = needsOf(project, tracks);
+  if (needs.length) return [needs.length === 1 ? needs[0].word : `${needs.length} things need you`, "need"];
+  if (tracks.some((t) => going(t.run))) {
+    if (project.paused) return ["Paused, but what runs is finished first", "live"];
+    const live = tracks.filter((t) => going(t.run));
+    return live.length === 1 ? standing(project, live[0].objective, live[0]) : ["Being worked on", "live"];
+  }
+  if (project.paused) return ["Paused", ""];
+  if (making(project)) return ["Its repository is being made", "live"];
+  if (!tracks.length) return ["No objectives yet", ""];
+  const idle = tracks.filter((t) => t.run?.state !== "met");
+  if (idle.length) {
+    const words = idle.map((t) => standing(project, t.objective, t)[0]);
+    const turn = words.find((w) => ["Waits for its turn", "Starts in a moment"].includes(w));
+    if (turn) return [turn, ""];
+  }
+  const next = tracks.map((t) => t.nextAt).filter(Boolean).sort()[0];
+  if (next) return [`${idle.length ? "Starts" : "Done for now, next"} ${day(next)}`, ""];
+  return [idle.length ? standing(project, idle[0].objective, idle[0])[0] : "Done", ""];
+};
+
+// The newest thing it can tell: how an objective ended, or else a feature that got done.
+const latest = (tracks) => {
+  const newest = (list) => list.sort((a, b) => Date.parse(b.at ?? 0) - Date.parse(a.at ?? 0))[0] ?? null;
+  return newest(tracks.flatMap((t) => [t.run, ...t.earlier].filter((r) => r?.summary).map((r) => ({ text: r.summary, at: r.endedAt ?? r.startedAt, track: t }))))
+    ?? newest(tracks.flatMap((t) => (t.run?.features ?? []).filter(isDone).map((f) => ({ text: `${f.title} is done`, at: f.work.endedAt, feature: true }))));
+};
 
 // ---- Links to other sites. Evoker opens them in a new tab.
 const canOpen = (url) => {
@@ -43,21 +176,12 @@ const canOpen = (url) => {
     return /^https?:$/.test(protocol) && !/^(localhost|.*\.localhost|127\..*|0\.0\.0\.0|\[::1?\])$/i.test(hostname);
   } catch { return false; }
 };
-const link = (url, text = url.replace(/^https?:\/\//, "").replace(/\/$/, "")) => make(canOpen(url) ? "a" : "span", canOpen(url) ? { href: url, title: url } : {}, text);
-// Text of an agent, with the addresses in it as links.
-const withLinks = (text) => {
-  const parts = [];
-  let last = 0;
-  for (const m of text.matchAll(/https?:\/\/[^\s<>"'`)\]*]+/g)) {
-    const url = m[0].replace(/[.,;:!?]+$/, "");
-    if (!canOpen(url)) continue;
-    parts.push(text.slice(last, m.index), link(url, url));
-    last = m.index + url.length;
-  }
-  return [...parts, text.slice(last)];
-};
+const bare = (url) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+const link = (url, text = bare(url)) => make(canOpen(url) ? "a" : "span", canOpen(url) ? { href: url, title: url } : {}, text);
 
-// Every page of a list. Only small lists are read this way.
+// ---- Reading
+
+// Every page of a list, once.
 const everything = async (list, fields) => {
   const found = [];
   for (let after = null; ;) {
@@ -66,30 +190,71 @@ const everything = async (list, fields) => {
     if (!(after = page.next)) return found;
   }
 };
-
-const OVERVIEW = `{
-  projects_projects(first: 50) { nodes { id name paused removed place { id state } repository { id } } }
-  projects_tracks(first: 50) { nodes { objective { id removed project { id } }
-    run { state problem leading { id state } features { work { id state } } } } }
-}`;
-
-// The list of projects, for the page and the card.
-const showProjects = (list, { projects_projects, projects_tracks }) => {
-  const projects = projects_projects.nodes.filter((p) => !p.removed);
-  list.replaceChildren(...projects.map((p) => {
-    const runs = projects_tracks.nodes.filter((t) => t.objective?.project?.id === p.id && !t.objective.removed).map((t) => t.run);
-    const all = runs.filter(Boolean).flatMap((r) => r.features);
-    const waits = waitsForPlace(p);
-    const making = waits && ["wanted", "again", "making", "made"].includes(p.place.state);
-    const need = (waits && !making) || runs.some((r) => standing(r, p.paused)[1] === "need");
-    const live = runs.some(going);
-    const words = [
-      making ? "Its repository is being made" : need ? "Needs a look" : live ? "Being worked on" : p.paused ? "Paused" : null,
-      runs.length ? `${runs.length} ${runs.length === 1 ? "objective" : "objectives"}` : "No objectives yet",
-      all.length ? `${all.filter((f) => f.work?.state === "DONE").length} of ${all.length} features done` : null,
-    ].filter(Boolean).join(" · ");
-    return make("li", {}, make("button", { type: "button", className: "row project", onclick: () => evoker.open(`/project/${p.id}`) },
-      dot(need ? "need" : live ? "live" : ""), make("span", { className: "grow" }, make("span", { className: "name" }, p.name), make("span", { className: "meta" }, words))));
-  }));
-  return projects.length;
+// Every page of a list, and again whenever something in it is different.
+const liveList = (list, fields, first, shown, failed) => {
+  const pages = [];
+  const from = (i, after) => {
+    if (pages[i] && pages[i].after === after) return;
+    for (const p of pages.splice(i)) p.stop();
+    const page = { after, nodes: null };
+    pages[i] = page;
+    page.stop = evoker.live(`query($after: ID) { page: ${list}(first: ${first}, after: $after) { nodes { ${fields} } next } }`, { after }, ({ page: { nodes, next } }) => {
+      if (pages[i] !== page) return;
+      page.nodes = nodes;
+      if (next) from(i + 1, next); else for (const p of pages.splice(i + 1)) p.stop();
+      if (pages.every((p) => p.nodes)) shown(pages.flatMap((p) => p.nodes));
+    }, failed);
+  };
+  from(0, null);
 };
+
+// What each project cost: all work ever started for it. Runs are not enough, as only the newest are kept. Work that
+// ended costs no more, so what is older than all that still goes is added up once.
+const settled = { upTo: 0, spent: new Map() };
+const spending = async () => {
+  const found = [];
+  for (let after = null; ;) {
+    const { page } = await evoker.ask("query($after: ID) { page: allWork(first: 100, after: $after) { nodes { id state spentCents partOf { id } about { ... on projects_Project { id } } } next } }", { after });
+    const fresh = page.nodes.filter((w) => w && Number(w.id) > settled.upTo);
+    found.push(...fresh);
+    if (!(after = page.next) || fresh.length < page.nodes.length) break;
+  }
+  const add = (map, w) => { if (w.about?.id && !w.partOf) map.set(w.about.id, (map.get(w.about.id) ?? 0) + w.spentCents); };
+  const all = new Map();
+  let still = true;
+  for (const w of found.sort((a, b) => a.id - b.id)) {
+    if (Number(w.id) <= settled.upTo) continue;
+    if ((still &&= ended(w))) { add(settled.spent, w); settled.upTo = Number(w.id); } else add(all, w);
+  }
+  for (const [id, cents] of settled.spent) all.set(id, (all.get(id) ?? 0) + cents);
+  return all;
+};
+
+// All projects, for the list and the card. `shown` gets them with those that need the person first, then what runs.
+const overview = (shown, failed) => {
+  let [projects, tracks, spent] = [null, null, new Map()];
+  let asked = 0;
+  const tell = async () => {
+    if (!projects || !tracks) return;
+    const mine = ++asked;
+    try { const now = await spending(); if (mine !== asked) return; spent = now; } catch (error) { failed(error); }
+    const rank = { need: 0, live: 1 };
+    shown(projects.filter((p) => !p.removed).map((p) => {
+      const its = tracks.filter((t) => t.objective?.project?.id === p.id && !t.objective.removed).reverse();
+      const [word, kind] = stands(p, its);
+      return { ...p, word, kind, objectives: its.length, far: progress(its), last: latest(its), spent: spent.get(p.id) ?? 0 };
+    }).sort((a, b) => (rank[a.kind] ?? 2) - (rank[b.kind] ?? 2)));
+  };
+  liveList("projects_projects", "id name paused removed place { id state } repository { id problem }", 50, (x) => { projects = x; tell(); }, failed);
+  liveList("projects_tracks", `id nextAt objective { id removed starts after { id removed } repository { id } project { id } }
+    run { id state problem summary startedAt endedAt beforeCents leading { id state spentCents } features { id title work { id state endedAt spentCents } } }
+    earlier { id summary startedAt endedAt }`, 10, (x) => { tracks = x; tell(); }, failed);
+};
+
+const projectItem = (p, onCard, short) => make("button", { type: "button", className: "item", key: `project-${p.id}`, onclick: () => evoker.open(`/project/${p.id}`) },
+  make("span", { className: "item-words" },
+    make("span", {}, p.name),
+    make("span", { className: "meta" }, dot(p.kind), facts(p.word, p.far.words, !onCard && p.objectives > 1 && count(p.objectives, "objective"), onCard && `${money(p.spent)} spent`)),
+    short ? null : meter(p.far),
+    p.last && !short ? make("span", { className: "meta short" }, `Latest: ${glance(p.last.text, 200)}`) : null),
+  onCard ? null : make("span", { className: "item-end meta" }, `${money(p.spent)} spent`));

@@ -29,7 +29,7 @@ main() {
   say "Getting Evoker for $system on $kind"
   get "$from/$file" "$made/$file"
   get "$from/SHA256SUMS" "$made/SHA256SUMS"
-  is_whole "$made" "$file" || stop "what came is not what was released. Nothing was installed"
+  is_whole "$made" "$file" || stop "what came is not what was released"
   tar -xzf "$made/$file" -C "$made"
 
   mkdir -p "$prefix/bin" "$prefix/share/evoker"

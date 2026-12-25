@@ -1,269 +1,418 @@
-const get = (id) => document.getElementById(id);
+// The page of one project: what needs the person, what goes on, what came out, and then the rest, folded away.
 const projectId = evoker.path.split("/")[2];
-const tell = (error) => { get("wrong").textContent = error?.message ?? ""; get("wrong").hidden = !error; };
-const doing = (action) => async (event) => {
-  const button = event.currentTarget;
-  button.disabled = true;
-  tell(null);
-  try { await action(); } catch (error) { tell(error); }
-  button.disabled = false;
-};
-// Removing takes two presses.
-const removing = (word, sure, action) => {
-  const button = make("button", { className: "button", type: "button" }, word);
-  button.onclick = () => {
-    button.textContent = sure;
-    button.onclick = doing(action);
-    setTimeout(() => { button.textContent = word; button.onclick = null; button.replaceWith(removing(word, sure, action)); }, 5000);
-  };
-  return button;
-};
+const get = (id) => document.getElementById(id);
 
-let project = null;
-const panels = new Map(); // One for each objective, by its id.
+let project; // Null when it is gone.
+let objectives = [];
+let trackIds = [];
+const tracks = new Map(); // What is known of each objective, by its id.
+const lives = new Map();
+let agents = [];
+let spent = null;
+let wrong = null;
+let open = null; // The form that is open: { kind, id, node, key }.
+let removing = null; // What it asks about before removing it: "project" or the id of an objective.
+const said = new Map(); // What was just kept, or could not be, by the name of the setting: { typed, word, wrong }.
+let times = 0;
+const placed = new Map(); // Whether each objective is among what goes on now.
+const ready = { objectives: false, tracks: false, all: false };
 
+// ---- Changing things
+
+// One after the other, each from how it is by then. So two quick changes do not undo each other.
+let line = Promise.resolve();
+const inLine = (action) => { const mine = line.then(action); line = mine.catch(() => {}); return mine; };
+
+const REPOSITORY = "id name url sends problem";
 const OBJECTIVE = "id text limitCents removed starts every time day zone project { id } after { id text removed } repository { id name }";
-const objectiveInput = (o, changes) => ({
-  project: projectId, text: o.text, limitCents: o.limitCents, removed: o.removed, starts: o.starts, every: o.every, time: o.time, day: o.day, zone: o.zone,
-  after: o.after?.id ?? null, repository: o.repository?.id ?? null, ...changes,
+const changeProject = (changes) => inLine(async () => {
+  const { it: p } = await evoker.ask("query($id: ID!) { it: projects_project(id: $id) { name about atOnce paused removed lead { id } repository { id } place { id } } }", { id: projectId });
+  if (!p || p.removed) throw new Error("This project is gone.");
+  await putProject(projectId, { name: p.name, about: p.about, atOnce: p.atOnce, paused: p.paused, removed: false, lead: p.lead?.id ?? null, repository: p.repository?.id ?? null, place: p.place?.id ?? null, ...changes });
+});
+const changeObjective = (id, changes) => inLine(async () => {
+  const { it: o } = await evoker.ask(`query($id: ID!) { it: projects_objective(id: $id) { ${OBJECTIVE} } }`, { id });
+  if (!o || o.removed) throw new Error("This objective is gone.");
+  await putObjective(id, { project: projectId, text: o.text, limitCents: o.limitCents, removed: false, starts: o.starts, every: o.every, time: o.time, day: o.day, zone: o.zone,
+    after: o.after?.id ?? null, repository: o.repository?.id ?? null, ...changes });
 });
 
-const projectInput = () => {
-  const p = project;
-  return { name: p.name, about: p.about, lead: p.lead?.id ?? null, atOnce: p.atOnce, repository: p.repository?.id ?? null, place: p.place?.id ?? null, paused: p.paused, removed: false };
+// What a button does. What goes wrong is said beside it, by its name.
+const doing = (name, action) => async (event) => {
+  const pressed = event.currentTarget;
+  if (pressed.ariaBusy) return;
+  pressed.ariaBusy = "true";
+  pressed.disabled = true;
+  said.delete(name);
+  try { await action(); } catch (error) { said.set(name, { wrong: error.message }); }
+  pressed.ariaBusy = null;
+  pressed.disabled = false;
+  render();
+};
+const saying = (name) => {
+  const it = said.get(name);
+  return make("p", { className: "said-line" }, it?.wrong ? make("span", { className: "wrong", role: "alert" }, it.wrong)
+    : make("span", { className: "kept", role: "status" }, it?.word ? [make("span", { className: "check done" }), it.word] : null));
+};
+// A setting is kept as soon as it is changed. Until the change is back here, what was typed is shown.
+const keep = async (name, typed, action) => {
+  const mine = { typed };
+  said.set(name, mine);
+  render();
+  try { await action(); mine.word = "Saved"; } catch (error) { mine.wrong = error.message; }
+  render();
+  if (!mine.wrong) setTimeout(() => { if (said.get(name) === mine) { said.delete(name); render(); } }, 3000);
+};
+const now = (name, stored) => said.get(name)?.typed ?? stored;
+const setting = (name, label, input, hint, tall) => {
+  input.id = name;
+  return [field(label, input, hint, tall), saying(name)];
 };
 
-const showHead = () => {
-  const p = project;
-  const input = projectInput();
-  const about = [p.lead ? `Led by ${p.lead.name}` : "Nobody leads it: choose who does", `at most ${p.atOnce} at the same time`,
-    p.repository ? `work goes to ${p.repository.name}` : p.place ? "its repository is not there yet" : "no repository, only answers"].join(" · ");
-  get("head").replaceChildren(
-    make("h1", {}, p.name),
-    ...(p.about ? [make("p", { className: "text" }, p.about)] : []),
-    make("p", { className: "meta" }, about),
-    ...(p.paused ? [make("p", {}, "Paused. Nothing new starts until you go on.")] : []),
-    make("div", { className: "bar" },
-      make("button", { className: "button", type: "button", onclick: doing(() => putProject(p.id, { ...input, paused: !p.paused })) }, p.paused ? "Go on" : "Pause"),
-      make("button", { className: "button", type: "button", onclick: doing(async () => {
-        const close = () => { get("edit").hidden = true; };
-        get("edit").replaceChildren(await projectForm(project, close, close));
-        get("edit").hidden = false;
-      }) }, "Change"),
-      removing("Remove", "Remove it and stop its work?", async () => { await putProject(p.id, { ...input, removed: true }); evoker.open("/"); })),
-  );
+const opening = (kind, id, build, focus = "input:not([disabled]), textarea, select") => async () => {
+  const from = document.activeElement?.id;
+  const close = () => { open = null; render(); if (from) get(from)?.focus(); };
+  const node = await build(close);
+  open = { kind, id, node, key: `${kind}-${id}-${++times}` };
+  render();
+  node.querySelector(focus)?.focus();
 };
+const opened = (kind, id) => (open?.kind === kind && open.id === id ? own(open.key, () => open.node) : null);
 
-// ---- Where a new repository stands that is not there yet
+const askRemove = (what, title, words, action) => make("div", { className: "need-box", key: "removing" },
+  make("p", {}, make("strong", {}, `Remove ${title}?`)), make("p", {}, words),
+  make("div", { className: "buttons" },
+    button(`Remove ${title}`, doing("removing", action), { "data-main": "3" }),
+    button("Keep it", () => { removing = null; said.delete("removing"); render(); get(`remove-${what}`)?.focus(); }, { id: "keep-it" })),
+  saying("removing"));
+const removeButton = (what) => (removing === what ? null : small("Remove", () => { removing = what; render(); get("keep-it").focus(); }, { id: `remove-${what}` }));
 
-let placeShown = null;
-let asked = null; // The fields to try again with, if they are open.
-const again = (place, changes) => putPlace(place.id, { owner: place.owner, name: place.name, about: place.about, url: place.url, problem: null, triedAt: place.triedAt, ...changes });
+// ---- What an objective is, in words
 
-const showPlace = () => {
-  const { place } = project;
-  const waits = waitsForPlace(project);
-  get("place").hidden = !waits;
-  const key = waits ? JSON.stringify(place) : null;
-  if (key === placeShown) return; // So that nothing is written over what somebody is typing.
-  placeShown = key;
-  asked?.stop();
-  asked = null;
-  if (!waits) return;
-  const full = `${place.owner}/${place.name}`;
-  const button = (word, action, solid = true) => make("button", { className: `button${solid ? " solid" : ""}`, type: "button", onclick: doing(action) }, word);
-  const show = {
-    failed: () => {
-      asked = newPlace({ value: project.name, addEventListener() {}, removeEventListener() {} }, place);
-      const mine = asked;
-      return [
-        make("h2", {}, place.url ? "This project needs another repository" : "The repository was not made"),
-        make("p", { className: "text" }, place.problem),
-        make("p", { className: "meta" }, `${place.url ? "" : `It was to be ${full}. `}Nothing of this project starts before it has its repository.`),
-        form([mine.node], async () => {
-          const where = await mine.save();
-          // With a place it is that same one, and the program goes on with it. Without, it is in Evoker only.
-          if (where.repository) await putProject(project.id, { ...projectInput(), ...where });
-        }, "Try again"),
-      ];
-    },
-    unsure: () => [
-      make("h2", {}, "It is not clear whether the repository was made"),
-      make("p", { className: "text" }, place.problem),
-      make("p", { className: "meta" }, full),
-      make("div", { className: "bar" }, button("Try again", () => again(place, { state: "again" }))),
-    ],
-  }[place.state] ?? (() => [make("p", {}, `Making the repository ${full} on GitHub…`)]);
-  get("place").replaceChildren(...show());
-};
-
-// ---- What came out
-
-const repositoryRow = (r) => make("li", {},
-  make("p", { className: "text" }, make("strong", {}, r.name), r.url ? [" · ", link(r.url)] : null),
-  make("p", { className: "meta" }, r.url && canOpen(r.url)
-    ? { PULL_REQUEST: "Changes go there as pull requests.", PUSH: "Changes go straight in there.", HERE: "Changes stay in Evoker and do not go there. You can change that in Evoker, under “What you’ve made”." }[r.sends] ?? ""
-    : "Only in Evoker, so it has no web address. Find it on Evoker's first screen, under “What you’ve made”. There you can download it or put it on GitHub."),
-  r.problem ? make("p", { className: "text wrong" }, r.problem) : null);
-
-const size = (bytes) => (bytes < 1000 ? `${bytes} bytes` : bytes < 1e6 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
-
-// What one feature made: things handed in, a pull request, files. Each a line.
-const outcomes = (f) => {
-  const w = f.work;
-  if (!w) return [];
-  return [
-    ...(f.made ?? []).map((m) => (m.url && canOpen(m.url) ? [`${m.what}: `, link(m.url)] : [m.what, make("span", { className: "meta" }, " · no address")])),
-    ...(w.link ? [["Pull request: ", link(w.link)]] : []),
-    ...(w.artifacts?.nodes ?? []).map((a) => [`File: ${a.name}`, make("span", { className: "meta" }, ` · ${size(a.bytes)} · open it in Evoker, under Work, at “${w.title}”`)]),
-  ];
-};
-const outcomeList = (features) => {
-  const lines = features.flatMap((f) => outcomes(f).map((line) => make("li", {}, make("span", { className: "meta" }, `${f.title} · `), line)));
-  return lines.length ? make("ul", { className: "outcomes" }, lines) : null;
-};
-const allFeatures = (track) => (track ? [track.run, ...track.earlier] : []).filter(Boolean).flatMap((r) => r.features);
-
-const showMade = () => {
-  const p = project;
-  const features = [...panels.values()].flatMap((x) => allFeatures(x.track));
-  const repositories = new Map();
-  if (p.repository) repositories.set(p.repository.id, p.repository);
-  // Before it was changed, the work may have gone somewhere else.
-  for (const f of features) if (f.work?.repository && f.work.may === "CHANGE" && f.work.state === "DONE" && !repositories.has(f.work.repository.id)) repositories.set(f.work.repository.id, f.work.repository);
-  const open = new Map(features.flatMap((f) => (f.made ?? []).filter((m) => m.url && canOpen(m.url)).map((m) => [m.url, m])));
-  const done = features.filter((f) => f.work?.state === "DONE").length;
-  const here = get("made");
-  const text = JSON.stringify([[...repositories.values()], [...open.values()], done, waitsForPlace(p)]);
-  if (here.dataset.shown === text) return; // So that a link does not go away while somebody presses it.
-  here.dataset.shown = text;
-  here.hidden = false;
-  here.replaceChildren(...[
-    make("h2", {}, "What it made"),
-    repositories.size ? make("ul", { className: "rows" }, [...repositories.values()].map(repositoryRow)) : null,
-    !repositories.size ? make("p", {}, waitsForPlace(p) ? "Its repository is not there yet." : "This project has no repository. What comes out is in the answers below.") : null,
-    open.size ? make("ul", { className: "outcomes" }, [...open.values()].map((m) => make("li", {}, `${m.what}: `, link(m.url)))) : null,
-    open.size ? make("p", { className: "meta" }, "The agents gave these addresses. Evoker did not check them.") : null,
-    done ? null : make("p", {}, "No feature is done yet, so there is nothing to see so far."),
-  ].filter(Boolean));
-};
-
-const when = (o, nextAt) => {
+const others = (o) => objectives.filter((x) => x.id !== o?.id);
+const trackOf = (o) => tracks.get(o.id) ?? { objective: o, run: null, earlier: [], nextAt: null };
+const every = (o) => ({ hour: `Every hour at :${o.time.slice(3)}`, day: `Every day at ${o.time}`, week: `Every ${DAYS[o.day]} at ${o.time}`, month: `Every month on day ${o.day} at ${o.time}` })[o.every];
+const when = (o) => {
   if (o.starts === "once") return "Once";
-  if (o.starts === "after") return o.after && !o.after.removed ? `Each time this is met: ${o.after.text}` : "The objective it followed is gone. Change when it starts.";
-  if (o.starts === "repository") return o.repository ? `Each time ${o.repository.name} changes` : "Its repository is gone. Change when it starts.";
-  const at = { hour: `Every hour at :${o.time.slice(3)}`, day: `Every day at ${o.time}`, week: `Every ${DAYS[o.day]} at ${o.time}`, month: `Every month on day ${o.day} at ${o.time}` }[o.every];
-  return nextAt && !project.paused ? `${at} · next ${day(nextAt)}` : at;
+  if (lostTrigger(o)) return o.starts === "after" ? "The objective it followed is gone" : "Its repository is gone";
+  if (o.starts === "after") return `Each time this is met: ${nameOf(o.after)}`;
+  return o.starts === "repository" ? `Each time ${o.repository.name} changes` : every(o);
+};
+const next = (track) => (track.nextAt && !project.paused ? `next ${day(track.nextAt)}` : null);
+const spentWords = (o, run) => `${money(spentOn(run))} of ${money(o.limitCents)} spent${o.starts === "once" ? "" : run ? " this time" : " each time"}`;
+const isActive = (o) => {
+  const { run } = trackOf(o);
+  return run?.state === "going" || going(run) || (!run && o.starts === "once" && !project.paused);
 };
 
-const featureRow = (run, f, open) => {
+// ---- What needs the person
+
+const start = (o) => evoker.ask("mutation($id: ID!) { projects_putStart(input: { objective: $id, why: \"person\" }) { id } }", { id: o.id });
+const mayStart = (o) => { const { run } = trackOf(o); return !(run && (run.state === "going" || going(run))) && !project.paused && !waitsForPlace(project); };
+
+// The least limit with which it goes on. The program keeps some back for the lead, and starts nothing for less than 10 cents.
+const enough = (o, run) => {
+  const used = run.beforeCents + works(run).reduce((a, w) => a + (ended(w) ? w.spentCents : Math.max(w.limitCents, w.spentCents)), 0);
+  for (let limit = Math.max(o.limitCents + 1, 100); ; limit++) if (limit - used - Math.max(10, Math.round(limit * 0.15)) >= 10) return limit;
+};
+
+const needBox = (need) => {
+  const o = need.track?.objective;
+  const run = need.track?.run;
+  const name = `need-${o?.id ?? need.kind}`;
+  const title = o && make("strong", {}, nameOf(o));
+  const box = (...more) => make("div", { className: "need-box", key: name }, ...more, saying(name));
+  const again = (word) => button(word, doing(name, () => start(o)), { "data-main": "1", disabled: !mayStart(o) });
+  const paused = project.paused ? make("p", { className: "meta" }, "The project is paused. Nothing starts until you go on with it.") : null;
+  if (need.kind === "place") return placeBox(box);
+  if (need.kind === "repository") return box(make("p", {}, make("strong", {}, `Changes in ${project.repository.name} do not get to GitHub.`)), make("p", {}, project.repository.problem),
+    make("p", { className: "meta" }, "The work is safe in Evoker. Settle it on Evoker's first screen, under “What you’ve made”."));
+  if (need.kind === "Asks you something") return box(make("p", {}, title, " asks you something."),
+    ...asking(run).flatMap((w) => (w.questions?.nodes ?? []).filter((q) => q.answer === null).map((q) => markdown(q.text))),
+    make("p", { className: "meta" }, "Only Evoker itself can take the answer: it asks at the top of the screen. The work goes on by itself after that."));
+  if (need.kind === "The money is used up") {
+    const least = enough(o, run);
+    const input = dollars(null, { ariaLabel: "New limit in dollars", placeholder: (o.limitCents / 100).toFixed(2), id: `raise-${o.id}` });
+    const raise = doing(name, async () => {
+      const cents = centsOf(get(input.id).value);
+      if (cents < least) throw new Error(`That is not enough to go on. It takes at least ${money(least)}.`);
+      await changeObjective(o.id, { limitCents: cents });
+    });
+    const press = button("Raise the limit", raise, { "data-main": "1", id: `raise-${o.id}-now` });
+    input.onkeydown = ({ key }) => { if (key === "Enter") get(press.id).click(); };
+    return box(make("p", {}, title, ` has used up its money: ${spentWords(o, run)}.`),
+      make("p", {}, `Give it a new limit, and it goes on where it stopped.${o.starts === "once" ? "" : " The new limit then counts each time."}`), paused,
+      make("div", { className: "buttons" }, input.wrapper, press));
+  }
+  if (need.kind === "Does not know when to start") return box(make("p", {}, title, ` will not start by itself any more. ${when(o)}.`),
+    make("div", { className: "buttons" }, button("Choose when it starts", async () => { await openWhen(o)(); reveal(o); }, { "data-main": "1" })));
+  if (need.kind === "Could not start") return box(make("p", {}, title, " has work that could not start."), make("p", {}, cut(run.problem, 300)), make("p", { className: "meta" }, "Evoker tries it again by itself within ten minutes."));
+  const failed = need.kind === "Failed";
+  return box(make("p", {}, title, failed ? " failed." : " ended, but is not met."), make("p", {}, cut(failed ? run.problem : run.summary, 300) || "Nothing more is known."), paused,
+    make("div", { className: "buttons" }, again(o.starts === "once" ? "Start again" : "Start now"), button("See what happened", () => reveal(o))));
+};
+const reveal = (o) => {
+  const fold = document.querySelector(`[data-key="objective-${o.id}"]`);
+  if (!fold) return;
+  if (fold.tagName === "DETAILS") fold.open = true;
+  const change = open?.id === o.id && fold.querySelector(`[data-key="set-${o.id}"]`);
+  if (change) change.open = true;
+  (change ? open.node : fold).scrollIntoView({ block: "start" });
+  (change ? open.node.querySelector("select") : fold.querySelector("summary"))?.focus({ preventScroll: true });
+};
+
+// A new repository that is not there yet.
+const placeBox = (box) => {
+  const p = project.place;
+  const full = `${p.owner}/${p.name}`;
+  if (p.state === "unsure") return box(make("p", {}, make("strong", {}, `It is not clear whether the repository ${full} was made.`)), make("p", {}, p.problem),
+    make("div", { className: "buttons" }, button("Try again", doing("need-place", () => putPlace(p.id, { owner: p.owner, name: p.name, about: p.about, url: p.url, triedAt: p.triedAt, problem: null, state: "again" })), { "data-main": "1" })));
+  return box(make("p", {}, make("strong", {}, p.url ? "This project needs another repository." : `The repository ${full} was not made.`)), make("p", {}, p.problem),
+    make("p", { className: "meta" }, "Nothing of this project starts before it has its repository."),
+    own(`place-${JSON.stringify(p)}`, () => {
+      const its = newPlace({ value: project.name }, p);
+      return form(its.nodes, async () => {
+        const where = await its.save();
+        // With a place it is that same one, and the program goes on with it. Without, it is in Evoker only.
+        if (where.repository) await changeProject(where);
+      }, "Try again");
+    }));
+};
+
+// ---- One objective, as it unfolds
+
+const openWhen = (o) => opening("when", o.id, (close) => whenForm(o, Boolean(trackOf(o).run) || project.paused, others(o), async (value) => { await changeObjective(o.id, value); close(); }, close), "select");
+
+const featureItem = (run, f) => {
   const w = f.work;
   const failed = (id) => { const x = run.features.find((y) => y.id === id); return x?.work ? ["FAILED", "STOPPED"].includes(x.work.state) : x?.after.some((a) => failed(a.id)); };
   const over = run.state !== "going";
   const [word, kind] = !w ? [over || f.after.some((a) => failed(a.id)) ? "Not done" : "Not started", ""] : {
-    WAITING: ["Waits", ""], HELD: ["Waits", ""], WORKING: ["Working", "live"], ASKING: ["Asks you", "need"], DONE: ["Done", ""], FAILED: ["Failed", "need"], STOPPED: ["Stopped", ""],
+    WAITING: ["Waits for its turn", ""], HELD: [w.waitsFor === "REVIEW" ? "Being reviewed" : "Waits to go in", ""], WORKING: ["Working", "live"], ASKING: ["Asks you something", "need"],
+    DONE: ["Done", ""], FAILED: ["Failed", ""], STOPPED: ["Stopped", ""],
   }[w.state];
-  const details = make("details", { className: "feature" },
-    make("summary", {}, dot(kind), make("span", { className: "grow" }, f.title), make("span", { className: `meta${w?.state === "FAILED" ? " wrong" : ""}` }, word)),
-    f.after.length ? make("p", { className: "meta" }, `After: ${f.after.map((a) => a.title).join(", ")}`) : null,
-    make("p", { className: "text" }, w?.answer ? withLinks(w.answer) : f.task));
-  details.dataset.key = f.id;
-  details.open = open.has(f.id);
-  return details;
+  const more = w?.state === "WORKING" ? [w.agent?.name, w.startedAt && `since ${day(w.startedAt)}`] : w && ended(w) ? [money(w.spentCents)] : [!w && f.after.length && `after ${f.after.map((a) => a.title).join(", ")}`];
+  return unfold(`feature-${f.id}`, f.title, [dot(kind), w?.state === "FAILED" ? make("span", { className: "wrong" }, word) : word, ...more.filter(Boolean).map((x) => ` · ${x}`)],
+    make("div", { className: "item-more" },
+      w && f.after.length ? make("p", { className: "meta" }, `After: ${f.after.map((a) => a.title).join(", ")}`) : null,
+      markdown(w?.answer || f.task)));
+};
+const ENDED = { met: "Done", unmet: "Not met", limit: "The money was used up", failed: "Failed" };
+
+const settingsOf = (o) => {
+  const [text, limit] = [`text-${o.id}`, `limit-${o.id}`];
+  const change = openWhen(o);
+  return unfold(`set-${o.id}`, "Change it", "Its words, its limit and when it starts", make("div", { className: "inside" },
+    setting(text, "What should be reached", make("textarea", { rows: 3, value: now(text, o.text), onchange: ({ target }) => keep(text, target.value, () => {
+      if (!target.value.trim()) throw new Error("Say what should be reached.");
+      return changeObjective(o.id, { text: target.value.trim() });
+    }) }), "The lead reads it the next time it plans or checks.", true),
+    setting(limit, "Limit", dollars(o.limitCents, { value: now(limit, (o.limitCents / 100).toFixed(2)), onchange: ({ target }) => keep(limit, target.value, () => changeObjective(o.id, { limitCents: centsOf(target.value) })) }),
+      o.starts === "once" ? "The most that all work on it may cost." : "The most that all work on it may cost, each time."),
+    opened("when", o.id) ?? make("div", { className: "item", key: "when" }, make("div", { className: "item-words" }, make("p", {}, "When it starts"),
+      make("p", { className: "meta" }, facts(when(o), o.starts === "schedule" && `time in ${o.zone ?? "UTC"}`))), make("div", { className: "item-end" }, button("Change", change, { id: `when-${o.id}` })))));
 };
 
-const WORK = "id state answer limitCents spentCents";
-const REPOSITORY = "id name url sends problem";
-const MADE = `title made work { id title state may link repository { ${REPOSITORY} } artifacts(first: 10) { nodes { id name bytes } } }`;
-const TRACK = `query($id: ID!) { projects_track(id: $id) { id nextAt objective { ${OBJECTIVE} }
-  run { id state why startedAt endedAt understood summary problem beforeCents leading { ${WORK} } features { id title task made after { id title } work { ${WORK} title may link repository { ${REPOSITORY} } artifacts(first: 10) { nodes { id name bytes } } } } }
-  earlier { id state startedAt summary problem features { id ${MADE} } } } }`;
-
-const showObjective = (panel) => {
-  const { objective: o, track, node } = panel;
-  if (panel.editing) return;
-  const run = track?.run;
-  const open = new Set([...node.querySelectorAll("details[open]")].map((d) => d.dataset.key));
-  const busy = run && (run.state === "going" || going(run));
-  const [word, kind] = !run && o.starts !== "once" && !project.paused ? ["Waits for its time", ""] : waitsForPlace(project) && !going(run) && (!run || run.state === "going") ? ["Waits for the repository", ""] : standing(run, project.paused);
-  const spent = run ? works(run).reduce((a, w) => a + w.spentCents, run.beforeCents) : 0;
-  const edit = async () => {
-    const close = () => { panel.editing = false; showObjective(panel); };
-    const others = [...panels.values()].map((x) => x.objective).filter((x) => x.id !== o.id);
-    const f = await objectiveForm(projectId, o, others, close, close);
-    panel.editing = true;
-    node.replaceChildren(f);
-  };
-  const earlier = make("details", {}, make("summary", {}, "Earlier times"),
-    make("ul", { className: "rows" }, (track?.earlier ?? []).map((r) => make("li", {}, make("p", { className: "meta" }, `${day(r.startedAt)} · ${{ met: "Done", unmet: "Not met", limit: "Limit reached", failed: "Failed" }[r.state] ?? r.state}`),
-      make("p", { className: "text" }, withLinks(r.summary || r.problem || "")), outcomeList(r.features)))));
-  earlier.dataset.key = "earlier";
-  earlier.open = open.has("earlier");
-  node.replaceChildren(...[
-    make("h2", {}, o.text),
-    make("p", { className: "state" }, dot(kind), make("span", {}, run?.features.length ? `${word} · ${doneOf(run)}` : word)),
-    make("p", { className: "meta" }, when(o, track?.nextAt)),
-    make("p", { className: "meta" }, `${money(spent)} spent of ${money(o.limitCents)}${o.starts === "once" ? "" : " each time"}`),
-    run?.state === "limit" ? make("p", {}, "Raise its limit to go on.") : null,
-    run?.problem ? make("p", { className: "text wrong" }, run.problem) : null,
-    run?.summary ? make("p", { className: "text" }, withLinks(run.summary)) : null,
-    run ? outcomeList(run.features) ?? (run.features.some((f) => f.work?.state === "DONE")
-      ? make("p", { className: "meta" }, project.repository ? `No link of its own. The work is in ${project.repository.name}, and each feature below says what was done.` : "No link of its own. Each feature below holds its answer.")
-      : make("p", { className: "meta" }, "No outcome yet.")) : null,
-    run?.understood && !run.summary ? make("p", { className: "text" }, `How the lead sees it: ${run.understood}`) : null,
-    run?.features.length ? make("div", {}, run.features.map((f) => featureRow(run, f, open))) : null,
-    track?.earlier.length ? earlier : null,
-    make("div", { className: "bar" },
-      run || o.starts !== "once" ? make("button", { className: "button", type: "button", disabled: busy || project.paused || waitsForPlace(project), onclick: doing(() =>
-        evoker.ask("mutation($id: ID!) { projects_putStart(input: { objective: $id, why: \"person\" }) { id } }", { id: o.id })) }, run && o.starts === "once" ? "Start again" : "Start now") : null,
-      make("button", { className: "button", type: "button", onclick: doing(edit) }, "Change"),
-      removing("Remove", "Remove it and stop its work?", () => putObjective(o.id, objectiveInput(o, { removed: true })))),
-  ].filter(Boolean));
+const insideOf = (o, active) => {
+  const { run, earlier } = trackOf(o);
+  const full = plain(o.text).replace(/\.$/, "") !== nameOf(o);
+  const features = run?.features ?? [];
+  const words = [
+    full ? markdown(o.text) : null,
+    run?.problem && (run.state === "failed" || run.state === "going") ? make("div", { className: "wrong" }, markdown(run.problem)) : null,
+    run?.summary ? [make("p", { className: "meta" }, facts(`How it went${run.state === "met" ? "" : ", though it is not met"}`, run.endedAt && day(run.endedAt))), markdown(run.summary)] : null,
+    run?.understood ? [make("p", { className: "meta" }, "How the lead sees it"), markdown(run.understood)] : null,
+  ].flat().filter(Boolean);
+  const doneOnes = active && features.length > 6 ? features.filter(isDone) : [];
+  return [
+    ...(active ? features.filter((f) => !doneOnes.includes(f)).map((f) => featureItem(run, f)) : []),
+    doneOnes.length ? unfold(`done-${o.id}`, `${count(doneOnes.length, "feature")} done`, null, make("div", { className: "inside" }, doneOnes.map((f) => featureItem(run, f)))) : null,
+    words.length ? active ? unfold(`words-${o.id}`, "The objective in full", run?.understood ? "And how the lead sees it" : null, make("div", { className: "item-more" }, words)) : make("div", { className: "item-more" }, words) : null,
+    !active && features.length ? unfold(`features-${o.id}`, count(features.length, "feature"), null, make("div", { className: "inside" }, features.map((f) => featureItem(run, f)))) : null,
+    earlier.length ? unfold(`earlier-${o.id}`, "Earlier times", `${earlier.length} kept, the last on ${day(earlier[0].startedAt)}`, make("div", { className: "inside" }, earlier.map((r) =>
+      unfold(`run-${r.id}`, day(r.startedAt), facts(ENDED[r.state] ?? "Not finished", r.features.length && `${r.features.filter(isDone).length} of ${count(r.features.length, "feature")} done`),
+        make("div", { className: "item-more" }, r.summary || r.problem ? markdown(r.summary || r.problem) : make("p", { className: "meta" }, "Nothing was said about it."),
+          r.features.length ? make("p", { className: "meta" }, `Features: ${r.features.map((f) => f.title).join(", ")}`) : null))))) : null,
+    settingsOf(o),
+    removing === o.id ? askRemove(o.id, "this objective", "Its work stops, and what is known about it is gone, also of earlier times. What was built stays where it is.", async () => { await changeObjective(o.id, { removed: true }); removing = null; }) : null,
+    saying(`start-${o.id}`),
+    make("div", { className: "panel-foot" }, make("span", { className: "meta" }, spentWords(o, run)), removeButton(o.id),
+      !active && (run || o.starts !== "once") ? small(run && o.starts === "once" ? "Start again" : "Start now", doing(`start-${o.id}`, () => start(o)), { disabled: !mayStart(o) }) : null),
+  ];
 };
 
-const showObjectives = (objectives, tracks) => {
-  const mine = objectives.filter((o) => o.project?.id === projectId && !o.removed).reverse();
-  for (const [id, panel] of panels) if (!mine.some((o) => o.id === id)) { panel.stop?.(); panel.node.remove(); panels.delete(id); }
-  for (const o of mine) {
-    let panel = panels.get(o.id);
-    if (!panel) {
-      panel = { node: make("section", { className: "panel objective" }), track: null };
-      panels.set(o.id, panel);
-      get("objectives").append(panel.node);
+const BADGE = { schedule: { hour: "Every hour", day: "Every day", week: "Every week", month: "Every month" }, after: "After another", repository: "On a change" };
+const activePanel = (o) => {
+  const track = trackOf(o);
+  const [word, kind] = standing(project, o, track);
+  const far = progress([track]);
+  const badge = o.starts === "schedule" ? BADGE.schedule[o.every] : BADGE[o.starts];
+  return make("div", { className: "panel", key: `objective-${o.id}` },
+    make("div", { className: "panel-head" }, make("div", {}, make("h2", {}, nameOf(o)), make("p", { className: "meta" }, dot(kind), facts(word, far.words)), meter(far)),
+      badge ? make("span", { className: "badge" }, badge) : null),
+    insideOf(o, true));
+};
+const restItem = (o) => {
+  const track = trackOf(o);
+  const [word, kind] = standing(project, o, track);
+  const far = progress([track]);
+  return unfold(`objective-${o.id}`, nameOf(o), [dot(kind), facts(word, far.words, o.starts !== "once" && when(o), next(track))], make("div", { className: "inside" }, insideOf(o, false)));
+};
+
+// ---- What came out
+
+const SENDS = { PULL_REQUEST: "Changes go there as pull requests", PUSH: "Changes go straight in there", HERE: "Changes stay in Evoker and do not go there. You can change that in Evoker, under “What you’ve made”" };
+const size = (bytes) => (bytes < 1000 ? `${bytes} bytes` : bytes < 1e6 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
+const result = (key, title, meta, url) => {
+  const opens = url && canOpen(url);
+  return make(opens ? "a" : "div", { className: "item", key, ...(opens && { href: url, title: url }) },
+    make("span", { className: "item-words" }, make("span", {}, title), make("span", { className: "meta" }, meta)));
+};
+const repositoryItem = (r) => (r.url && canOpen(r.url)
+  ? result(`repository-${r.id}`, r.name, facts(bare(r.url), SENDS[r.sends]), r.url)
+  : result(`repository-${r.id}`, r.name, "Repository. Only in Evoker, so it has no web address. Find it on Evoker's first screen, under “What you’ve made”. There you can download it or put it on GitHub."));
+
+const MOST = 6; // How many results are shown at once. The rest is folded away.
+const madeGroup = () => {
+  const all = objectives.map(trackOf);
+  const features = all.flatMap((t) => [t.run, ...t.earlier]).filter(Boolean).flatMap((r) => r.features)
+    .sort((a, b) => Date.parse(b.work?.endedAt ?? 0) - Date.parse(a.work?.endedAt ?? 0));
+  const repositories = new Map();
+  if (project.repository) repositories.set(project.repository.id, project.repository);
+  // Before it was changed, the work may have gone somewhere else.
+  for (const { work: w } of features) if (w?.repository && w.may === "CHANGE" && w.state === "DONE" && !repositories.has(w.repository.id)) repositories.set(w.repository.id, w.repository);
+  const [things, seen] = [[], new Set()];
+  const add = (rank, key, ...rest) => { if (!seen.has(key)) { seen.add(key); things.push({ rank, node: result(key, ...rest) }); } };
+  let given = false;
+  for (const f of features) {
+    for (const m of f.made ?? []) {
+      const opens = m.url && canOpen(m.url);
+      given ||= opens;
+      if (opens) add(0, `made-${m.url}`, m.what, facts(bare(m.url), f.title), m.url); else add(3, `made-${f.id}-${m.what}`, m.what, facts("No address", f.title));
     }
-    panel.objective = o;
-    const track = tracks.find((t) => t.objective?.id === o.id);
-    if (track && !panel.stop) panel.stop = evoker.live(TRACK, { id: track.id }, ({ projects_track: t }) => { if (t) { panel.track = t; showObjective(panel); showMade(); } }, tell);
-    showObjective(panel);
+    if (f.work?.link) add(1, `pull-${f.work.link}`, `Pull request: ${f.title}`, bare(f.work.link), f.work.link);
+    for (const a of f.work?.artifacts?.nodes ?? []) add(2, `file-${a.id}`, a.name, facts("File", size(a.bytes), `open it in Evoker, under Work, at “${f.work.title}”`));
   }
-  get("none").hidden = mine.length > 0;
+  // Without a repository, the answers are the result.
+  if (!repositories.size) for (const f of features) if (isDone(f) && f.work.answer) things.push({ rank: 4, node: unfold(`answer-${f.id}`, f.title, make("span", { className: "short" }, glance(f.work.answer, 200)), make("div", { className: "item-more" }, markdown(f.work.answer))) });
+  things.sort((a, b) => a.rank - b.rank);
+  const last = latest(all);
+  if (!repositories.size && !things.length && !last) return null;
+  const items = things.map((t) => t.node);
+  return make("section", { className: "group", key: "made" }, make("h2", {}, "What it made"),
+    given ? make("p", { className: "meta" }, "The agents gave the addresses. Evoker did not check them.") : null,
+    make("div", { className: "panel" },
+      last?.track ? unfold("latest", "Latest result", [make("span", {}, facts(day(last.at), all.length > 1 && nameOf(last.track.objective))), make("span", { className: "short" }, glance(last.text, 200))], make("div", { className: "item-more" }, markdown(last.text))) : null,
+      [...repositories.values()].map(repositoryItem),
+      items.slice(0, MOST),
+      items.length > MOST ? unfold("more", `${items.length - MOST} more`, null, make("div", { className: "inside" }, items.slice(MOST))) : null,
+      !features.some(isDone) ? make("p", { className: "item meta" }, "No feature is done yet.") : null));
 };
 
-evoker.live(`query($id: ID!) {
-  projects_project(id: $id) { id name about atOnce paused removed lead { id name } repository { ${REPOSITORY} } place { ${PLACE} } }
-  projects_objectives(first: 100) { nodes { ${OBJECTIVE} } }
-  projects_tracks(first: 100) { nodes { id objective { id } } }
-}`, { id: projectId }, (data) => {
-  tell(null);
-  project = data.projects_project;
-  if (!project || project.removed) {
-    get("head").replaceChildren(make("p", { className: "lede" }, "This project is gone."));
-    get("objectives").replaceChildren();
-    get("add").hidden = get("place").hidden = get("made").hidden = true;
-    return;
-  }
-  if (get("form").hidden) get("add").hidden = false;
-  showHead();
-  showPlace();
-  showObjectives(data.projects_objectives.nodes, data.projects_tracks.nodes);
-  showMade();
-}, tell);
+// ---- The project itself
 
-get("add").onclick = doing(async () => {
-  const close = () => { get("form").hidden = true; get("add").hidden = false; };
-  const f = await objectiveForm(projectId, null, [...panels.values()].map((p) => p.objective), close, close);
-  get("form").replaceChildren(f);
-  get("form").hidden = false;
-  get("add").hidden = true;
-  f.querySelector("textarea").focus();
-});
+const projectSettings = () => {
+  const p = project;
+  const usable = agents.filter((a) => !a.retired || a.id === p.lead?.id);
+  const change = opening("where", "project", (close) => whereForm(project, async (where) => { await changeProject(where); close(); }, close), "select");
+  const atOnce = Number(now("at-once", p.atOnce));
+  return make("section", { className: "group", key: "about" }, make("h2", {}, "This project"), make("div", { className: "panel" },
+    unfold("settings", "Settings", facts(p.lead ? `${p.lead.name} leads` : "Nobody leads it: choose who does", `${count(atOnce, "thing")} at the same time`,
+      p.repository ? `work goes to ${p.repository.name}` : p.place ? "its repository is not there yet" : "no repository, only answers"),
+    make("div", { className: "inside" },
+      setting("name", "Name", make("input", { maxLength: 80, value: now("name", p.name), onchange: ({ target }) => keep("name", target.value, () => {
+        if (!target.value.trim()) throw new Error("It needs a name.");
+        return changeProject({ name: target.value.trim() });
+      }) }), null, true),
+      setting("words", "What it is about", make("textarea", { rows: 2, value: now("words", p.about ?? ""), onchange: ({ target }) => keep("words", target.value, () => changeProject({ about: target.value.trim() || null })) }),
+        "The lead and the agents read this.", true),
+      setting("lead", "Who leads", make("select", { value: now("lead", p.lead?.id ?? ""), onchange: ({ target }) => keep("lead", target.value, () => changeProject({ lead: target.value || null })) },
+        [...(p.lead ? [] : [["", "Choose…"]]), ...usable.map((a) => [a.id, a.name])].map(([value, text]) => make("option", { value }, text))), "The lead works out the features and checks them."),
+      atOnceItem(stepper("At the same time", atOnce, (n) => keep("at-once", n, () => changeProject({ atOnce: n })))), saying("at-once"),
+      opened("where", "project") ?? make("div", { className: "item", key: "where" }, make("div", { className: "item-words" }, make("p", {}, "Where the work goes"),
+        make("p", { className: "meta" }, p.repository ? `To the repository ${p.repository.name}.` : p.place ? `To ${p.place.owner}/${p.place.name}, which is not there yet.` : "This project has no repository. Agents only give answers.")),
+      make("div", { className: "item-end" }, button("Change", change, { id: "change-where" }))),
+      removing === "project" ? askRemove("project", cut(p.name, 40), "Its work stops, and its objectives and history are gone. Repositories and what is on the internet stay.", async () => { await changeProject({ removed: true }); evoker.open("/"); }) : null,
+      removing === "project" ? null : make("div", { className: "panel-foot" }, removeButton("project"))))));
+};
+
+const back = () => make("button", { className: "back", type: "button", key: "back", onclick: () => evoker.open("/") }, "Projects");
+
+function render() {
+  const problem = wrong ? make("p", { className: "wrong", role: "alert", key: "wrong" }, wrong) : null;
+  // Only the first time, or what is open would close whenever something new comes in.
+  ready.all ||= project !== undefined && ready.objectives && ready.tracks && [...lives.values()].every((l) => l.told);
+  if (project !== null && !ready.all) return show(...[back(), problem].filter(Boolean));
+  if (!project) return show(back(), make("div", { className: "title", key: "title" }, make("h1", {}, "This project is gone")));
+  const all = objectives.map(trackOf);
+  const needs = needsOf(project, all);
+  // An objective somebody types in stays where it is until they are done.
+  const typing = document.activeElement?.matches("input, textarea") && document.activeElement.closest("[data-key^='objective-']")?.dataset.key;
+  for (const o of objectives) if (typing !== `objective-${o.id}` || !placed.has(o.id)) placed.set(o.id, isActive(o));
+  const active = objectives.filter((o) => placed.get(o.id));
+  const rest = objectives.filter((o) => !placed.get(o.id));
+  const [word, kind] = stands(project, all);
+  const elsewhere = !project.paused && (needs.length > 0 || active.length > 0); // What it does is said right below.
+  const adding = opened("objective", "new");
+  const add = () => button("Add objective", opening("objective", "new", (close) => objectiveForm(projectId, others(), close, close), "textarea"), { id: "add" });
+  show(...[
+    back(),
+    make("div", { className: "title", key: "title" }, make("h1", {}, project.name), make("div", { className: "buttons" },
+      button(project.paused ? "Go on" : "Pause", doing("pause", () => changeProject({ paused: !project.paused })), { id: "pause" }), objectives.length && !adding ? add() : null)),
+    make("p", { className: "meta stands", key: "stands" }, elsewhere ? null : dot(kind), facts(elsewhere ? null : word, !elsewhere || all.length > 1 ? progress(all).words : null, spent !== null && `${money(spent)} spent`)),
+    project.paused ? make("p", { className: "meta stands", key: "paused" }, "Nothing new starts until you go on.") : null,
+    make("div", { key: "said" }, saying("pause")),
+    problem,
+    adding ? make("section", { className: "group", key: "adding" }, make("h2", {}, "A new objective"), adding) : null,
+    needs.length ? make("section", { className: "group", key: "needs", ariaLabel: "What needs you" }, needs.map(needBox)) : null,
+    making(project) || active.length ? make("section", { className: "group", key: "now" }, make("h2", {}, project.paused && !active.some((o) => going(trackOf(o).run)) ? "Paused halfway" : "Going on now"),
+      making(project) ? make("div", { className: "panel", key: "making" }, make("p", { className: "item" }, make("span", { className: "item-words" }, make("span", {}, `${project.place.owner}/${project.place.name}`),
+        make("span", { className: "meta" }, dot("live"), "Its repository is being made on GitHub. Work starts after that.")))) : null,
+      active.map(activePanel)) : null,
+    !objectives.length && !adding ? make("section", { className: "group", key: "none" }, make("div", { className: "panel" }, make("div", { className: "empty" },
+      make("p", { className: "lede" }, "Add an objective: something this project should reach. The lead then works out the features for it."), add()))) : null,
+    madeGroup(),
+    rest.length ? make("section", { className: "group", key: "rest" }, make("h2", {}, active.length ? "Other objectives" : "Objectives"), make("div", { className: "panel" }, rest.map(restItem))) : null,
+    projectSettings(),
+  ].filter(Boolean));
+}
+
+// ---- Reading
+
+const tell = (error) => { wrong = error.message; render(); };
+const WORK = "id title state answer limitCents spentCents may link startedAt endedAt waitsFor agent { id name }";
+const RESULT = `repository { ${REPOSITORY} } artifacts(first: 10) { nodes { id name bytes } }`;
+const TRACK = `query($id: ID!) { projects_track(id: $id) { id nextAt objective { ${OBJECTIVE} }
+  run { id state why startedAt endedAt understood summary problem beforeCents
+    leading { id state answer limitCents spentCents questions(first: 5) { nodes { id text answer } } }
+    features { id title task made after { id title } work { ${WORK} questions(first: 5) { nodes { id text answer } } ${RESULT} } } }
+  earlier { id state startedAt endedAt summary problem features { id title made work { id title state answer may link endedAt ${RESULT} } } } } }`;
+
+const cost = async () => { try { spent = (await spending()).get(projectId) ?? 0; render(); } catch (error) { tell(error); } };
+const follow = () => {
+  const mine = trackIds.filter((t) => objectives.some((o) => o.id === t.objective));
+  for (const [key, live] of lives) if (!mine.some((t) => t.id === key.id)) { live.stop(); lives.delete(key); tracks.delete(key.objective); }
+  for (const t of mine) if (!lives.has(t)) {
+    const live = { told: false };
+    lives.set(t, live);
+    live.stop = evoker.live(TRACK, { id: t.id }, ({ projects_track: it }) => { live.told = true; if (it) tracks.set(t.objective, it); cost(); render(); }, (error) => { live.told = true; tell(error); });
+  }
+};
+evoker.live(`query($id: ID!) { projects_project(id: $id) { id name about atOnce paused removed lead { id name } repository { ${REPOSITORY} } place { ${PLACE} } } }`, { id: projectId }, (data) => {
+  wrong = null;
+  project = data.projects_project?.removed ? null : data.projects_project;
+  document.title = project?.name ?? "Project";
+  cost();
+  render();
+}, tell);
+liveList("projects_objectives", OBJECTIVE, 100, (list) => { ready.objectives = true; objectives = list.filter((o) => o.project?.id === projectId && !o.removed).reverse(); follow(); render(); }, tell);
+liveList("projects_tracks", "id objective { id }", 100, (list) => {
+  ready.tracks = true;
+  const before = new Map(trackIds.map((t) => [t.id, t]));
+  trackIds = list.filter((t) => t.objective).map((t) => before.get(t.id) ?? { id: t.id, objective: t.objective.id });
+  follow();
+  render();
+}, tell);
+addEventListener("focusout", () => setTimeout(render));
+liveList("agents", "id name retired", 100, (list) => { agents = list; render(); }, tell);
+render();

@@ -1,7 +1,7 @@
 {
   "name": "projects",
   "title": "Projects",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": 0,
   "stores": {
     "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!" },
@@ -63,7 +63,7 @@
     }
   },
   "cards": [
-    { "name": "projects", "title": "Projects", "page": "cards/projects.html", "size": [ 8, 16 ] }
+    { "name": "projects", "title": "Projects", "page": "cards/projects.html", "size": [ 8, 20 ] }
   ],
   "pages": [
     { "path": "/", "title": "Projects", "page": "pages/projects.html" },

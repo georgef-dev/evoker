@@ -55,19 +55,18 @@ export const browser = async (port) => {
     const text = () => ask("document.body.innerText");
     const says = (words, ms) => until(`document.body.innerText.includes(${JSON.stringify(words)})`, ms);
     const press = async (word) => {
-      const button = `[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(word)} && b.offsetParent && !b.disabled)`;
-      await until(`Boolean(${button})`);
-      await ask(`${button}.click()`);
+      const button = `[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(word)} && b.checkVisibility() && !b.disabled)`;
+      await until(`(() => { const b = ${button}; b?.click(); return Boolean(b); })()`);
     };
-    // Fills in the field whose label starts with these words.
+    // A field by the words of its label.
+    const labelled = (label) => `[...document.querySelectorAll("label[for]")].find((x) => x.checkVisibility() && x.textContent === ${JSON.stringify(label)})?.control`;
     const fill = (label, value) => until(`(() => {
-      const l = [...document.querySelectorAll("label")].find((x) => x.offsetParent && x.firstElementChild.textContent === ${JSON.stringify(label)});
-      const i = l?.querySelector("input, select, textarea");
+      const i = ${labelled(label)};
       if (!i || (i.tagName === "SELECT" && ![...i.options].some((o) => o.value === ${JSON.stringify(value)}))) return false;
       i.value = ${JSON.stringify(value)};
       for (const e of ["input", "change"]) i.dispatchEvent(new Event(e, { bubbles: true }));
       return true; })()`);
-    const field = (label) => ask(`(() => { const i = [...document.querySelectorAll("label")].find((x) => x.offsetParent && x.firstElementChild.textContent === ${JSON.stringify(label)})?.querySelector("input, select, textarea");
+    const field = (label) => ask(`(() => { const i = ${labelled(label)};
       return i && { value: i.value, options: [...(i.options ?? [])].map((o) => o.text), valid: i.checkValidity() }; })()`);
     const click = async (selector, modifiers = 0) => {
       const box = `(() => { const b = SEL.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`;
@@ -77,9 +76,17 @@ export const browser = async (port) => {
       for (const type of ["mousePressed", "mouseReleased"]) await call("Input.dispatchMouseEvent", { type, x: a + x, y: b + y, button: "left", clickCount: 1, modifiers });
       await wait(500);
     };
+    const key = async (name, modifiers = 0) => {
+      const code = { Tab: 9, Enter: 13, Escape: 27, Space: 32 }[name];
+      const text = name === "Enter" ? "\r" : name === "Space" ? " " : undefined;
+      await call("Input.dispatchKeyEvent", { type: "keyDown", key: name === "Space" ? " " : name, code: name, windowsVirtualKeyCode: code, text, modifiers });
+      await call("Input.dispatchKeyEvent", { type: "keyUp", key: name === "Space" ? " " : name, code: name, windowsVirtualKeyCode: code, modifiers });
+      await wait(120);
+    };
+    const type = (words) => call("Input.insertText", { text: words });
     const picture = async (file) => writeFileSync(file, Buffer.from((await call("Page.captureScreenshot", { format: "png" })).data, "base64"));
     const wide = () => ask("document.documentElement.scrollWidth - document.documentElement.clientWidth");
-    return { ask, run, until, text, says, press, fill, field, click, picture, wide, close: () => send("Target.closeTarget", { targetId }) };
+    return { ask, run, until, text, says, press, fill, field, click, key, type, picture, wide, close: () => send("Target.closeTarget", { targetId }) };
   };
   const addresses = async () => (await send("Target.getTargets")).targetInfos.filter((t) => t.type === "page").map((t) => t.url);
   return { open, addresses, wrong, close: () => chromium.kill() };

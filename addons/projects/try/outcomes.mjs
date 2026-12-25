@@ -6,6 +6,7 @@ import { cpSync, mkdirSync, symlinkSync, mkdtempSync, readFileSync, readdirSync,
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { browser } from "./browser.mjs";
+import { fill } from "./scenes.mjs";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
@@ -72,7 +73,7 @@ const trying = (test, asleep = false) => async (n) => {
 };
 
 // The first version is 5c18b1d. The second, 960019f, made repositories itself and waited for the person to bring them in.
-const updating = (version) => async (n) => {
+const updating = (version, test) => async (n) => {
   const second = version === "960019f";
   const base = `http://127.0.0.1:${8150 + n}`;
   const folder = mkdtempSync(`${tmpdir()}/projects-`);
@@ -102,6 +103,7 @@ const updating = (version) => async (n) => {
       await own("/own", { do: "answer", question: Number(q.id), answer: q.choices[0] });
       return q.text;
     };
+    if (test) return await test({ b, base, folder, data, old, fresh, send, evoker, yes });
     evoker("offer", old);
     await yes();
     await until("the old one is there", () => send("{ projects_projects(first: 1) { nodes { id } } }"));
@@ -152,15 +154,15 @@ const updating = (version) => async (n) => {
     await q.says("What it made");
     const said = await q.text();
     check("an old project shows its repository", said.includes("Only in Evoker, so it has no web address"), said);
-    check("the address in an old answer can be opened", (await q.ask("[...document.querySelectorAll('.feature a')].map((a) => a.href).join()")) === `https://example.com/${work[1]}`);
+    check("the address in an old answer can be opened", (await q.ask("[...document.querySelectorAll('[data-key^=feature] a')].map((a) => a.href).join()")) === `https://example.com/${work[1]}`);
     if (pictures) await q.picture(`${pictures}/old-project-${version}.png`);
     await q.press("Go on");
     await until("the program works on the old things", async () => (await send(`{ projects_tracks(first: 5) { nodes { nextAt } } }`)).projects_tracks.nodes[0].nextAt);
     const { it } = await send(`{ it: projects_project(id: ${shop}) { paused repository { id } } }`);
     check("an old project can go on, and keeps its repository", !it.paused && it.repository.id === "1");
     const a = await b.open(`${base}/#/add-on/projects/project/${talk}`);
-    await a.says("This project has no repository.");
-    check("an old project without a repository stays that way", !(await a.ask("Boolean(document.querySelector('#place').offsetParent)")));
+    await a.says("no repository, only answers");
+    check("an old project without a repository stays that way", !(await a.ask("Boolean(document.querySelector('[data-key=needs]'))")));
     if (second) {
       const now = async (name) => (await send(`{ it: projects_project(id: ${places[name]}) { repository { url } place { state problem } } }`)).it;
       const is = (name, state) => until(`${name} is ${state}`, async () => { const x = await now(name); return x.place.state === state && x; }, 20000);
@@ -209,10 +211,10 @@ repositories: trying(async ({ b, base, send, project, repositories, form }) => {
   await p.says("made on GitHub as a private repository");
   await p.ask(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent === "Make project"); b.click(); b.click(); b.form.requestSubmit(); })()`);
   await p.says("What it made");
-  await p.until("[...document.querySelectorAll('#made a')].some((a) => a.href === 'https://github.com/a-company/my-shop')");
+  await p.until("[...document.querySelectorAll('[data-key=made] a')].some((a) => a.href === 'https://github.com/a-company/my-shop')");
   const [shop, ...more] = await project("My Shop!");
   check("pressed twice, there is one project and one repository, under the chosen owner", !more.length && await at("https://github.com/a-company/my-shop") === 1 && (await repositories()).length === before + 1);
-  check("the project has it with no further step", shop.repository.url === "https://github.com/a-company/my-shop" && !(await p.ask("Boolean(document.querySelector('#place').offsetParent)")));
+  check("the project has it with no further step", shop.repository.url === "https://github.com/a-company/my-shop" && !(await p.ask("Boolean(document.querySelector('[data-key=needs]'))")));
   const o = (await send(`mutation { it: projects_putObjective(input: { project: ${shop.id}, text: "Shop with 1 features", limitCents: 200, removed: false, starts: "once" }) { id } }`)).it.id;
   await p.press("Pause");
   await p.press("Go on");
@@ -246,7 +248,7 @@ repositories: trying(async ({ b, base, send, project, repositories, form }) => {
   const none = await form("None");
   await none.fill("Where the work goes", "");
   await none.press("Make project");
-  await none.says("This project has no repository.");
+  await none.says("no repository, only answers");
   check("an existing repository or none is used, and none is made", (await project("Uses an old one"))[0].repository.id === "1" && !(await project("None"))[0].repository && (await repositories()).length === count);
 
   await everyLook(b, `${base}/#/add-on/projects/`, "new", async (q) => { await q.press("New project"); await q.fill("Name", "A bakery"); await q.fill("Under which owner", "a-company"); }, 1500);
@@ -370,10 +372,10 @@ outcomes: trying(async ({ b, base, send, database }) => {
   await p.says("The running app");
   let links = await p.ask("[...document.querySelectorAll('a')].map((a) => a.href)");
   check("a repository without a web address says so, and has no link", (await p.text()).includes("Only in Evoker, so it has no web address") && !links.some((l) => l.includes("github")));
-  check("the running app has a link, and what has no address says so", links.includes("https://example.com/app") && (await p.text()).includes("A command-line tool · no address"));
+  check("the running app has a link, and what has no address says so", links.includes("https://example.com/app") && (await p.text()).includes("A command-line tool\nNo address"));
   check("an address on the agent's computer is no link", links.includes("https://example.com/report") && !links.some((l) => l.includes("localhost")), links.join());
   const tabs = (await b.addresses()).length;
-  await p.click("#made a");
+  await p.click("[data-key=made] a");
   await p.run(`(async () => { for (let i = 0; i < 40 && !document.body.innerText.includes("Open example.com?"); i++) await new Promise((r) => setTimeout(r, 100)); })()`);
   check("a plain click asks the first time, with the whole address", (await p.run("document.body.innerText")).includes("https://example.com/app"));
   if (pictures) await p.picture(`${pictures}/link.png`);
@@ -382,8 +384,8 @@ outcomes: trying(async ({ b, base, send, database }) => {
   check("and then opens it in a new tab", true);
 
   const q = await b.open(`${base}/#/add-on/projects/project/${answers.p}`);
-  await q.says("This project has no repository.");
-  check("a project that only answers says where to look", (await q.text()).includes("Each feature below holds its answer."));
+  await q.says("no repository, only answers");
+  check("a project that only answers shows the answers as what it made", await q.ask("[...document.querySelectorAll('[data-key=made] details')].some((d) => d.dataset.key.startsWith('answer-') && d.textContent.includes('I did it.'))"));
 
   // What only the real Evoker can make: a repository on GitHub, a pull request and a file.
   const d = database();
@@ -409,11 +411,249 @@ outcomes: trying(async ({ b, base, send, database }) => {
   }
   await send(`mutation { projects_putTrack(id: ${t.id}, input: { objective: ${long.o}, run: ${t.run.id}, earlier: [${earlier}] }) { id } }`);
   const h = await b.open(`${base}/#/add-on/projects/project/${long.p}`);
-  await h.says("Page 9-9");
-  check("a long history can be shown, with what came out earlier", await h.ask("document.getElementById('wrong').hidden"));
+  await h.until("document.body.textContent.includes('Page 9-9')");
+  check("a long history can be shown, with what came out earlier", await h.ask("!document.querySelector('[data-key=wrong]')"));
+}),
+
+// Every setting and button of a project, with a real mouse and keyboard, and the program awake.
+settings: trying(async ({ b, base, send, project }) => {
+  const p = await b.open(`${base}/#/add-on/projects/`);
+  const on = (id) => p.until(`document.activeElement?.id === "${id}"`, 5000).then(() => true, () => false);
+  await p.says("New project");
+  await p.click("#new");
+  await p.until("document.activeElement?.tagName === 'INPUT'");
+  await p.ask("[...document.querySelectorAll('button')].find((x) => x.textContent === 'Cancel').focus()");
+  await p.key("Enter");
+  check("Cancel by keyboard closes the form and goes back to its button", await on("new"));
+  await p.key("Enter");
+  await p.until("document.activeElement?.tagName === 'INPUT'");
+  await p.type("Keyboard");
+  await p.fill("Where the work goes", "1");
+  await p.ask("[...document.querySelectorAll('button')].find((x) => x.textContent === 'Make project').focus()");
+  await p.key("Enter");
+  await p.says("Add an objective: something");
+  const now = async () => (await send("{ projects_projects(first: 9) { nodes { id name about atOnce paused lead { name } repository { id url } } } }")).projects_projects.nodes.at(0);
+  const goals = async () => (await send("{ projects_objectives(first: 9) { nodes { id text limitCents starts every time day zone after { id } } } }")).projects_objectives.nodes;
+  await p.press("Pause");
+  await p.press("Go on");
+  await p.press("Pause");
+  await p.says("Nothing new starts until you go on.");
+  await until("it is paused", async () => (await now()).paused);
+
+  await p.ask("document.querySelector('[data-key=settings] summary').focus()");
+  await p.key("Enter");
+  check("the settings unfold by keyboard", await p.ask("document.querySelector('[data-key=settings]').open"));
+  await p.click('[aria-label="More"]');
+  await p.click('[aria-label="More"]');
+  await p.click("#name");
+  await p.ask("document.querySelector('#name').select()");
+  await p.type("Renamed");
+  await p.click("#words");
+  await p.type("What it is for");
+  await p.key("Tab");
+  await until("all are kept", async () => { const x = await now(); return x.atOnce === 4 && x.name === "Renamed" && x.about === "What it is for" && x.repository.id === "1" && x.paused; });
+  await p.says("Saved");
+  check("quick changes, one after the other, are all kept", (await p.ask("document.querySelector('h1').textContent")) === "Renamed");
+  const lead = (await send("{ agents(first: 5) { nodes { id name } } }")).agents.nodes.find((a) => a.name !== "opus");
+  await p.fill("Who leads", lead.id);
+  await until("another lead", async () => (await now()).lead.name === lead.name);
+  await p.fill("Name", " ");
+  await p.says("It needs a name.");
+  check("an empty name is refused beside the field", (await now()).name === "Renamed");
+  await p.fill("Name", "Renamed");
+
+  await p.press("Add objective");
+  await p.fill("What should be reached", "quick look");
+  await p.fill("When", "schedule");
+  await p.fill("How often", "month");
+  await p.fill("On day of the month", "12");
+  await p.fill("Limit in dollars", "2.50");
+  await p.press("Add");
+  const [first] = await until("the objective", async () => { const g = await goals(); return g.length && g; });
+  check("an objective gets its schedule and limit", first.starts === "schedule" && first.every === "month" && first.day === 12 && first.limitCents === 250 && Boolean(first.zone), JSON.stringify(first));
+  await p.until(`Boolean(document.querySelector("[data-key=objective-${first.id}]"))`);
+  await p.press("Add objective");
+  await p.fill("What should be reached", "quick follow");
+  await p.fill("When", "after");
+  await p.press("Add");
+  await until("two", async () => (await goals()).length === 2, 8000).catch(async (e) => { throw new Error(`${e.message}\n${await p.text()}`); });
+  await p.until("document.querySelectorAll('[data-key=rest] [data-key^=objective-]').length === 2");
+  await p.ask(`document.querySelectorAll('[data-key="objective-${first.id}"], [data-key="set-${first.id}"]').forEach((d) => { d.open = true; })`);
+  await p.click(`#when-${first.id}`);
+  await p.fill("When", "after");
+  await p.press("Use this");
+  await p.says("These objectives would start each other forever.");
+  check("two that would start each other are refused", (await goals()).find((g) => g.id === first.id).starts === "schedule");
+  for (const [often, more] of [["hour", ["Minutes past the hour", "7"]], ["day", ["At", "07:30"]], ["week", ["On", "3"]]]) {
+    if (often !== "hour") await p.click(`#when-${first.id}`);
+    await p.fill("When", "schedule");
+    await p.fill("How often", often);
+    await p.fill(...more);
+    await p.press("Use this");
+    await until(`every ${often}`, async () => (await goals()).find((g) => g.id === first.id).every === often);
+    await p.until(`Boolean(document.querySelector("#when-${first.id}"))`);
+  }
+  const g = (await goals()).find((x) => x.id === first.id);
+  check("every hour, day and week can be chosen", g.every === "week" && g.day === 3 && g.time === "07:30", JSON.stringify(g));
+
+  // Somebody types while something else changes.
+  await p.click(`#text-${first.id}`);
+  await p.type(" and half typed");
+  await send(`mutation { projects_putObjective(id: ${first.id}, input: { project: ${(await now()).id}, text: "quick look", limitCents: 300, removed: false, starts: "schedule", every: "week", time: "07:30", day: 3, zone: "UTC" }) { id } }`);
+  await p.until(`document.querySelector("#limit-${first.id}").value === "3.00"`);
+  check("what somebody is typing stays, and what was open stays open", await p.ask(`document.querySelector("#text-${first.id}").value.includes("half typed") && document.activeElement.id === "text-${first.id}" && document.querySelector('[data-key="set-${first.id}"]').open`));
+  await p.fill("What should be reached", "quick look again");
+  await until("the words are kept", async () => (await goals()).some((x) => x.text === "quick look again"));
+
+  check("while paused, Start now cannot be pressed", await p.ask("[...document.querySelectorAll('button')].filter((x) => x.textContent === 'Start now').every((x) => x.disabled)"));
+  await p.press("Go on");
+  await p.press("Start now");
+  await p.says("Nothing to do this time.");
+  check("Start now starts it, and its result is on top of what it made", (await p.ask("document.querySelector('[data-key=made] details').dataset.key")) === "latest");
+
+  await until("both are done", async () => (await send("{ projects_tracks(first: 9) { nodes { run { state } } } }")).projects_tracks.nodes.every((t) => t.run?.state === "met"));
+  await p.until("!document.querySelector('[data-key=now]')");
+  await wait(500); // So that the page stands still under the mouse.
+  await p.click(`#remove-${first.id}`);
+  await p.says("Remove this objective?");
+  check("removing asks first, with the way back at hand", await on("keep-it"));
+  await p.key("Enter");
+  check("Keep it keeps it", await on(`remove-${first.id}`) && (await goals()).length === 2);
+  await p.key("Enter");
+  await p.press("Remove this objective");
+  await until("one is gone", async () => (await goals()).length === 1);
+  await p.says("The objective it followed is gone.");
+  check("what followed it now needs the person, and says so", await p.ask("document.querySelector('[data-key=needs] button').textContent === 'Choose when it starts'"));
+  await p.press("Choose when it starts");
+  check("and the button opens the choice", await p.until("document.activeElement?.tagName === 'SELECT' && Boolean(document.activeElement.offsetParent)", 5000).catch(() => false));
+  await p.press("Cancel");
+
+  await p.click("#change-where");
+  await p.fill("Where the work goes", "");
+  await p.press("Use this");
+  await until("no repository", async () => !(await now()).repository);
+  await p.click("#change-where");
+  await p.fill("Where the work goes", "new");
+  await p.fill("Under which owner", "a-company");
+  await p.press("Make repository");
+  await until("a new one", async () => (await now()).repository?.url === "https://github.com/a-company/renamed");
+  check("where the work goes can be changed, also to a new repository", true);
+
+  await p.click("#remove-project");
+  await p.press("Remove Renamed");
+  await until("it is gone", async () => !(await send("{ projects_projects(first: 9) { nodes { id } } }")).projects_projects.nodes.length);
+  await p.says("Make a project and say");
+  check("a project is removed after asking", true);
+  const c = await b.open(`${base}/`);
+  await c.press("New project");
+  await c.says("A new project");
+  check("the card leads to the form", true);
+}),
+
+// What needs the person, and the way to settle it right there.
+needs: trying(async ({ b, base, send, database }) => {
+  const make = async (name, text, limit) => {
+    const p = (await send(`mutation { it: projects_putProject(input: { name: "${name}", lead: 1, atOnce: 2, repository: 1, paused: false, removed: false }) { id } }`)).it.id;
+    const o = (await send(`mutation { it: projects_putObjective(input: { project: ${p}, text: "${text}", limitCents: ${limit}, removed: false, starts: "once" }) { id } }`)).it.id;
+    return { p, o };
+  };
+  const track = async ({ o }) => (await send("{ projects_tracks(first: 9) { nodes { objective { id limitCents } run { id state leading { id state } } earlier { id } } } }")).projects_tracks.nodes.find((t) => t.objective?.id === o);
+  const over = (x, state) => until(`${state}`, async () => { const t = await track(x); return t?.run?.state === state && !t.run.leading.some((w) => w.state !== "DONE") && t; });
+  const [money, silent, asks] = await Promise.all([make("Money", "greedy with 2 features", 100), make("Silent", "silent", 200), make("Asks", "Shop with 5 features", 500)]);
+  await Promise.all([
+    (async () => {
+      const t = await over(money, "limit");
+      const p = await b.open(`${base}/#/add-on/projects/project/${money.p}`, { apart: true });
+      await p.says("has used up its money");
+      await p.click(`#raise-${money.o}`);
+      await p.type("1.01");
+      await p.key("Enter");
+      await p.says("That is not enough to go on. It takes at least");
+      check("a limit that would change nothing is refused, with the least that helps", (await track(money)).objective.limitCents === 100);
+      const least = Math.round(Number(/at least \$([\d.]+?)\.?(?:\n|$)/.exec(await p.text())[1]) * 100);
+      await p.ask(`document.querySelector("#raise-${money.o}").select()`);
+      await p.type((least / 100).toFixed(2));
+      await p.key("Enter");
+      await until("it goes on", async () => (await track(money)).run.leading.length > t.run.leading.length);
+      check("that least limit makes it go on where it stopped", (await track(money)).objective.limitCents === least && (await track(money)).run.id === t.run.id);
+    })(),
+    (async () => {
+      await over(silent, "failed");
+      const p = await b.open(`${base}/#/add-on/projects/project/${silent.p}`, { apart: true });
+      await p.says("I had nothing to say.");
+      await p.press("See what happened");
+      check("See what happened unfolds it", await p.ask(`document.querySelector('[data-key="objective-${silent.o}"]').open`));
+      await p.press("Start again");
+      await until("a second time", async () => (await track(silent)).earlier.length === 1);
+      check("failed work can be started again right there", true);
+    })(),
+    (async () => {
+      const work = await until("work", async () => (await track(asks))?.run?.leading[0]);
+      const d = database();
+      d.exec("PRAGMA busy_timeout = 5000");
+      await until("it is met", async () => (await track(asks)).run.state === "met");
+      d.prepare("UPDATE work SET state = 'ASKING', ended_at = NULL WHERE id = ?").run(work.id);
+      d.prepare("INSERT INTO questions (work, by, text, choices, created_at) VALUES (?, 'agent:1', 'Red or blue?', '[]', ?)").run(work.id, new Date().toISOString());
+      d.close();
+      const p = await b.open(`${base}/#/add-on/projects/project/${asks.p}`, { apart: true });
+      await p.says("Red or blue?");
+      check("a question is shown first, and says where to answer", (await p.text()).includes("asks at the top of the screen"));
+      check("there is at most one solid button", await p.ask("document.querySelectorAll('.button.solid').length <= 1"));
+      const list = await b.open(`${base}/#/add-on/projects/`, { apart: true });
+      await list.says("Asks you something");
+      check("the list says so too, with that project before those that need nothing", (await list.ask("document.querySelector('.item .dot').className")).includes("need"));
+    })(),
+  ]);
 }),
 
 // An older version, with things in it, and then this one over it, as the person gets it.
+// This is the one the person has: every kind of project, and its program has seen them all before the update.
+installed: updating("1d465c7", async ({ b, base, data, old, fresh, send, evoker, yes }) => {
+  const config = readFileSync(`${old}/evoker.json`, "utf8");
+  writeFileSync(`${old}/evoker.json`, JSON.stringify({ ...JSON.parse(config), version: "0.2.9", program: { run: ["node", "-e", "0"], wakesOn: [] } }));
+  evoker("offer", old);
+  await yes();
+  await until("it is there", () => send("{ projects_projects(first: 1) { nodes { id } } }"));
+  const d = new DatabaseSync(`${data}/evoker.db`);
+  d.exec("PRAGMA busy_timeout = 5000");
+  const ids = await fill({ send, database: d, agent: null });
+  d.prepare("INSERT INTO remotes VALUES (1, 'https://github.com/acme/parley', 'main', 'PULL_REQUEST', NULL, NULL)").run();
+  writeFileSync(`${old}/evoker.json`, config);
+  evoker("offer", old);
+  await yes();
+  const poke = () => send(`mutation { projects_putProject(id: ${ids.empty}, input: { name: "Something new", atOnce: 2, repository: 1, paused: false, removed: false }) { id } }`);
+  const { it: waiting } = await send(`mutation { it: projects_putObjective(input: { project: ${ids.empty}, text: "Begin with something", limitCents: 500, removed: false, starts: "once" }) { id } }`);
+  await until("the installed program has begun it", async () => d.prepare("SELECT 1 FROM work WHERE title = 'Plan: Begin with something' AND state = 'WAITING'").get());
+  await wait(1500);
+  const rows = () => JSON.stringify(d.prepare("SELECT * FROM rows ORDER BY rowid").all());
+  const work = () => JSON.stringify(d.prepare("SELECT id, title, state, answer, spent_cents, limit_cents, once FROM work ORDER BY id").all());
+  const before = [rows(), work()];
+  check("there is much to lose", JSON.parse(before[0]).length > 40, JSON.parse(before[0]).length);
+  evoker("offer", fresh);
+  const text = await yes();
+  console.log(`     the person is asked: ${text.replace(/\s+/g, " ").slice(0, 400)}`);
+  await wait(3000);
+  check("every stored thing is the same after the update, to the letter", rows() === before[0]);
+  check("work that runs or waits is still there, and none was started twice", work() === before[1]);
+
+  const p = await b.open(`${base}/#/add-on/projects/project/${ids.finished}`);
+  await p.says("What it made");
+  const all = await p.ask("document.body.textContent");
+  const missing = ["Parley works.", "Send and receive messages", "Send pictures", "how-to-run.pdf", "A command to clean up old pictures", "The server was not there yet", "Two updates went in.", "Every Monday at 09:00", "Europe/Amsterdam",
+    "$8.80 of $25.00 spent", "$9.60 spent", "A web app that everybody opens", "github.com/acme/parley", "Messages arrive at once", "Changes go there as pull requests", "After: Send and receive messages"].filter((x) => !all.includes(x));
+  check("the finished project shows all it did: results, links, files, features, earlier times, money", !missing.length, missing.join(" | "));
+  const links = await p.ask("[...document.querySelectorAll('a')].map((a) => a.href)");
+  check("with every link", ["https://parley.example.com/", "https://github.com/acme/parley/pull/3", "https://github.com/acme/parley/pull/4", "https://github.com/acme/parley"].every((x) => links.includes(x)), links.join());
+  if (pictures) await p.picture(`${pictures}/updated.png`);
+
+  // What ran ends, and the new version goes on from there.
+  d.exec("UPDATE work SET state = 'DONE', answer = 'It is there.', ended_at = created_at WHERE title = 'The page itself'");
+  await poke();
+  await until("the next feature starts", async () => d.prepare("SELECT 1 FROM work WHERE title = 'Print it on one sheet'").get());
+  check("work that ran before the update goes on after it, with the next feature", true);
+  check("and what waited was not planned again", d.prepare("SELECT count(*) n FROM work WHERE title = 'Plan: Begin with something'").get().n === 1, waiting.id);
+  check("no page had an error", !b.wrong.length, b.wrong.join("\n"));
+}),
 first: updating("5c18b1d"),
 second: updating("960019f"),
 };
