@@ -116,7 +116,7 @@ It holds no code, so it can change how things look and nothing else.
 
 ## How we build it
 
-- A new repository, `evoker-next`, and an empty database. Nothing in it reads the old storage.
+- A new repository, `evoker`, and an empty database. Nothing in it reads the old storage.
 - Brought over and cleaned up: the sandbox, running agents and counting their cost, sign-in,
   backups and installing, the protection of the limits, the formal model tooling, and the canvas.
 - Written new: storage, the chat and its lead, agents, settings, proof, and the add-on door.
