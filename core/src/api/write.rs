@@ -125,10 +125,7 @@ pub fn inputs() -> [InputObject; 2] {
             .field(InputValue::new("agent", TypeRef::named(TypeRef::ID)))
             .field(InputValue::new("ask", TypeRef::named_nn(TypeRef::STRING)))
             .field(InputValue::new("may", TypeRef::named_nn("May")))
-            .field(InputValue::new(
-                "limitCents",
-                TypeRef::named_nn(TypeRef::INT),
-            ))
+            .field(InputValue::new("limitCents", TypeRef::named(TypeRef::INT)))
             .field(InputValue::new("repository", TypeRef::named(TypeRef::ID)))
             .field(InputValue::new("about", TypeRef::named("ThingInput"))),
     ]
@@ -193,7 +190,10 @@ pub fn core(mutation: Object, core: &Core) -> Object {
                         agent,
                         ask: input.try_get("ask")?.string()?.into(),
                         may: input.try_get("may")?.enum_name()?.into(),
-                        limit_cents: input.try_get("limitCents")?.i64()?,
+                        limit_cents: match input.get("limitCents").filter(|v| !v.is_null()) {
+                            Some(limit) => Some(limit.i64()?),
+                            None => None,
+                        },
                         repository,
                         about,
                     };

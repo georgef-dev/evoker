@@ -25,11 +25,12 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 4] = [
+const MIGRATIONS: [&str; 5] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
     include_str!("../devices.sql"),
+    include_str!("../spending.sql"),
 ];
 
 pub struct Store {
@@ -42,7 +43,8 @@ pub struct StartWork {
     pub title: Option<String>,
     pub ask: String,
     pub may: String,
-    pub limit_cents: i64,
+    /// The most it may cost. Without, what the person set for one piece of work, and never more.
+    pub limit_cents: Option<i64>,
     /// Said again with the same name, it is the same work.
     pub once: Option<String>,
     pub agent: Option<i64>,
@@ -256,7 +258,7 @@ impl Store {
         by.check(&Permission::WorkStart)?;
         if let Caller::AddOn { name, .. } = by {
             let change = self.add_on(name)?.and_then(|add_on| add_on.manifest.work());
-            if !change.is_some_and(|(_, change)| change) {
+            if change != Some(true) {
                 return refused("it may only start work that reads");
             }
         }
@@ -282,17 +284,14 @@ impl Store {
             }
         }
         check_text(&work.ask)?;
-        if work.limit_cents <= 0 {
+        if work.limit_cents.is_some_and(|limit| limit <= 0) {
             return refused("work needs a spending limit above 0");
         }
         if let Caller::AddOn { name, .. } = by {
             let allowed = self.add_on(name)?.and_then(|add_on| add_on.manifest.work());
-            let Some((most, change)) = allowed else {
+            let Some(change) = allowed else {
                 return refused("it may not start work");
             };
-            if work.limit_cents > most {
-                return refused(format!("it may start work of at most {most} cents"));
-            }
             if work.may == "CHANGE" && !change {
                 return refused("it may only start work that reads");
             }
@@ -300,6 +299,8 @@ impl Store {
         if work.may == "CHANGE" && work.repository.is_none() {
             return refused("say which repository to change");
         }
+        let most = self.limit_cents()?;
+        let limit = work.limit_cents.map_or(most, |limit| limit.min(most));
         self.write(|tx| {
             tx.execute(
                 &format!(
@@ -317,7 +318,7 @@ impl Store {
                     work.repository,
                     work.about.as_ref().map(|(ty, _)| ty),
                     work.about.as_ref().map(|(_, id)| id),
-                    work.limit_cents
+                    limit
                 ],
             )?;
             let id = tx.last_insert_rowid();

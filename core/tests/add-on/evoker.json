@@ -13,6 +13,6 @@
   ],
   "program": { "run": ["node", "program.mjs"], "wakesOn": ["row.changed", "work.done", "work.failed"] },
   "wants": [
-    { "permission": "work.start", "may": "READ", "limitCents": 100, "why": "To find an answer to a note that asks something" }
+    { "permission": "work.start", "may": "READ", "why": "To find an answer to a note that asks something" }
   ]
 }

@@ -114,10 +114,7 @@ fn an_add_on_is_offered_installed_and_does_its_work() {
     place.version("true");
     place.host.offer(None, 1).unwrap();
     let asked = place.ask("{ questions { nodes { text } } }").to_string();
-    assert!(
-        asked.contains("have agents look into things, for up to $1.00"),
-        "{asked}"
-    );
+    assert!(asked.contains("have agents look into things ("), "{asked}");
     assert!(
         place.host.api.store().add_ons().unwrap().is_empty(),
         "not before the yes"

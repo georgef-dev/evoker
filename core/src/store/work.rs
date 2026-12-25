@@ -124,13 +124,18 @@ impl Store {
             Some(Waits::Allowance(runtime)) => runtime.to_string(),
             None => String::new(),
         };
+        let spent_out = self.spent_out()?;
         Ok(self
             .conn
             .query_row(
                 &format!(
-                    "SELECT {AGENT}, w.id FROM work w JOIN agents a
+                    "WITH RECURSIVE held(id) AS (
+                         SELECT id FROM work WHERE by IN (SELECT value FROM json_each(?2))
+                         UNION SELECT p.id FROM work p JOIN held h ON p.part_of = h.id)
+                     SELECT {AGENT}, w.id FROM work w JOIN agents a
                          ON a.id = coalesce(w.agent, a.id)
-                      WHERE w.state = 'WAITING' AND {free} AND a.runtime <> ?
+                      WHERE w.state = 'WAITING' AND {free} AND a.runtime <> ?1
+                        AND w.id NOT IN (SELECT id FROM held)
                         AND (SELECT count(*) FROM turns t WHERE t.agent = a.id
                                AND t.work IS NOT NULL AND t.ended_at IS NULL) < a.at_once
                         AND NOT (w.on_parts AND EXISTS (SELECT 1 FROM work p
@@ -141,7 +146,7 @@ impl Store {
                                       WHERE t.ended_at IS NULL AND o.about_type = r.type AND o.about = r.thing))
                       ORDER BY w.id, a.leads, a.id LIMIT 1"
                 ),
-                [without],
+                [without, spent_out],
                 |row| {
                     Ok(Due {
                         agent: agent(row)?,

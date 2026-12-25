@@ -355,15 +355,12 @@ fn quoted(text: &str) -> String {
 
 /// A permission as a person reads it.
 pub fn in_words(want: &crate::add_on::Want) -> String {
-    let dollars = want.limit_cents.unwrap_or_default() as f64 / 100.0;
     match want.permission.as_str() {
         "chat.read" => "read your chat".into(),
         "chat.speak" => "say things in the chat for you".into(),
         "work.read" => "see all work agents do".into(),
-        "work.start" if want.may.as_deref() == Some("CHANGE") => {
-            format!("have agents build things, for up to ${dollars:.2} each time")
-        }
-        "work.start" => format!("have agents look into things, for up to ${dollars:.2} each time"),
+        "work.start" if want.may.as_deref() == Some("CHANGE") => "have agents build things".into(),
+        "work.start" => "have agents look into things".into(),
         "work.steer" => "stop work it did not start".into(),
         "repositories.read" => "see everything you have made".into(),
         "agents.read" => "see your agents".into(),

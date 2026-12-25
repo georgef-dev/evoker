@@ -10,7 +10,7 @@ main.page { max-width: none; padding-bottom: var(--space-8); }
 .about { margin-top: var(--space-6); text-align: center; }
 
 .set { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); min-height: 64px; padding: var(--space-3) var(--space-4); }
-.panel > * + .set, .add-on + .add-on, .set + .agent-foot { border-top: 1px solid var(--line); }
+.panel > * + .set, .add-on > .set + .set, .add-on + .add-on, .set + .agent-foot { border-top: 1px solid var(--line); }
 .set-words { flex: 1; min-width: 0; }
 .set-words > p:first-child { font-weight: 600; }
 .set-field { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--space-3); max-width: 60%; }

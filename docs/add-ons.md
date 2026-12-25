@@ -35,7 +35,7 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
   ],
   "program": { "run": ["node", "program.mjs"], "wakesOn": ["row.changed", "work.done", "work.failed"] },
   "wants": [
-    { "permission": "work.start", "may": "READ", "limitCents": 100, "why": "To find an answer to a note that asks something" }
+    { "permission": "work.start", "may": "READ", "why": "To find an answer to a note that asks something" }
   ]
 }
 ```
@@ -56,7 +56,7 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
 | --- | --- |
 | `chat.read` | Read the chat |
 | `chat.speak` | Say something in the chat, with `say`. The lead does not answer it |
-| `work.start` | Start work, `may` `READ` or `CHANGE`, each up to `limitCents`. With `CHANGE` also make repositories |
+| `work.start` | Start work, `may` `READ` or `CHANGE`. With `CHANGE` also make repositories |
 | `work.read` | See all work. What it started itself it always sees |
 | `work.steer` | Stop work it did not start |
 | `repositories.read` | See the repositories, and link to them |
@@ -90,7 +90,7 @@ startWork(input: {
   title: "In the person's list"   # a few plain words
   ask: "All the agent needs to know. It sees nothing else."
   may: READ                       # or CHANGE, which needs a repository
-  limitCents: 200                 # the most it may cost, with all its parts
+  limitCents: 200                 # optional: the most it may cost, with its parts. Leave it out unless you have a reason
   agent: 2                        # who does it. Leave it out for whoever is free
   repository: 5
   about: { type: "notes_Note", id: 3 }
@@ -106,6 +106,9 @@ say(text: String!): ID!
 - **Work** is `WAITING`, `WORKING`, `ASKING` (the person is asked something), `DONE`, `FAILED` or
   `STOPPED`. Its `answer` is the text the agent ended with. Finished work of an add-on is not told in the
   chat: show it on your page.
+- **Money is the person's to limit.** They set in Settings what one piece of work may cost and what your
+  add-on may spend in a day. Work that asks for more gets what they set, so read `limitCents` back. Make
+  up no limit of your own; where a limit is part of what you do, let the person set it on your page.
 - **A rule** is kept by Evoker, whatever agents or your program do. All work about the thing, and its
   parts, may cost `limitCents` in all, and at most `atOnce` agents do it at a time. The rest waits. Work
   over the limit ends as `FAILED` and says so. Set the rule before you start the work. For something that

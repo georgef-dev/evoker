@@ -170,6 +170,10 @@ enum Own {
         name: String,
         on: bool,
     },
+    LimitAddOn {
+        name: String,
+        cents: Option<i64>,
+    },
     RemoveAddOn {
         name: String,
         things: bool,
@@ -216,6 +220,7 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
             value,
         } => store.set_key(&by, &add_on, &name, &value),
         Own::SwitchAddOn { .. } | Own::RemoveAddOn { .. } => Ok(()),
+        Own::LimitAddOn { name, cents } => store.limit_add_on(&by, &name, cents),
         Own::Answer { question, answer } => store.answer(&by, question, &answer),
         Own::StopWork { id } => store.stop_work(&by, id),
         Own::AddAgent {
@@ -386,6 +391,9 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
                     "cards": manifest.cards,
                     "pages": manifest.pages,
                     "wants": wants,
+                    "startsWork": manifest.work().is_some(),
+                    "dayCents": add_on.day_cents,
+                    "spentDayCents": store.spent_by_add_on(&manifest.name).unwrap_or_default(),
                 })
             })
             .collect();

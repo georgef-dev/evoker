@@ -73,12 +73,21 @@ function AddOnRow({ addOn, renew }: { addOn: AddOn; renew: () => Promise<void> }
   const remove = (things: boolean) => act({ do: "removeAddOn", name: addOn.name, things });
   return (
     <div class="add-on">
-      <Row title={addOn.title} about={addOn.wants.length ? `May ${addOn.wants.join("; ")}.` : "Uses only what it stores itself."}>
+      <Row title={addOn.title} about={addOn.wants.length ? `May ${addOn.wants.join(", ")}.` : "Uses only what it stores itself."}>
         {said}
         <label class="switch"><input type="checkbox" role="switch" aria-label={`${addOn.title} is on`} checked={addOn.on}
           onChange={() => void keep(act({ do: "switchAddOn", name: addOn.name, on: !addOn.on }))} /><span /></label>
       </Row>
       {addOn.why && <p class="wrong">Its program failed: {addOn.why}</p>}
+      {addOn.startsWork && (
+        <Row title="The most it may spend in 24 hours" about={addOn.dayCents !== null && addOn.spentDayCents >= addOn.dayCents
+          ? <span class="wrong">Reached. Its new work waits.</span> : `${money(addOn.spentDayCents)} so far. Leave it empty for no limit.`}>
+          <Kept number before="$" label={`The most ${addOn.title} may spend in 24 hours, in dollars`} placeholder="None" at={addOn.dayCents === null ? "" : String(addOn.dayCents / 100)}
+            keep={(value) => keep(Number.isFinite(Number(value))
+              ? act({ do: "limitAddOn", name: addOn.name, cents: value ? Math.round(Number(value) * 100) : null })
+              : Promise.reject(new Error("write a number, or leave it empty")))} />
+        </Row>
+      )}
       {addOn.keys.map((key) => <KeyField key={key.name} addOn={addOn.name} of={key} renew={renew} />)}
       {removing ? (
         <div class="need-box">

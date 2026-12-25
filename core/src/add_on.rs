@@ -103,8 +103,9 @@ pub struct Want {
     pub why: String,
     #[serde(default)]
     pub may: Option<String>,
-    #[serde(default)]
-    pub limit_cents: Option<i64>,
+    /// Once a part of this. Money is the person's to limit, in Settings, so it says nothing now.
+    #[serde(default, rename = "limitCents")]
+    _limit: serde::de::IgnoredAny,
     #[serde(default)]
     pub sites: Vec<String>,
 }
@@ -184,11 +185,8 @@ impl Manifest {
         }
         for want in &self.wants {
             let starts = want.permission == "work.start";
-            if starts
-                && !(want.limit_cents.is_some_and(|limit| limit > 0)
-                    && matches!(want.may.as_deref(), Some("READ" | "CHANGE")))
-            {
-                return refused("work.start needs limitCents, and may: READ or CHANGE");
+            if starts && !matches!(want.may.as_deref(), Some("READ" | "CHANGE")) {
+                return refused("work.start needs may: READ or CHANGE");
             }
             if (want.permission == "network") == want.sites.is_empty() {
                 return refused("network needs sites, and nothing else has them");
@@ -202,8 +200,8 @@ impl Manifest {
                     "{site:?} is not a site: write it like api.example.com"
                 ));
             }
-            if !starts && (want.limit_cents.is_some() || want.may.is_some()) {
-                return refused("only work.start has limitCents and may");
+            if !starts && want.may.is_some() {
+                return refused("only work.start has may");
             }
         }
         let sites = self.sites();
@@ -233,13 +231,13 @@ impl Manifest {
             .collect()
     }
 
-    /// What a person allowed about starting work: the most one may cost, and whether to change.
-    pub fn work(&self) -> Option<(i64, bool)> {
+    /// What a person allowed about starting work, if they did: whether it may change things.
+    pub fn work(&self) -> Option<bool> {
         let want = self
             .wants
             .iter()
             .find(|want| want.permission == "work.start")?;
-        Some((want.limit_cents?, want.may.as_deref() == Some("CHANGE")))
+        Some(want.may.as_deref() == Some("CHANGE"))
     }
 
     /// Why this may not take the place of `old`: what is stored would not fit it.

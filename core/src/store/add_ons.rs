@@ -22,6 +22,8 @@ pub struct Installed {
     pub on: bool,
     pub seen: i64,
     pub why: Option<String>,
+    /// The most the person lets it spend within 24 hours, in cents.
+    pub day_cents: Option<i64>,
 }
 
 impl Installed {
@@ -47,7 +49,7 @@ pub struct Rule {
 impl Store {
     pub fn add_ons(&self) -> Result<Vec<Installed>> {
         let mut statement = self.conn.prepare_cached(
-            "SELECT manifest, repository, version, secret, is_on, seen, why FROM add_ons ORDER BY name",
+            "SELECT manifest, repository, version, secret, is_on, seen, why, day_cents FROM add_ons ORDER BY name",
         )?;
         let rows = statement
             .query_map([], |row| {
@@ -60,22 +62,26 @@ impl Store {
                     row.get(4)?,
                     row.get(5)?,
                     row.get(6)?,
+                    row.get(7)?,
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         rows.into_iter()
-            .map(|(manifest, repository, version, secret, on, seen, why)| {
-                let manifest = Manifest::read(&manifest)?;
-                Ok(Installed {
-                    manifest,
-                    repository,
-                    version,
-                    secret,
-                    on,
-                    seen,
-                    why,
-                })
-            })
+            .map(
+                |(manifest, repository, version, secret, on, seen, why, day_cents)| {
+                    let manifest = Manifest::read(&manifest)?;
+                    Ok(Installed {
+                        manifest,
+                        repository,
+                        version,
+                        secret,
+                        on,
+                        seen,
+                        why,
+                        day_cents,
+                    })
+                },
+            )
             .collect()
     }
 
@@ -170,6 +176,9 @@ impl Store {
             if !manifest.cards.is_empty() {
                 text += " The pencil puts its cards on your screen.";
             }
+            if manifest.work().is_some() {
+                text += " You can limit what it spends in Settings.";
+            }
             if !manifest.keys.is_empty() {
                 text += " It needs a key from you, in Settings.";
             }
@@ -193,6 +202,50 @@ impl Store {
             }
             record(tx, by, "add-on.changed", "AddOn", 0)
         })
+    }
+
+    /// Sets the most an add-on may spend within 24 hours, or that there is no such limit.
+    pub fn limit_add_on(&mut self, by: &Caller, name: &str, cents: Option<i64>) -> Result<()> {
+        super::work::person(by)?;
+        if cents.is_some_and(|cents| cents <= 0) {
+            return refused("a limit is above 0");
+        }
+        self.write(|tx| {
+            let changed = tx.execute(
+                "UPDATE add_ons SET day_cents = ? WHERE name = ?",
+                params![cents, name],
+            )?;
+            if changed == 0 {
+                return Err(Error::Missing(format!("add-on {name}")));
+            }
+            record(tx, by, "add-on.changed", "AddOn", 0)
+        })
+    }
+
+    /// What all work an add-on started, with its parts, cost within the last 24 hours.
+    pub fn spent_by_add_on(&self, name: &str) -> Result<i64> {
+        Ok(self
+            .conn
+            .prepare_cached(
+                "WITH RECURSIVE under(id) AS (SELECT id FROM work WHERE by = ?
+                     UNION SELECT w.id FROM work w JOIN under u ON w.part_of = u.id)
+                 SELECT coalesce(sum(t.spent_cents), 0) FROM turns t JOIN under u ON u.id = t.work
+                  WHERE t.started_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')",
+            )?
+            .query_row([format!("add-on:{name}")], |row| row.get(0))?)
+    }
+
+    /// Whoever's work waits, as what the person lets them spend in a day is spent. As JSON.
+    pub(super) fn spent_out(&self) -> Result<String> {
+        let mut out = Vec::new();
+        for add_on in self.add_ons()? {
+            if let Some(most) = add_on.day_cents
+                && self.spent_by_add_on(&add_on.manifest.name)? >= most
+            {
+                out.push(format!("add-on:{}", add_on.manifest.name));
+            }
+        }
+        Ok(serde_json::Value::from(out).to_string())
     }
 
     /// Keeps a key for a service outside, or with nothing in it forgets the one there was.

@@ -88,6 +88,7 @@ export function useAsk<T>(query: string): T | undefined {
 
 export interface AddOn {
   name: string; title: string; on: boolean; why: string | null; base: string; wants: string[];
+  startsWork: boolean; dayCents: number | null; spentDayCents: number;
   keys: { name: string; title: string; site: string; help: string; given: boolean }[];
   cards: { name: string; title: string; page: string; size: [number, number] | null }[];
   pages: { path: string; title: string; page: string }[];

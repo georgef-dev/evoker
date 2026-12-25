@@ -122,7 +122,7 @@ An add-on describes what it stores in its `evoker.json`:
   ],
   "program": { "run": ["./ideas"], "wakesOn": ["ABILITY_CALLED", "WORK_DONE"] },
   "wants": [
-    { "permission": "work.start", "may": "READ", "limitCents": 100, "why": "To think an idea through" }
+    { "permission": "work.start", "may": "READ", "why": "To think an idea through" }
   ]
 }
 ```

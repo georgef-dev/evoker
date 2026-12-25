@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 const IDEAS: &str = r#"{ "name": "ideas", "api": 0, "stores": { "Idea": {
     "title": "String!", "putAway": "Boolean!", "like": "[Idea!]!", "repository": "Repository" } },
-    "wants": [{ "permission": "work.start", "may": "CHANGE", "limitCents": 500, "why": "To build" }] }"#;
+    "wants": [{ "permission": "work.start", "may": "CHANGE", "why": "To build" }] }"#;
 
 fn manifest(text: &str) -> Manifest {
     Manifest::read(text).unwrap()
@@ -33,7 +33,7 @@ fn api() -> Api {
     // Work is started only by what is installed, within what the person allowed it.
     let starter = |name: &str| {
         format!(
-            r#"{{ "name": "{name}", "api": 0, "wants": [{{ "permission": "work.start", "may": "READ", "limitCents": 100, "why": "x" }}] }}"#
+            r#"{{ "name": "{name}", "api": 0, "wants": [{{ "permission": "work.start", "may": "READ", "why": "x" }}] }}"#
         )
     };
     for text in [IDEAS, &starter("one"), &starter("two")] {
@@ -324,8 +324,8 @@ async fn an_add_on_starts_only_the_work_it_was_allowed() {
     );
     for (input, why) in [
         (
-            r#"ask: "a", may: READ, limitCents: 101"#,
-            "at most 100 cents",
+            r#"ask: "a", may: READ, limitCents: 0"#,
+            "a spending limit above 0",
         ),
         (
             r#"ask: "a", may: CHANGE, limitCents: 9, repository: 1"#,
@@ -444,4 +444,61 @@ fn the_persons_limits_keep_new_work_from_starting() {
             .prompt
             .contains("Speak like a pirate")
     );
+}
+
+#[tokio::test]
+async fn money_is_the_persons_to_limit_and_not_the_add_ons() {
+    let me = Caller::Person(1);
+    let api = api();
+    let one = add_on("one", &[Permission::WorkStart]);
+    let start = |more: &str| {
+        format!(
+            r#"mutation {{ startWork(input: {{ ask: "a", may: READ {more} }}) {{ limitCents }} }}"#
+        )
+    };
+    // Without a limit of its own, or with a larger one, it gets what the person set for any work.
+    for more in ["", ", limitCents: 999999"] {
+        let work = fine(&api, &one, &start(more)).await;
+        assert_eq!(work["startWork"]["limitCents"], 2500);
+    }
+    let mut store = api.store();
+    store
+        .add_agent(&me, "opus", "claude", "opus", None, 4)
+        .unwrap();
+    let due = store.due().unwrap().unwrap();
+    let turn = store.begin(due).unwrap();
+    // A part of its work counts as well, and waits as well.
+    let part = store
+        .delegate(turn.work, "x", "x", false, None, None, None)
+        .unwrap();
+    store.spent(turn.id, turn.work, 300).unwrap();
+    assert_eq!(store.spent_by_add_on("one").unwrap(), 300);
+
+    assert!(store.limit_add_on(&one, "one", None).is_err());
+    assert!(store.limit_add_on(&me, "one", Some(0)).is_err());
+    store.limit_add_on(&me, "one", Some(300)).unwrap();
+    assert!(store.due().unwrap().is_none());
+    // The others go on.
+    let mine = store
+        .delegate(None, "x", "x", false, None, None, None)
+        .unwrap();
+    assert_eq!(store.due().unwrap().unwrap().work, Some(mine));
+    let due = store.due().unwrap().unwrap();
+    store.begin(due).unwrap();
+    store.limit_add_on(&me, "one", None).unwrap();
+    assert!(
+        store
+            .due()
+            .unwrap()
+            .unwrap()
+            .work
+            .is_some_and(|work| work < mine)
+    );
+    assert!(part < mine);
+}
+
+#[test]
+fn an_older_manifest_that_names_an_amount_still_reads() {
+    let text = r#"{ "name": "a", "api": 0, "wants": [{ "permission": "work.start", "may": "READ", "limitCents": 9, "why": "x" }] }"#;
+    assert_eq!(Manifest::read(text).unwrap().work(), Some(false));
 }
