@@ -5,6 +5,6 @@ export const Logo = () => (
       <circle class="ring" cx="14" cy="14" r="10.5" />
       <circle class="spark" cx="21.5" cy="6.5" r="4.5" />
     </svg>
-    Evoker
+    <span>Evoker</span>
   </>
 );

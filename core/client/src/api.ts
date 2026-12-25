@@ -106,7 +106,12 @@ export interface Me {
   github: "token" | "computer" | null;
   /** A newer version than this one, and whether Evoker can get it by itself. */
   newer: string | null; updates: boolean;
-  version: string; addOns: AddOn[]; name: string; theme: string; canvas: Record<string, unknown> }
+  version: string; addOns: AddOn[]; name: string; theme: string;
+  /** The cards of the first screen, and of each page the person made, for each kind of device. */
+  canvas: Record<string, unknown>; canvases: Record<string, Record<string, unknown>>;
+  pages: { id: string; title: string }[];
+  /** The order of the pages, as `page:…` and `add-on:…`. */
+  menu: string[] }
 export interface Connector {
   id: number; name: string; runtime: string; service: string | null; url: string | null; token: boolean;
   problem: string | null; efforts: string[]; allowance: { hours: Window | null; week: Window | null } | null;

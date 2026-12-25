@@ -1,5 +1,5 @@
 // Everything about Evoker itself that is the person's to set. Agents have a screen of their own.
-import { useEffect, useState } from "preact/hooks";
+import { useContext, useEffect, useState } from "preact/hooks";
 import { type AddOn, invite, type Me, own } from "./api";
 import { Backups } from "./Backups";
 import { Bar } from "./Bar";
@@ -7,6 +7,7 @@ import { Building } from "./Building";
 import { Group, Kept, Row, useKeep } from "./fields";
 import { ModelsLine } from "./Models";
 import { Notify } from "./Notify";
+import { EditPages, entries } from "./Pages";
 import { Do, money, when } from "./parts";
 import { themes } from "./themes";
 
@@ -27,6 +28,7 @@ export function Settings({ me, renew, at }: Screen & { at: string }) {
       </Group>
       <Notify me={me} renew={renew} />
       <Look me={me} renew={renew} />
+      <PagesGroup me={me} />
       <Devices me={me} renew={renew} />
       <Backups me={me} renew={renew} />
       <Version me={me} renew={renew} />
@@ -157,6 +159,18 @@ function KeyField({ addOn, of, renew }: { addOn: string; of: AddOn["keys"][numbe
       <input type="password" autocomplete="off" aria-label={of.title} value={value} placeholder={of.given ? "Given" : "Paste it here"} onInput={(event) => setValue(event.currentTarget.value)} />
       {value.trim() ? <Do solid what={() => save(value)}>Save</Do> : of.given && <Do what={() => save("")}>Forget it</Do>}
     </Row>
+  );
+}
+
+function PagesGroup({ me }: { me: Me }) {
+  const edit = useContext(EditPages);
+  const count = entries(me).length;
+  return (
+    <Group title="Pages">
+      <Row title={count ? `${count} beside your home` : "Only your home"} about="Add blank pages for cards of your choice, and put all pages in order.">
+        <button type="button" class="button" onClick={edit}>Edit pages</button>
+      </Row>
+    </Group>
   );
 }
 

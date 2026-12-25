@@ -47,6 +47,13 @@ impl Store {
         self.keep(name, value)
     }
 
+    pub fn forget(&mut self, by: &Caller, name: &str) -> Result<()> {
+        work::person(by)?;
+        self.conn
+            .execute("DELETE FROM settings WHERE name = ?", [name])?;
+        Ok(())
+    }
+
     pub(crate) fn keep(&mut self, name: &str, value: &str) -> Result<()> {
         self.conn.execute(
             "INSERT INTO settings VALUES (?1, ?2) ON CONFLICT DO UPDATE SET value = ?2",

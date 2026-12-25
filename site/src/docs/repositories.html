@@ -16,7 +16,7 @@ if (!owners) {
 `, { name: "trail-map", owner: "a-company" });</pre>
 <p>It is private on GitHub, and connected: what agents finish goes there by itself. Leave the owner out, and the repository is only in Evoker. See <a href="mutations/newRepository.html"><code>newRepository</code></a>.</p>
 <h2>Put one there later</h2>
-<p>One that is only in Evoker can go to GitHub at any time. <a href="mutations/putOnGithub.html"><code>putOnGithub</code></a> has Evoker ask the person, who says yes or no at the top of the screen. After a yes the repository has its address.</p>
+<p>One that is only in Evoker can go to GitHub at any time. <a href="mutations/putOnGithub.html"><code>putOnGithub</code></a> has Evoker ask the person, who says yes or no on whatever page they are. After a yes the repository has its address.</p>
 <pre data-lang="js" data-title="Card or page">await evoker.ask(`
   mutation ($repository: ID!, $owner: String!) {
     putOnGithub(repository: $repository, owner: $owner, name: "trail-map")

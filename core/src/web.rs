@@ -18,6 +18,7 @@ use crate::api::Api;
 use crate::caller::Caller;
 use crate::error::{Error, Result};
 use crate::host::Host;
+use crate::pages;
 use crate::store::Store;
 
 const COOKIE: &str = "evoker";
@@ -215,9 +216,25 @@ enum Own {
         place: String,
         add_on: Option<String>,
     },
+    /// Puts the cards of a page, or of the first screen, where the person wants them.
     Arrange {
         device: String,
+        page: Option<String>,
         cards: Vec<serde_json::Value>,
+    },
+    AddPage {
+        id: String,
+        title: String,
+    },
+    RenamePage {
+        id: String,
+        title: String,
+    },
+    RemovePage {
+        id: String,
+    },
+    OrderPages {
+        menu: Vec<String>,
     },
     SwitchAddOn {
         name: String,
@@ -524,13 +541,15 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         Own::SignOutDevice { id } => store.sign_out_device(&by, &id),
         Own::SetTheme { theme } => store.set(&by, &personal(&by, "theme"), &theme),
         Own::SetScreen { place, add_on } => set_screen(&mut store, &by, &place, add_on),
-        Own::Arrange { device, cards }
-            if ["phone", "wide"].contains(&device.as_str()) && cards.len() <= 100 =>
-        {
-            let cards = serde_json::Value::Array(cards).to_string();
-            store.set(&by, &personal(&by, &format!("canvas.{device}")), &cards)
-        }
-        Own::Arrange { .. } => Err(Error::Refused("that cannot be kept".into())),
+        Own::Arrange {
+            device,
+            page,
+            cards,
+        } => pages::arrange(&mut store, &by, &device, page.as_deref(), cards),
+        Own::AddPage { id, title } => pages::add(&mut store, &by, &id, &title),
+        Own::RenamePage { id, title } => pages::rename(&mut store, &by, &id, &title),
+        Own::RemovePage { id } => pages::remove(&mut store, &by, &id),
+        Own::OrderPages { menu } => pages::order(&mut store, &by, &menu),
         Own::SignOut => store.sign_out(secret(&headers).unwrap_or_default()),
     };
     answer(done)
@@ -776,11 +795,11 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
     }
     let read = || -> Result<serde_json::Value> {
         let kept = |name: &str| store.setting(&personal(&by, name));
-        let cards = |device: &str| -> Result<serde_json::Value> {
-            Ok(kept(&format!("canvas.{device}"))?
-                .and_then(|cards| serde_json::from_str(&cards).ok())
-                .unwrap_or_default())
-        };
+        let own_pages = pages::all(&store, &by)?;
+        let mut canvases = serde_json::Map::new();
+        for page in &own_pages {
+            canvases.insert(page.id.clone(), pages::cards(&store, &by, Some(&page.id))?);
+        }
         let add_ons: Vec<serde_json::Value> = store
             .add_ons()?
             .into_iter()
@@ -835,7 +854,10 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "newer": crate::update::waiting(&store)?,
             "updates": crate::update::prefix().is_some(),
             "screens": screens,
-            "canvas": { "phone": cards("phone")?, "wide": cards("wide")? },
+            "canvas": pages::cards(&store, &by, None)?,
+            "pages": own_pages,
+            "canvases": canvases,
+            "menu": pages::menu(&store, &by)?,
         }))
     };
     match read() {

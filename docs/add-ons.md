@@ -159,7 +159,7 @@ Evoker holds the person's sign-in to GitHub, so never ask for a key of your own 
 - It throws an error to show when it cannot: the name is taken, or the owner does not let them. Ask again with
   the same name if there was no clear answer: you do not get two.
 - Without `owner` the repository is only in Evoker. `putOnGithub(repository:, owner:, name:)` puts it there
-  later, private and connected. Evoker asks the person first, at the top of the screen, and gives `true` once
+  later, private and connected. Evoker asks the person first, on whatever page they are, and gives `true` once
   it asked: the repository gets its `url` when they say yes.
 - `Repository.url` is where it is, and empty when it is only in Evoker.
 - **A name alone does not say which one it is:** two owners can each have a `trail-map`, and Evoker may hold one
@@ -209,8 +209,8 @@ A card or page with `replaces` takes the whole place of Evoker's own, for a pers
   person, and the lead answers. It needs `chat.speak`. Send only what they typed and sent themselves.
 - **Files**, in the chat only: `await evoker.addFiles()` lets the person choose some and gives
   `[{ id, name }]`, whose ids go with `say(text: "…", files: [ID])`. `evoker.openFile(id)` opens one of a message.
-- **Not yours to show:** questions that need the person's yes. Evoker says at the top of the screen that
-  something waits. Settings, agents and the top of the screen are always Evoker's.
+- **Not yours to show:** questions that need the person's yes. Evoker shows them itself, in a card
+  over whatever page is open. Settings, agents and the top of the screen are always Evoker's.
 - It does all that the screen it stands in for does, or says where to go for it.
 
 `evoker try` shows it in its place. `addons/talk`, `addons/board` and `addons/today` are examples.

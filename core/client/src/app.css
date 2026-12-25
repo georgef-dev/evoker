@@ -72,13 +72,14 @@ main.whole { display: flex; flex-direction: column; max-width: none; height: cal
 
 .bring-in { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
 .icon[aria-current] { background: var(--raised); color: var(--ink); }
-.pages { display: flex; flex: 1; gap: var(--space-1); min-width: 0; margin-left: var(--space-2); overflow-x: auto; scrollbar-width: none; }
-.pages a { display: inline-flex; flex: none; align-items: center; min-height: var(--tap); padding-inline: var(--space-3); border-radius: var(--radius); color: var(--ink-soft); font-weight: 600; text-decoration: none; white-space: nowrap; }
-.pages a:hover { background: var(--raised); color: var(--ink); }
-.pages a[aria-current] { color: var(--ink); }
+.pages { position: relative; display: flex; flex: 1; gap: var(--space-1); min-width: 0; margin-left: var(--space-2); overflow: clip; overflow-clip-margin: 4px; }
+:is(.pages, .pages-ghost) > :is(a, button, span) { display: inline-flex; flex: none; align-items: center; min-height: var(--tap); padding: 0 var(--space-3); border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-soft); font: 600 var(--text-m) var(--font); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.pages > :is(a, button):hover { background: var(--raised); color: var(--ink); }
+.pages > :is([aria-current], .here) { color: var(--ink); }
+.pages-ghost { position: absolute; top: 0; left: 0; display: flex; visibility: hidden; pointer-events: none; }
 a.logo { text-decoration: none; }
 
-.asks { display: inline-flex; flex: none; align-items: center; min-height: var(--tap); padding-inline: var(--space-3); color: var(--need); font-weight: 600; text-decoration: none; }
+.asks { flex: none; min-height: 32px; margin-inline: var(--space-2); padding: 0 var(--space-3); border: 0; border-radius: 99px; background: var(--need); color: var(--page); font: 700 var(--text-s) var(--font); white-space: nowrap; cursor: pointer; }
 .fell-back { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4); margin: 0; padding: var(--space-2) var(--space-4); background: var(--need-surface); }
 /* What stands in for a card of the core has the whole card. */
 .card:has(> .frame) { padding: 0; overflow: hidden; }
@@ -96,10 +97,56 @@ a.logo { text-decoration: none; }
 .leave input { width: 18px; height: 18px; min-height: 0; margin: 0; }
 .logo { white-space: nowrap; }
 .asks .tight { display: none; }
+
+/* The arrow of what opens a menu. */
+.more-arrow { flex: none; width: 7px; height: 7px; margin: -4px 2px 0 9px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.where { display: none; }
+.pages-menu { position: fixed; inset: auto; min-width: 14rem; max-width: calc(100vw - 16px); max-height: 70dvh; margin: 0; padding: var(--space-1); overflow-y: auto; border: 1px solid var(--line-strong); border-radius: var(--radius-l); background: var(--panel); color: var(--ink); box-shadow: 0 12px 32px var(--scrim); }
+.pages-menu > * { display: flex; align-items: center; width: 100%; min-height: var(--tap); padding: 0 var(--space-3); border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: 600 var(--text-m) var(--font); text-align: left; text-decoration: none; cursor: pointer; }
+.pages-menu > :hover { background: var(--raised); }
+.pages-menu > [aria-current] { background: var(--raised); }
+.pages-menu > button { margin-top: var(--space-1); color: var(--ink-soft); }
+.only-narrow { display: none !important; }
+
+.pages-edit .title { margin-top: 0; }
+.pages-edit .line { margin-top: var(--space-4); }
+.pages-edit .line input, .pages-edit li input { flex: 1; width: auto; height: auto; min-height: var(--tap); }
+.pages-list { margin-top: var(--space-4); padding: 0; list-style: none; }
+.pages-list li { display: flex; align-items: center; min-height: 56px; }
+.pages-list li + li { border-top: 1px solid var(--line); }
+.pages-list p { flex: 1; min-width: 0; margin: 0; }
+.pages-list p .meta { margin-left: var(--space-1); }
+.pages-list .button { margin-left: var(--space-2); padding-inline: var(--space-3); }
+.pages-list .icon { flex: none; }
+.pages-list .icon:disabled { opacity: 0.3; cursor: default; }
+.icon-room { flex: none; width: var(--tap); }
+
+/* A question that is nowhere else on the page. */
+.corner { position: fixed; z-index: 4; right: calc(var(--space-4) + env(safe-area-inset-right)); bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; width: 26rem; max-height: min(36rem, 75dvh); padding: var(--space-2) var(--space-4) var(--space-4); border: 1px solid var(--need); border-radius: var(--radius-l); background: var(--need-surface); box-shadow: 0 12px 40px var(--scrim); animation: come 0.25s ease-out; }
+@keyframes come { from { transform: translateY(16px); opacity: 0; } }
+.corner-head { display: flex; flex: none; align-items: center; }
+.corner-head h2 { flex: 1; color: var(--ink); }
+.corner .asked-text { min-height: 3rem; overflow-y: auto; }
+.corner > :not(.asked-text) { flex: none; }
+.corner .line input { width: 100%; margin-top: var(--space-3); }
+.corner > a.text-control { padding-bottom: 0; }
+/* While things are moved about, nothing is in the way. */
+body:has(.editing) .corner { display: none; }
+body:has(.corner) main:not(.whole) { padding-bottom: 24rem; }
+
 @media (max-width: 560px) {
-  .asks .roomy { display: none; }
+  .logo span, .pages, .asks .roomy { display: none; }
+  /* Without other pages there is room for the name. */
+  .logo:not(:has(+ .where)) span { display: inline; }
+  .editing .logo span { display: none; }
+  .logo { flex: none; }
+  .logo:not(:has(+ .where)) { flex: 1; }
+  .where { display: flex; flex: 1; align-items: center; min-width: 0; min-height: var(--tap); padding: 0 var(--space-2); border: 0; background: transparent; color: var(--ink); font: 700 var(--text-l) var(--font); letter-spacing: -0.01em; cursor: pointer; }
+  .where > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .asks .tight { display: inline; }
+  .asks { min-width: 32px; margin-inline: var(--space-1); }
+  .only-narrow { display: flex !important; }
+  .pages-menu { width: calc(100vw - 16px); }
+  .corner { right: var(--space-2); bottom: calc(var(--space-2) + env(safe-area-inset-bottom)); left: var(--space-2); width: auto; max-height: 65dvh; }
 }
-@media (max-width: 560px) {
-  header:has(.asks) .logo { gap: 0; font-size: 0; }
-}
+.canvas > .lede { padding: var(--space-4); }

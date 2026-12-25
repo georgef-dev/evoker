@@ -1,11 +1,12 @@
 // The screen: blank but for what the person put there. The pencil lets them move it all.
 import { Component, type ComponentChildren, type TargetedPointerEvent } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { type Me, own } from "./api";
 import { Bar } from "./Bar";
 import { allCards } from "./cards";
 import { bottom, type Card, freeSpot, inOrder, NARROW, ROW, settle, WIDE, within } from "./layout";
 import { Logo } from "./Logo";
+import { EditPages, fresh } from "./Pages";
 
 const WIDE_FROM = 760;
 
@@ -26,6 +27,12 @@ function first(columns: number, rows: number): Card[] {
   ];
 }
 
+/** A page that was arranged on another kind of device only: the same cards, as they fit here. */
+function fitted(cards: Card[], columns: number): Card[] {
+  const w = 12;
+  return inOrder(cards).reduce<Card[]>((all, { piece, h }) => [...all, { piece, w, h, ...freeSpot(all, w, h, columns) }], []);
+}
+
 class Guard extends Component<{ children: ComponentChildren }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError = () => ({ failed: true });
@@ -39,7 +46,8 @@ class Guard extends Component<{ children: ComponentChildren }, { failed: boolean
 const isCards = (value: unknown): value is Card[] =>
   Array.isArray(value) && value.every((card) => typeof card?.piece === "string" && [card.x, card.y, card.w, card.h].every(Number.isFinite));
 
-export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void>; there: boolean }) {
+/** The first screen, or a page the person made. */
+export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promise<void>; there: boolean; page?: Me["pages"][number] }) {
   const kinds = allCards(me);
   const place = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(innerWidth);
@@ -50,23 +58,33 @@ export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void
   }, []);
   const device = room < WIDE_FROM ? "phone" : "wide";
   const columns = device === "phone" ? NARROW : WIDE;
-  const kept = me.canvas[device];
+  const places = page ? me.canvases[page.id] ?? {} : me.canvas;
+  const kept = places[device];
+  const elsewhere = places[device === "phone" ? "wide" : "phone"];
   const [start] = useState(() => ({
     phone: first(NARROW, Math.max(24, Math.floor((innerHeight - 64) / ROW))),
     wide: first(WIDE, Math.max(30, Math.floor((innerHeight - 64) / ROW))),
   }));
   const [drafts, setDrafts] = useState<Record<string, Card[]>>({});
-  const cards = (drafts[device] ?? (isCards(kept) ? kept : start[device])).filter(({ piece }) => kinds[piece]);
+  const cards = (drafts[device] ?? (isCards(kept) ? kept : !page ? start[device] : isCards(elsewhere) ? fitted(elsewhere, columns) : [])).filter(({ piece }) => kinds[piece]);
   // What is of an add-on that is off keeps its place.
   const away = (drafts[device] ?? (isCards(kept) ? kept : [])).filter(({ piece }) => !kinds[piece]);
-  const [editing, setEditing] = useState(false);
+  const editPages = useContext(EditPages);
+  const [editing, setEditing] = useState(() => !!page && fresh.id === page.id);
+  useEffect(() => {
+    if (page && fresh.id === page.id) delete fresh.id;
+  }, []);
   const [past, setPast] = useState<Card[][]>([]);
   const [why, setWhy] = useState("");
   useEffect(() => setPast([]), [device]);
   const put = (shown: Card[]) => {
     const next = [...shown, ...away];
     setDrafts({ ...drafts, [device]: next });
-    own({ do: "arrange", device, cards: next }).then(() => setWhy(""), (error: Error) => setWhy(error.message));
+    own({ do: "arrange", device, page: page?.id ?? null, cards: next }).then(() => {
+      setWhy("");
+      // Whoever comes back to this page finds it as it is now.
+      void renew();
+    }, (error: Error) => setWhy(error.message));
   };
   const change = (next: Card[]) => {
     setPast([...past, cards]);
@@ -118,12 +136,13 @@ export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void
   const others = Object.entries(kinds).filter(([name]) => !cards.some(({ piece }) => piece === name));
   return (
     <main class={editing ? "editing" : undefined}>
-      <h1 class="sr-only">Evoker</h1>
+      <h1 class="sr-only">{page?.title ?? "Evoker"}</h1>
       {editing ? (
         <header>
           <span class="logo"><Logo /></span>
           {why && <span class="wrong" role="alert">{why}</span>}
           <span class="space" />
+          <button type="button" class="button" onClick={editPages}>Pages</button>
           <button type="button" class="button" disabled={!past.length} onClick={() => {
             put(past.at(-1)!);
             setPast(past.slice(0, -1));
@@ -131,7 +150,7 @@ export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void
           <button type="button" class="button solid" onClick={() => setEditing(false)}>Done</button>
         </header>
       ) : (
-        <Bar me={me} at="#/" asked={!me.screens.chat && cards.some(({ piece }) => piece === "chat")}>
+        <Bar me={me} at={page ? `#/page/${page.id}` : "#/"}>
           {!there && <span class="meta">Reconnecting…</span>}
           <button type="button" class="icon" title="Arrange this screen" aria-label="Arrange this screen" onClick={() => setEditing(true)}>
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
@@ -151,7 +170,7 @@ export function Canvas({ me, renew, there }: { me: Me; renew: () => Promise<void
         </div>
       )}
       <div class="canvas" ref={place} style={{ height: `${bottom(shown) * ROW + (editing ? 400 : 0)}px` }}>
-        {!cards.length && !editing && <p class="lede">This screen is blank. The pencil lets you put things on it.</p>}
+        {!cards.length && !editing && <p class="lede">This {page ? "page" : "screen"} is blank. The pencil lets you put things on it.</p>}
         {inOrder(shown).map((card) => {
           const { piece, x, y, w, h } = card;
           const now = cards.find((one) => one.piece === piece)!;

@@ -8,7 +8,8 @@ import { Frame, pageOf } from "./Frame";
 import { type Stands, standsIn } from "./Instead";
 import { Logo } from "./Logo";
 import { ModelsPage } from "./Models";
-import { QuestionsPage } from "./Questions";
+import { EditPages, PagesDialog } from "./Pages";
+import { AskingAround, QuestionsPage } from "./Questions";
 import { Settings } from "./Settings";
 import { wear } from "./themes";
 import "./tokens.css";
@@ -21,6 +22,7 @@ import "./settings.css";
 wear(localStorage.getItem("theme") ?? "dark");
 
 function App() {
+  const [paging, setPaging] = useState(false);
   const [me, setMe] = useState<Me>();
   const [out, setOut] = useState(false);
   const [there, setThere] = useState(true);
@@ -64,12 +66,22 @@ function App() {
     return <main class="out"><p class="logo"><Logo /></p>
       <p>You are not signed in on this device. On the computer Evoker runs on, make a link with <code>evoker invite your-name</code> and open it here.</p></main>;
   }
-  if (me && at === "#/settings") return <Settings me={me} renew={renew} at={at} />;
-  if (me && at === "#/agents") return <Agents me={me} renew={renew} at={at} />;
-  if (me && at === "#/checks") return <ModelsPage me={me} at={at} />;
-  if (me && at === "#/questions") return <QuestionsPage me={me} at={at} />;
+  if (!me) return null;
+  return (
+    <EditPages.Provider value={() => setPaging(true)}>
+      <AskingAround at={at}><Screen me={me} renew={renew} there={there} at={at} /></AskingAround>
+      {paging && <PagesDialog me={me} renew={renew} close={() => setPaging(false)} />}
+    </EditPages.Provider>
+  );
+}
+
+function Screen({ me, renew, there, at }: { me: Me; renew: () => Promise<void>; there: boolean; at: string }) {
+  if (at === "#/settings") return <Settings me={me} renew={renew} at={at} />;
+  if (at === "#/agents") return <Agents me={me} renew={renew} at={at} />;
+  if (at === "#/checks") return <ModelsPage me={me} at={at} />;
+  if (at === "#/questions") return <QuestionsPage me={me} at={at} />;
   const [, name, path] = at.match(/^#\/add-on\/([^/]+)(\/.*)?$/) ?? [];
-  if (me && name) {
+  if (name) {
     const addOn = me.addOns.find((one) => one.name === name && one.on);
     const page = addOn && pageOf(addOn, path ?? "/");
     return (
@@ -80,8 +92,13 @@ function App() {
       </main>
     );
   }
-  if (!me) return null;
-  const canvas = <Canvas me={me} renew={renew} there={there} />;
+  const own = at.match(/^#\/page\/(\w+)$/)?.[1];
+  if (own) {
+    const page = me.pages.find(({ id }) => id === own);
+    return page ? <Canvas key={page.id} me={me} renew={renew} there={there} page={page} />
+      : <main class="whole"><Bar me={me} at={at} /><p class="lede">This page is not here any more. <a href="#/">Home</a></p></main>;
+  }
+  const canvas = <Canvas key="home" me={me} renew={renew} there={there} />;
   const home = standsIn(me, "home");
   return home ? <Home key={home.piece} me={me} home={home}>{canvas}</Home> : canvas;
 }
