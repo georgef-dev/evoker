@@ -1,15 +1,14 @@
-# Tests everything on Linux and on a Mac. GitHub's own machines are free only for public repositories, so it
-# begins once this is one.
+# Tests everything on Linux and on a Mac.
 name: Checks
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   checks:
-    if: ${{ !github.event.repository.private }}
     strategy:
       fail-fast: false
       matrix:

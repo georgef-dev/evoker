@@ -1,0 +1,36 @@
+# The install line from the website, on computers that never saw Evoker. By hand, after each release, and weekly.
+name: Install
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  schedule:
+    - cron: "17 6 * * 1"
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 10
+    steps:
+      - name: What it needs
+        run: |
+          if [ "$(uname)" = Linux ]; then
+            sudo apt-get update -q && sudo apt-get install -yq bubblewrap apparmor-profiles
+            sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+            sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+          fi
+          npm install -g @anthropic-ai/claude-code
+      - name: Install it
+        run: curl -fsSL https://evoker.run/install.sh | sh
+      - name: The sandbox works
+        run: ~/.local/bin/evoker check | tee said; grep "✓ The sandbox" said
+      - name: It starts and answers
+        run: |
+          ~/.local/bin/evoker > said 2>&1 &
+          for i in $(seq 20); do curl -fs -o /dev/null http://127.0.0.1:7778/ && exit 0; sleep 1; done
+          cat said; exit 1
