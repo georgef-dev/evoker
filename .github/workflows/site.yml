@@ -1,0 +1,30 @@
+# Puts site/public on evoker.run when it changes. It runs on our own machine, and only for main.
+name: Site
+on:
+  push:
+    branches: [main]
+    paths: [site/**, core/client/src/themes.ts, .github/workflows/site.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  site:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, evoker]
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.up.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: The pages in public/ are the ones the sources make
+        run: node site/build.mjs && test -z "$(git status --porcelain)"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/public
+      - id: up
+        uses: actions/deploy-pages@v5
