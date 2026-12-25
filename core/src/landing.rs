@@ -337,7 +337,7 @@ pub fn address(text: &str) -> Result<String> {
 }
 
 /// The token for a place, if the person gave one. It goes to GitHub only.
-fn login(host: &Host, url: &str) -> Result<Option<String>> {
+pub(crate) fn login(host: &Host, url: &str) -> Result<Option<String>> {
     if !url.starts_with(GITHUB) {
         return Ok(None);
     }

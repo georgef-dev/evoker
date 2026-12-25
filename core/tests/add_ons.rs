@@ -339,6 +339,82 @@ fn an_add_on_can_stand_in_for_a_screen_of_the_core() {
         place.say_yes();
         assert!(place.host.api.store().add_on(name).unwrap().is_some());
     }
+    // From elsewhere, one takes the place of another only when both are from the same place.
+    let there = tempfile::tempdir().unwrap();
+    let folder = there.path().join("all/add-on");
+    std::fs::create_dir_all(&folder).unwrap();
+    let write = |name: &str, version: &str| {
+        let text = format!(r#"{{"name":"{name}","version":"{version}","api":0}}"#);
+        std::fs::write(folder.join("evoker.json"), text).unwrap();
+        sh(
+            there.path(),
+            "git init -q -b trunk 2>/dev/null; git add -A; git -c user.name=a -c user.email=a@b.c commit -qm x",
+        );
+    };
+    let from = |url: &Path, folder: &str| evoker::get::From {
+        url: format!("file://{}", url.display()),
+        branch: None,
+        folder: folder.into(),
+    };
+    let here = from(there.path(), "all/add-on");
+    write("walks", "1");
+    assert_eq!(place.host.get_from(&here).unwrap(), "walks");
+    let asked = place
+        .ask("{ questions(first: 1) { nodes { text } } }")
+        .to_string();
+    assert!(
+        asked.contains("From file://") && asked.contains("made by others"),
+        "{asked}"
+    );
+    place.say_yes();
+    let why = place.host.get_from(&here).unwrap_err().to_string();
+    assert!(why.contains("the newest"), "{why}");
+    write("walks", "2");
+    place.host.get_from(&here).unwrap();
+    place.say_yes();
+    let version = || {
+        place
+            .host
+            .api
+            .store()
+            .add_on("walks")
+            .unwrap()
+            .unwrap()
+            .manifest
+            .version
+    };
+    assert_eq!(version(), "2");
+    let copy = tempfile::tempdir().unwrap();
+    sh(
+        copy.path(),
+        &format!("git clone -q {} .", there.path().display()),
+    );
+    let why = place
+        .host
+        .get_from(&from(copy.path(), "all/add-on"))
+        .unwrap_err()
+        .to_string();
+    assert!(why.contains("not from file://"), "{why}");
+    write("talk", "9");
+    assert!(
+        place.host.get_from(&here).is_err(),
+        "one from a folder is not theirs"
+    );
+    assert!(
+        place
+            .host
+            .get_from(&from(there.path(), "nowhere"))
+            .unwrap_err()
+            .to_string()
+            .contains("no folder")
+    );
+    // With all it stored gone, the name is free.
+    place.host.uninstall(&PERSON, "walks", true).unwrap();
+    place
+        .host
+        .get_from(&from(copy.path(), "all/add-on"))
+        .unwrap();
+
     // One of the person's own with that name is left alone.
     let other = tempfile::tempdir().unwrap();
     std::fs::write(
@@ -352,7 +428,7 @@ fn an_add_on_can_stand_in_for_a_screen_of_the_core() {
         .store()
         .add_repository(&PERSON, "addons", "mine", "Mine")
         .unwrap();
-    git::ensure(place.data.path(), 5).unwrap();
+    git::ensure(place.data.path(), 6).unwrap();
     assert!(place.host.offer_folder(other.path()).is_err());
 
     // What a person types there is theirs, and only there.

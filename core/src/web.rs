@@ -242,6 +242,10 @@ enum Own {
     OrderPages {
         menu: Vec<String>,
     },
+    /// Gets an add-on from elsewhere, and asks about it.
+    GetAddOn {
+        from: String,
+    },
     SwitchAddOn {
         name: String,
         on: bool,
@@ -397,6 +401,10 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
                 .add_passkey(&mut store, &by, new, &device(&headers));
             return answer(done);
         }
+        Own::GetAddOn { from } => {
+            let (host, from) = (server.host.clone(), from.clone());
+            return slowly(move || host.get(&from).map(drop)).await;
+        }
         Own::MakeBackup => {
             let host = server.host.clone();
             return slowly(move || {
@@ -477,6 +485,7 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         Own::SwitchAddOn { .. }
         | Own::RemoveAddOn { .. }
         | Own::MakeBackup
+        | Own::GetAddOn { .. }
         | Own::SetPassword { .. }
         | Own::AddPasskey(..)
         | Own::LookForUpdate

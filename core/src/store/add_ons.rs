@@ -305,6 +305,16 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Whether one by this name is here, or something that one stored.
+    pub fn has_add_on_or_its_things(&self, name: &str) -> Result<bool> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM add_ons WHERE name = ?1)
+                 OR EXISTS (SELECT 1 FROM rows WHERE substr(type, 1, length(?1) + 1) = ?1 || '_')",
+            [name],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Takes an add-on away. What it stored goes only when the person says so.
     pub fn uninstall(&mut self, by: &Caller, name: &str, with_things: bool) -> Result<()> {
         super::work::person(by)?;

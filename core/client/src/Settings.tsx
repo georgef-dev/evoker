@@ -1,6 +1,6 @@
 // Everything about Evoker itself that is the person's to set. Agents have a screen of their own.
 import { useContext, useEffect, useState } from "preact/hooks";
-import { type AddOn, invite, type Me, own } from "./api";
+import { type AddOn, changed, invite, type Me, own } from "./api";
 import { Backups } from "./Backups";
 import { Bar } from "./Bar";
 import { Building } from "./Building";
@@ -26,6 +26,7 @@ export function Settings({ me, renew, at }: Screen & { at: string }) {
       <Group title="Add-ons">
         {!me.addOns.length && <Row title="None yet" about="Ask for something new in the chat, and Evoker builds it." />}
         {me.addOns.map((addOn) => <AddOnRow key={addOn.name} me={me} addOn={addOn} renew={renew} />)}
+        <GetAddOn />
       </Group>
       <Notify me={me} renew={renew} />
       <Look me={me} renew={renew} />
@@ -149,6 +150,18 @@ function AddOnRow({ me, addOn, renew }: { me: Me; addOn: AddOn; renew: () => Pro
         </div>
       ) : <button type="button" class="text-control" onClick={() => setRemoving(true)}>Remove</button>}
     </div>
+  );
+}
+
+/** What comes of it is a question, which finds the person by itself. */
+function GetAddOn() {
+  const [from, setFrom] = useState("");
+  const get = () => own({ do: "getAddOn", from }).then(() => { setFrom(""); changed(); });
+  return (
+    <Row tall title="Get an add-on" about={<>Write <code>who/what</code> for one on GitHub, or the name of one of Evoker’s own. <a href="https://evoker.run/add-ons.html" target="_blank" rel="noopener">See what there is</a></>}>
+      <input aria-label="Which add-on" autocapitalize="off" autocomplete="off" spellcheck={false} value={from} placeholder="who/what" onInput={(event) => setFrom(event.currentTarget.value)} />
+      <Do what={get}>Get it</Do>
+    </Row>
   );
 }
 

@@ -10,6 +10,7 @@ pub mod chores;
 pub mod connector;
 pub mod engine;
 pub mod error;
+pub mod get;
 pub mod git;
 pub mod host;
 pub mod landing;

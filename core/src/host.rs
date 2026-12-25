@@ -21,7 +21,7 @@ use crate::outside::Fetch;
 use crate::sandbox::Sandbox;
 use crate::store::Installed;
 
-const MANIFEST: &str = "evoker.json";
+pub(crate) const MANIFEST: &str = "evoker.json";
 const RUN_TIME: Duration = Duration::from_secs(120);
 const MAX_SAID: u64 = 200_000;
 
@@ -144,11 +144,25 @@ impl Host {
 
     /// Checks the newest version of a repository as an add-on, and asks the person about it.
     pub fn offer(&self, work: Option<i64>, repository: i64, line: Option<&str>) -> Result<String> {
+        self.ask(work, repository, line, None)
+    }
+
+    pub(crate) fn ask(
+        &self,
+        work: Option<i64>,
+        repository: i64,
+        line: Option<&str>,
+        from: Option<&str>,
+    ) -> Result<String> {
         let commit = line
             .and_then(|line| crate::git::tip(&self.data, repository, line))
             .map_or_else(|| crate::git::newest(&self.data, repository), Ok)?;
         let manifest = self.read(repository, &commit)?;
         let mut text = format!("Install the add-on **{}**?", title(&manifest));
+        if let Some(from) = from {
+            // Before anything others wrote, so that it is seen.
+            text += &format!("\n\n{from}\n\n");
+        }
         if manifest.wants.is_empty() {
             text += " It asks for nothing beyond its own things.";
         } else {
@@ -163,9 +177,22 @@ impl Host {
 
     /// Offers what is in a folder on this computer: its own repository gets a new version of it.
     pub fn offer_folder(&self, folder: &Path) -> Result<String> {
+        let (_, id) = self.take_folder(folder, None)?;
+        self.offer(None, id, None)
+    }
+
+    /// Reads the add-on in a folder and keeps it as the newest version in its own repository.
+    pub(crate) fn take_folder(
+        &self,
+        folder: &Path,
+        from: Option<&crate::get::From>,
+    ) -> Result<(Manifest, i64)> {
         let text = std::fs::read_to_string(folder.join(MANIFEST))
             .map_err(|_| Error::Missing(format!("{MANIFEST} in {}", folder.display())))?;
         let manifest = self.check(&text, |file| folder.join(file).is_file())?;
+        if let Some(from) = from {
+            self.may_take(&manifest.name, from)?;
+        }
         let person = Caller::Person(0);
         let known = self
             .api
@@ -205,7 +232,7 @@ impl Host {
             folder,
             &format!("{} {}", title(&manifest), manifest.version),
         )?;
-        self.offer(None, id, None)
+        Ok((manifest, id))
     }
 
     fn on(&self) -> Result<Vec<Manifest>> {
@@ -486,7 +513,7 @@ impl Host {
     }
 }
 
-fn title(manifest: &Manifest) -> String {
+pub(crate) fn title(manifest: &Manifest) -> String {
     let title = if manifest.title.is_empty() {
         &manifest.name
     } else {

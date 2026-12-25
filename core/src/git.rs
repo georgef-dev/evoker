@@ -164,13 +164,44 @@ pub fn list(data: &Path, id: i64, commit: &str, folder: &str) -> Result<Vec<Stri
 }
 
 pub fn unpack(data: &Path, id: i64, commit: &str, to: &Path) -> Result<()> {
+    write_out(&path(data, id), commit, to)
+}
+
+/// Gets only the newest version of a folder from elsewhere, by way of a place for git's own things.
+pub fn get(from: &crate::get::From, login: Option<&str>, by: &Path, to: &Path) -> Result<()> {
+    let branch = match &from.branch {
+        Some(branch) => branch.clone(),
+        None => branch_there(&from.url, login)?,
+    };
+    crate::private::create_dir_all(by)?;
+    git(by, &["init", "-q", "--bare", "-b", MAIN])?;
+    let what = format!("+refs/heads/{branch}:{THERE}");
+    let how = [
+        "-c",
+        "fetch.fsckObjects=false",
+        "fetch",
+        "-q",
+        "--no-tags",
+        "--depth",
+        "1",
+        "--",
+    ];
+    run_as(by, &[&how[..], &[&from.url, &what]].concat(), login)?;
+    let tree = format!("{THERE}:{}", from.folder);
+    let Ok(tree) = git(by, &["rev-parse", "--verify", "-q", &tree]) else {
+        return refused(format!("there is no folder {} there", from.folder));
+    };
+    write_out(by, &tree, to)
+}
+
+fn write_out(from: &Path, commit: &str, to: &Path) -> Result<()> {
     crate::private::create_dir_all(to)?;
     let to = std::path::absolute(to)?;
     let index = tempfile::tempdir()?;
     let work_tree = format!("--work-tree={}", to.display());
     let output = Command::new("git")
         .arg("-C")
-        .arg(path(data, id))
+        .arg(from)
         .arg("--git-dir=.")
         .args([
             &work_tree,

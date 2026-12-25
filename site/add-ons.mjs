@@ -32,7 +32,7 @@ export const addOns = ({ safe, stop, listing, permissions }) => {
     }).join("");
     return `<li id="${name}"><div class="shot">${pictures}</div>
 <div class="words"><h3>${safe(manifest.title)}</h3><p>${about}${instead.length ? ` It can stand in for ${instead.join(" and ")}.` : ""}</p>
-${listing(`evoker offer evoker-source/addons/${name}`, "sh", "Install")}
+${listing(`evoker add ${name}`, "sh", "Install")}
 ${wants(manifest.wants ?? [])}
 <p class="soft">Version ${safe(manifest.version)} · <a href="https://github.com/georgef-dev/evoker/tree/main/addons/${name}">Source</a></p></div></li>`;
   }).join("\n");
@@ -43,7 +43,7 @@ ${wants(manifest.wants ?? [])}
     ? `<ul class="theirs" role="list">${list.map(({ url, about, title, version, wants: all }) => {
       const [who, what] = new URL(url).pathname.slice(1).split("/");
       return `<li><h3>${safe(title)}</h3><p class="soft">By ${safe(who)}</p><p>${safe(about)}</p>
-${listing(`git clone --depth 1 ${url}\nevoker offer ${what}`, "sh", "Install")}
+${listing(`evoker add ${new URL(url).host === "github.com" ? `${who}/${what}` : url}`, "sh", "Install")}
 ${wants(all)}
 <p class="soft">${version ? `Version ${safe(version)} · ` : ""}<a href="${safe(url)}" rel="nofollow noopener">Source</a></p></li>`;
     }).join("\n")}</ul>`

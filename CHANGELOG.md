@@ -10,6 +10,7 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 - **Cards line up by themselves.** Choose the cards you want on a page, press Align, and they fill the screen. Shuffle shows another good way, as often as you like.
 - **Questions come to you.** What waits for your word shows as a card on whatever page you are, and you answer it right there. Press Later, and a mark at the top keeps it in mind.
 - **Evoker updates itself.** It looks every hour for a new version and asks you. On your yes it checks what came, tries it on a copy of your data, makes a backup and starts again. Settings has a switch for it.
+- **Add-ons in one line.** `evoker add who/what` gets one from GitHub, and `evoker add talk` one of Evoker's own. Or write it in Settings, Add-ons. You see what it asks for and where it comes from before you say yes.
 - **A page with add-ons.** [Ours, and those of the community](https://evoker.run/add-ons.html), with a way to put yours on the list.
 - **This changelog.**
 

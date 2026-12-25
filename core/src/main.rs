@@ -63,6 +63,9 @@ enum Command {
     Say { text: String },
     /// Ask the API.
     Query { query: String },
+    /// Get an add-on, or a newer version of it, from GitHub: who/what, or the name of one of Evoker's own. The
+    /// person says yes or no.
+    Add { from: String },
     /// Offer the add-on in a folder, or a newer version of it. The person says yes or no.
     Offer { folder: PathBuf },
     /// Try an add-on by itself, with nothing of the real Evoker.
@@ -168,6 +171,12 @@ fn run(cli: Cli) -> Result<()> {
         } => {
             let connector = store.connector_of(runtime.parse()?)?;
             store.add_agent(&host, &name, connector, &model, effort.as_deref(), at_once)?;
+        }
+        Command::Add { from } => {
+            let api = std::sync::Arc::new(Api::new(store, &[])?);
+            api.reload()?;
+            let title = evoker::host::Host::new(api, &data, None)?.get(&from)?;
+            println!("{title} is here. Say yes or no to it in Evoker.");
         }
         Command::Offer { folder } => {
             let api = std::sync::Arc::new(Api::new(store, &[])?);
