@@ -21,6 +21,8 @@ use crate::runtime::Runtime;
 const HOME: &str = "/home/agent";
 /// Where the socket and git's settings are in the sandbox, read-only.
 const EVOKER_DIR: &str = "/run/evoker";
+/// What a person gave, read-only as well.
+pub const FILES: &str = "/run/evoker/files";
 const EVOKER_BIN: &str = "/run/evoker-bin";
 /// Set in the sandbox only: where Evoker listens.
 pub const SOCKET: &str = "EVOKER_SOCKET";

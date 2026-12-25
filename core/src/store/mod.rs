@@ -2,6 +2,7 @@
 
 mod add_ons;
 mod back;
+mod files;
 mod notify;
 mod settings;
 mod sign_in;
@@ -10,6 +11,7 @@ mod work;
 use std::path::Path;
 
 pub use add_ons::{Installed, Rule};
+pub use files::Given;
 pub use notify::{Note, Push};
 pub use settings::Waits;
 pub(crate) use work::person;
@@ -29,13 +31,14 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 6] = [
+const MIGRATIONS: [&str; 7] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
     include_str!("../devices.sql"),
     include_str!("../spending.sql"),
     include_str!("../notify.sql"),
+    include_str!("../files.sql"),
 ];
 
 pub struct Store {
@@ -97,6 +100,10 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
             "artifacts",
             "json_object('work', work, 'name', name, 'bytes', bytes, 'createdAt', created_at)",
         ),
+        "File" => (
+            "files",
+            "json_object('message', message, 'name', name, 'bytes', bytes, 'createdAt', created_at)",
+        ),
         "Message" => (
             "messages",
             "json_object('by', by, 'text', text, 'createdAt', created_at)",
@@ -111,6 +118,7 @@ fn column(field: &str) -> Result<&'static str> {
         "partOf" => Ok("part_of"),
         "repository" => Ok("repository"),
         "work" => Ok("work"),
+        "message" => Ok("message"),
         _ => refused(format!("nothing is found by {field}")),
     }
 }
@@ -250,14 +258,22 @@ impl Store {
     }
 
     pub fn say(&mut self, by: &Caller, text: &str) -> Result<i64> {
+        self.say_with(by, text, &[])
+    }
+
+    /// Says something, with files that were kept for it.
+    pub fn say_with(&mut self, by: &Caller, text: &str, given: &[i64]) -> Result<i64> {
         by.check(&Permission::ChatSpeak)?;
-        check_text(text)?;
+        if given.is_empty() || !text.trim().is_empty() {
+            check_text(text)?;
+        }
         self.write(|tx| {
             tx.execute(
                 &format!("INSERT INTO messages (by, text, created_at) VALUES (?, ?, {NOW})"),
                 params![by.key(), text],
             )?;
             let id = tx.last_insert_rowid();
+            files::attach(tx, by, id, given)?;
             record(tx, by, "message.said", "Message", id)?;
             Ok(id)
         })

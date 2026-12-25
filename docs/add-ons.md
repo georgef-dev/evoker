@@ -81,6 +81,7 @@ mutation { notes_removeNote(id: 3) }
 - **`put` with an id replaces the whole thing.** Give every field again, also those that stay.
 - A link is given as an id, and read as the thing it leads to. Lists come newest first, in pages.
 - A field that leads to something you may not see is empty.
+- With `chat.read`, `message { files { nodes { id name bytes } } }` lists what the person gave. You get names, not contents.
 - One request may load 2000 things and have 400 fields. Ask the schema itself for all there is:
   `{ __schema { types { name fields { name } inputFields { name } } } }`.
 

@@ -205,6 +205,23 @@ pub fn core() -> Vec<Shape> {
             vec![
                 ("by", kept("String!")),
                 ("text", kept("String!")),
+                (
+                    "files",
+                    Field::Leading {
+                        of: "File",
+                        field: "message",
+                    },
+                ),
+                ("createdAt", kept("Time!")),
+            ],
+        ),
+        shape(
+            "File",
+            Permission::ChatRead,
+            vec![
+                ("message", kept("Message")),
+                ("name", kept("String!")),
+                ("bytes", kept("Int!")),
                 ("createdAt", kept("Time!")),
             ],
         ),

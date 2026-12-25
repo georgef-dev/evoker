@@ -502,3 +502,32 @@ fn an_older_manifest_that_names_an_amount_still_reads() {
     let text = r#"{ "name": "a", "api": 0, "wants": [{ "permission": "work.start", "may": "READ", "limitCents": 9, "why": "x" }] }"#;
     assert_eq!(Manifest::read(text).unwrap().work(), Some(false));
 }
+
+#[test]
+fn files_go_with_a_message_and_on_to_work() {
+    let me = Caller::Person(1);
+    let mut store = Store::in_memory().unwrap();
+    store
+        .add_agent(&me, "a", "claude", "sonnet", None, 1)
+        .unwrap();
+    let file = store.add_file(&me, "../my plan (1).png", 3).unwrap();
+    let work = |store: &mut Store| store.delegate(None, "x", "x", false, None, None, None);
+    assert!(store.check_files(None, &[file]).is_err(), "it was not sent");
+    assert!(store.say_with(&me, " ", &[]).is_err());
+    store.say_with(&me, "", &[file]).unwrap();
+    assert!(store.say_with(&me, "again", &[file]).is_err());
+
+    let due = store.due().unwrap().unwrap();
+    let turn = store.begin(due).unwrap();
+    assert_eq!(turn.files[0].name, format!("{file}-my_plan__1_.png"));
+    assert!(turn.prompt.contains(&turn.files[0].path()));
+
+    let id = work(&mut store).unwrap();
+    assert!(store.check_files(Some(id), &[file]).is_err(), "it has none");
+    store.check_files(None, &[file]).unwrap();
+    store.give_files(id, &[file]).unwrap();
+    store.check_files(Some(id), &[file]).unwrap();
+    let due = store.due().unwrap().unwrap();
+    let turn = store.begin(due).unwrap();
+    assert!(turn.work == Some(id) && turn.prompt.contains(&turn.files[0].path()));
+}

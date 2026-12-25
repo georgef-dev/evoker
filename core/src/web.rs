@@ -45,6 +45,8 @@ pub fn router(host: Arc<Host>, open: bool) -> Router {
                 .layer(DefaultBodyLimit::disable()),
         )
         .route("/backups/{id}", get(backup))
+        .route("/files", post(add_file).layer(DefaultBodyLimit::disable()))
+        .route("/files/{id}", get(file))
         .route("/artifacts/{id}", get(artifact))
         .route("/repositories/{id}", get(repository))
         .fallback(get(screen))
@@ -743,19 +745,99 @@ async fn artifact(
     if let Err(refused) = server.person(&headers) {
         return refused;
     }
-    match std::fs::read(server.host.data.join("artifacts").join(id.to_string())) {
-        // An agent made it, so it is never shown as a page of Evoker's.
-        Ok(content) => (
-            [
-                (header::CONTENT_TYPE, "application/octet-stream"),
-                (header::CONTENT_DISPOSITION, "attachment"),
-                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-            ],
-            content,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    kept(&server.host.data.join("artifacts").join(id.to_string()))
+}
+
+/// A file somebody gave or an agent made. Only a picture is shown, and nothing ever as a page of
+/// Evoker's.
+fn kept(path: &std::path::Path) -> Response {
+    let Ok(content) = std::fs::read(path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let (kind, how) = match picture(&content) {
+        Some(kind) => (kind, "inline"),
+        None => ("application/octet-stream", "attachment"),
+    };
+    (
+        [
+            (header::CONTENT_TYPE, kind),
+            (header::CONTENT_DISPOSITION, how),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; sandbox",
+            ),
+            (
+                header::CACHE_CONTROL,
+                "private, max-age=31536000, immutable",
+            ),
+        ],
+        content,
+    )
+        .into_response()
+}
+
+/// What picture this is, by how it begins. One that is drawn from text could do more than show.
+fn picture(content: &[u8]) -> Option<&'static str> {
+    match content {
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => Some("image/webp"),
+        _ => None,
     }
+}
+
+const MAX_FILE: u64 = 50 * 1024 * 1024;
+
+/// Keeps a file for a message that a person writes.
+async fn add_file(
+    State(server): State<Server>,
+    headers: HeaderMap,
+    axum::extract::Query(asked): axum::extract::Query<std::collections::HashMap<String, String>>,
+    body: axum::body::Body,
+) -> Response {
+    let by = match server.own_page(&headers) {
+        Ok(by) => by,
+        Err(refused) => return refused,
+    };
+    let data = &server.host.data;
+    let keep = async || -> Result<i64> {
+        let folder = data.join("files");
+        crate::private::create_dir_all(&folder)?;
+        let file = keep_body(data, body, MAX_FILE).await?;
+        let bytes = file.as_file().metadata()?.len();
+        let name = asked.get("name").map(String::as_str).unwrap_or_default();
+        let id = server.api.store().add_file(&by, name, bytes)?;
+        file.persist(folder.join(id.to_string()))
+            .map_err(|error| error.error)?;
+        Ok(id)
+    };
+    match keep().await {
+        Ok(id) => Json(json!({ "id": id.to_string() })).into_response(),
+        Err(error) => answer(Err(error)),
+    }
+}
+
+async fn file(State(server): State<Server>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
+    if let Err(refused) = server.person(&headers) {
+        return refused;
+    }
+    kept(&server.host.data.join("files").join(id.to_string()))
 }
 
 /// A preview of a link would use it up, so it takes a press.

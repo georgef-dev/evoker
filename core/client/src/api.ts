@@ -109,6 +109,14 @@ export async function me(): Promise<Me> {
   return answer.json();
 }
 
+/** Keeps a file for the next message, and gives its id. */
+export async function addFile(file: File, name: string): Promise<string> {
+  const answer = await fetch(`/files?name=${encodeURIComponent(name)}`, { method: "POST", headers: { ...headers, "content-type": "application/octet-stream" }, body: file });
+  const made = await answer.json().catch(() => ({}));
+  if (!answer.ok) throw new Error(made.error ?? "It was not sent");
+  return made.id;
+}
+
 export interface Backup { id: string; at: number; why: "asked" | "file" | "time" | "update" | "addOn" | "goingBack"; bytes: number }
 export async function backups(): Promise<{ all: Backup[]; failed: string | null }> {
   const answer = await fetch("/backups", { headers });

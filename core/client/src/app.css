@@ -36,6 +36,19 @@ header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: f
 .plain { white-space: pre-wrap; }
 .going + .going { margin-top: var(--space-2); }
 .chat-box { display: flex; align-items: flex-end; gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--line); }
+.going-files + .chat-box { border-top: 0; }
+.chat > .going-files { border-top: 1px solid var(--line); }
+.chat.over { outline: 2px dashed var(--live); outline-offset: -6px; border-radius: var(--radius-l); }
+.files { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.picture { display: block; max-width: 100%; }
+.picture img { display: block; max-width: 100%; max-height: 18rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.file { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; min-height: var(--tap); padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); font-size: var(--text-s); overflow-wrap: anywhere; }
+.going-files { margin: 0; padding: var(--space-3); padding-bottom: 0; list-style: none; }
+.going-files .file { padding-right: 0; }
+.going-files img { width: 32px; height: 32px; border-radius: var(--radius-s); object-fit: cover; }
+.going-files span { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.going-files .wrong span { white-space: normal; }
+.going-files button { width: 40px; height: var(--tap); border: 0; background: transparent; color: var(--ink-soft); font: inherit; font-size: var(--text-l); cursor: pointer; }
 .chat > .wrong { padding-inline: var(--space-4); }
 
 .need-box { padding: var(--space-4); border: 1px solid var(--need-line); border-radius: var(--radius-l); background: var(--need-surface); }

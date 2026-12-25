@@ -81,6 +81,7 @@ pub fn command(
                 .arg("--include-partial-messages")
                 // Nobody is there to answer a permission prompt; its classifier decides.
                 .args(["--permission-mode", "auto", "--allowedTools", "mcp__evoker"])
+                .args(["--add-dir", crate::sandbox::FILES])
                 .args(["--strict-mcp-config", "--mcp-config", &tools.to_string()])
                 .args(["--model", &agent.model]);
             if let Some(effort) = &agent.effort {

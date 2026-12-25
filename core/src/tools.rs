@@ -70,7 +70,8 @@ fn list() -> Value {
                 "change": { "type": "boolean", "description": "Whether it may change the repository" },
                 "repository": { "type": "integer", "description": "The id of the repository it is on" },
                 "agent": text("The name of who does it. Leave it out for whoever is free"),
-                "limit_cents": { "type": "integer", "description": "The most it may cost. Leave it out for all there is" } }),
+                "limit_cents": { "type": "integer", "description": "The most it may cost. Leave it out for all there is" },
+                "files": { "type": "array", "items": { "type": "integer" }, "description": "The numbers of files the person gave that it needs" } }),
             &["title", "ask", "change"]
         ),
         tool(
@@ -277,7 +278,15 @@ impl Desk {
             "query" => self.query(needed("query")?),
             "start_work" => {
                 let change = call.with["change"] == true;
-                let id = self.host.api.store().delegate(
+                let files: Vec<i64> = call.with["files"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(serde_json::Value::as_i64)
+                    .collect();
+                let mut store = self.host.api.store();
+                store.check_files(self.work, &files)?;
+                let id = store.delegate(
                     self.work,
                     needed("title")?,
                     needed("ask")?,
@@ -286,6 +295,7 @@ impl Desk {
                     text("agent"),
                     call.with["limit_cents"].as_i64(),
                 )?;
+                store.give_files(id, &files)?;
                 Ok(format!("Started as work {id}."))
             }
             "new_repository" => {

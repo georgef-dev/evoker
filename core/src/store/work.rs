@@ -5,6 +5,7 @@
 
 use rusqlite::{OptionalExtension, Row as SqlRow, Transaction, params};
 
+use super::files::{Given, given};
 use super::{NOW, Store, Waits, check_text, record, title};
 use crate::caller::{Caller, Permission};
 use crate::error::{Error, Result, refused};
@@ -42,6 +43,8 @@ pub struct Turn {
     pub left_cents: i64,
     pub change: bool,
     pub repository: Option<i64>,
+    /// What the person gave for it.
+    pub files: Vec<Given>,
 }
 
 /// How a turn ended.
@@ -186,6 +189,7 @@ impl Store {
                         left_cents: limit,
                         change: false,
                         repository: None,
+                        files: given(tx, None)?,
                     }
                 }
                 Some(id) => {
@@ -222,6 +226,7 @@ impl Store {
                         left_cents: left(tx, id)?,
                         change: may == "CHANGE",
                         repository,
+                        files: given(tx, Some(id))?,
                     }
                 }
             };
@@ -777,6 +782,13 @@ fn work_prompt(
     let mut prompt = String::new();
     if !goes_on {
         prompt += &format!("{ABOUT_WORK}{note}\nYou do work {id}. What is asked:\n\n{ask}\n");
+        let files = given(tx, Some(id))?;
+        if !files.is_empty() {
+            prompt += "\nThe person gave these files with it. Look at them:\n";
+            for file in files {
+                prompt += &format!("- file {}: {}\n", file.id, file.path());
+            }
+        }
     }
     let mut said = tx.prepare(
         "SELECT text, answer FROM questions WHERE work = ? AND answer IS NOT NULL ORDER BY id",
@@ -817,6 +829,7 @@ said last, in plain short words.
   sentence. That includes a question that needs a long look. For something new, call `new_repository`
   first. Write into the work everything its agent needs: it does not see this chat.
 - You choose who does it and how, unless the person says how: then do as they say.
+- Work sees a file the person gave only if you pass its number in `files`.
 - Read with `query` before you say how things stand. Never guess.
 - Use `ask` only for what is truly theirs to choose.
 - The answers of finished work show up in this chat by themselves.
@@ -856,9 +869,18 @@ fn chat_prompt(tx: &Transaction, note: &str) -> Result<String> {
     )?;
     prompt += "\n\nThe chat, oldest first:\n";
     prompt += &list(
-        "SELECT text FROM (SELECT id, '[' || by || '] ' || substr(text, 1, 4000) AS text
+        "SELECT text FROM (SELECT id, '[' || by || '] ' || substr(text, 1, 4000)
+                || coalesce((SELECT ' (with ' || group_concat('file ' || f.id, ', ') || ')'
+                               FROM files f WHERE f.message = messages.id), '') AS text
            FROM messages ORDER BY id DESC LIMIT 40) ORDER BY id",
     )?;
+    let files = given(tx, None)?;
+    if !files.is_empty() {
+        prompt += "\n\nThe files they gave are here. Look at those that matter for your answer:\n";
+        for file in files {
+            prompt += &format!("- file {}: {}\n", file.id, file.path());
+        }
+    }
     Ok(prompt)
 }
 

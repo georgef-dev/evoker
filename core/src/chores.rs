@@ -1,4 +1,4 @@
-//! What Evoker does by itself beside the work: backups, for now.
+//! What Evoker does by itself beside the work: backups, and clearing away.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,6 +10,9 @@ const EVERY: Duration = Duration::from_secs(60);
 pub fn start(host: Arc<Host>) {
     std::thread::spawn(move || {
         loop {
+            for id in host.api.store().forget_files().unwrap_or_default() {
+                let _ = std::fs::remove_file(host.data.join("files").join(id.to_string()));
+            }
             let done = crate::backup::make_if_due(&host);
             let why = done.err().map(|error| error.to_string());
             if let Some(why) = &why {

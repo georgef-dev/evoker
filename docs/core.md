@@ -21,7 +21,7 @@ chooses which agents and how many.
 
 | Part | What it does |
 | --- | --- |
-| **Chat** | The one place to say anything, and where answers and questions come back |
+| **Chat** | The one place to say anything, with files and pictures, and where answers and questions come back |
 | **Agents** | One entry for each model: its account, its effort, and how many may work at once |
 | **Building** | Agents work in a sandbox, each on a copy of its own. What they make lives in a repository of its own |
 | **What you've made** | A plain list of your repositories: open one, change it, or remove it |

@@ -140,11 +140,23 @@ pub fn core(mutation: Object, core: &Core) -> Object {
                 let core = core_of_say.clone();
                 FieldFuture::new(async move {
                     let text = ctx.args.try_get("text")?.string()?;
-                    let id = core.store().say(&asking(&ctx)?.caller, text)?;
+                    let files = match ctx.args.get("files").filter(|v| !v.is_null()) {
+                        Some(files) => files
+                            .list()?
+                            .iter()
+                            .map(|id| given(&id))
+                            .collect::<Result<Vec<_>>>()?,
+                        None => Vec::new(),
+                    };
+                    let id = core.store().say_with(&asking(&ctx)?.caller, text, &files)?;
                     Ok(Some(Value::from(id.to_string())))
                 })
             })
-            .argument(InputValue::new("text", TypeRef::named_nn(TypeRef::STRING))),
+            .argument(InputValue::new("text", TypeRef::named_nn(TypeRef::STRING)))
+            .argument(InputValue::new(
+                "files",
+                TypeRef::named_nn_list(TypeRef::ID),
+            )),
         )
         .field(
             Field::new("startWork", TypeRef::named_nn("Work"), move |ctx| {

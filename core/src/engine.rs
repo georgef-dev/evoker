@@ -123,6 +123,15 @@ impl Engine {
             // A socket's path may not be long.
             ours: self.host.data.join("run").join(turn.id.to_string()),
         };
+        let files = sandbox.ours.join("files");
+        crate::private::create_dir_all(&files)?;
+        for file in &turn.files {
+            let kept = self.host.data.join("files").join(file.id.to_string());
+            let to = files.join(&file.name);
+            let _ = std::fs::remove_file(&to);
+            // Its sandbox has them read-only. A file that is gone is one it does not see.
+            let _ = std::fs::hard_link(kept, to);
+        }
         let desk = Desk {
             host: self.host.clone(),
             work: turn.work,
