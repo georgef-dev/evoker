@@ -120,6 +120,7 @@ pub fn inputs() -> [InputObject; 2] {
             .field(InputValue::new("type", TypeRef::named_nn(TypeRef::STRING)))
             .field(InputValue::new("id", TypeRef::named_nn(TypeRef::ID))),
         InputObject::new("StartWork")
+            .field(InputValue::new("title", TypeRef::named(TypeRef::STRING)))
             .field(InputValue::new("ask", TypeRef::named_nn(TypeRef::STRING)))
             .field(InputValue::new("may", TypeRef::named_nn("May")))
             .field(InputValue::new(
@@ -171,6 +172,10 @@ pub fn core(mutation: Object, core: &Core) -> Object {
                         None => None,
                     };
                     let work = StartWork {
+                        title: match input.get("title").filter(|v| !v.is_null()) {
+                            Some(title) => Some(title.string()?.into()),
+                            None => None,
+                        },
                         ask: input.try_get("ask")?.string()?.into(),
                         may: input.try_get("may")?.enum_name()?.into(),
                         limit_cents: input.try_get("limitCents")?.i64()?,

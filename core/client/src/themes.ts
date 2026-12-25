@@ -1,0 +1,33 @@
+// How everything looks. A theme only names values, so it can change nothing but the look. What each
+// name is for: docs/themes.md.
+
+export const names = [
+  "page", "panel", "raised", "line", "line-strong", "ink", "ink-soft", "live", "on-live",
+  "need", "need-surface", "need-line", "wrong", "scrim",
+] as const;
+export type Theme = { title: string; dark: boolean } & Record<(typeof names)[number], string>;
+
+export const themes: Record<string, Theme> = {
+  dark: {
+    title: "Dark", dark: true,
+    page: "#0b0d10", panel: "#12151a", raised: "#1a1e25", line: "#262b34", "line-strong": "#3a414d",
+    ink: "#f1f3f5", "ink-soft": "#a2aab6", live: "#c8f542", "on-live": "#12160a",
+    need: "#ffb454", "need-surface": "#1f190f", "need-line": "#3d3120", wrong: "#ff9e92",
+    scrim: "rgb(0 0 0 / 65%)",
+  },
+  light: {
+    title: "Light", dark: false,
+    page: "#f4f5f2", panel: "#ffffff", raised: "#eceee8", line: "#dcdfd6", "line-strong": "#b4baaa",
+    ink: "#14171a", "ink-soft": "#545c66", live: "#4a6b00", "on-live": "#ffffff",
+    need: "#8a4b00", "need-surface": "#fff6e8", "need-line": "#efd6ae", wrong: "#b3261e",
+    scrim: "rgb(20 23 26 / 45%)",
+  },
+};
+
+export function wear(name: string) {
+  const theme = themes[name] ?? themes.dark!;
+  const { style } = document.documentElement;
+  for (const one of names) style.setProperty(`--${one}`, theme[one]);
+  style.colorScheme = theme.dark ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme.page);
+}

@@ -1,0 +1,164 @@
+@font-face {
+  font-family: "Schibsted Grotesk";
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  font-style: italic;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-italic.woff2") format("woff2");
+}
+/* System fonts stretched to take the same room, so the page does not jump when the font arrives. */
+@font-face {
+  font-family: "Schibsted Fallback Arial";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Arimo");
+  size-adjust: 104.2%;
+  ascent-override: 93.8%;
+  descent-override: 24.8%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Schibsted Fallback Roboto";
+  src: local("Roboto"), local("Roboto Regular");
+  size-adjust: 104.7%;
+  ascent-override: 93.3%;
+  descent-override: 24.6%;
+  line-gap-override: 0%;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+/* On a phone, on the home screen: nothing sits under the clock, also while scrolling. */
+html { scroll-padding-top: env(safe-area-inset-top); }
+body::before { content: ""; position: fixed; z-index: 3; inset: 0 0 auto; height: env(safe-area-inset-top); background: var(--page); }
+
+body {
+  margin: 0;
+  padding-top: env(safe-area-inset-top);
+  background: var(--page);
+  color: var(--ink);
+  font: 400 var(--text-m) / var(--leading) var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: anywhere;
+}
+
+h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote, pre { margin: 0; }
+h1, h2, h3, h4, h5, h6 { line-height: 1.25; }
+h1 { text-wrap: balance; width: fit-content; max-width: 100%; }
+h1 { font-size: var(--text-xl); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
+h2 { font-size: var(--text-h); font-weight: 600; color: var(--ink-soft); }
+h3, h4, h5, h6 { font-size: var(--text-item); font-weight: 600; }
+
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; text-decoration-color: var(--ink-soft); }
+a:hover { text-decoration-color: currentColor; }
+
+:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; border-radius: var(--radius-s); }
+/* Headings get focus only from code, to say where one is. A ring would make them look like buttons. */
+:is(h1, h2)[tabindex="-1"]:focus-visible { outline: none; }
+
+.meta { font-size: var(--text-s); color: var(--ink-soft); }
+/* A time or an amount of work, which stays in one piece. The "·" before it is tied to the word
+   before, so that no line starts with one. */
+.stamp { white-space: nowrap; }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  padding: 9px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: 600 var(--text-m) / 1.25 var(--font);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--motion), opacity var(--motion);
+}
+.button:hover { background: var(--raised); }
+/* The main thing to press. */
+.button.solid { border-color: var(--live); background: var(--live); color: var(--on-live); }
+.button.solid:hover { opacity: 0.88; }
+.button:disabled { opacity: 0.5; cursor: default; }
+
+/* For screen readers only. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* A tick when done, a small open circle when not. Drawn, so that neither depends on a font. Both
+   are centred in the same box. */
+.check {
+  display: inline-grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  margin-right: var(--space-1);
+  vertical-align: -0.125em;
+}
+.check::before { content: ""; width: 0.55em; height: 0.55em; border: 1.5px solid; border-radius: 50%; }
+.check.done::before {
+  width: 0.4em;
+  height: 0.75em;
+  border-width: 0 2px 2px 0;
+  border-radius: 0;
+  transform: translateY(-0.08em) rotate(45deg);
+}
+
+/* A quiet action: words, underlined, with room to tap. */
+.text-control {
+  min-height: var(--tap);
+  padding-block: var(--space-3);
+  cursor: pointer;
+  color: inherit;
+  font: 600 var(--text-s) / var(--leading) var(--font);
+}
+/* In a line of text, a link would only be as tall as its words. */
+a.text-control { display: inline-block; }
+button.text-control {
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Text written by people and agents. */
+.markdown { max-width: var(--measure); }
+div.markdown > * + *, .markdown li > * + *, .markdown blockquote > * + * { margin-top: var(--space-3); }
+.markdown :is(h2, h3, h4, h5, h6) { font-size: var(--text-m); color: var(--ink); }
+.markdown ul, .markdown ol { padding-left: var(--space-5); }
+.markdown li + li { margin-top: var(--space-1); }
+.markdown li:has(> .check, > p:first-child > .check) { list-style: none; }
+.markdown blockquote { padding-left: var(--space-4); border-left: 2px solid var(--line); color: var(--ink-soft); }
+/* Indent three levels and no more, so that deep nesting stays inside the column. */
+.markdown :is(ul, ol, blockquote) :is(ul, ol, blockquote) :is(ul, ol, blockquote) :is(ul, ol, blockquote) {
+  padding-left: 0;
+  border-left: 0;
+  list-style-position: inside;
+}
+.markdown code { font-family: var(--mono); font-size: var(--text-s); }
+.markdown pre { overflow-x: auto; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: normal; }
+.markdown .raw { white-space: pre-wrap; }
+.markdown .table { overflow-x: auto; }
+.markdown table { border-collapse: collapse; overflow-wrap: normal; }
+.markdown th, .markdown td { padding: var(--space-2) var(--space-4) var(--space-2) 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.markdown hr { border: 0; border-top: 1px solid var(--line); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

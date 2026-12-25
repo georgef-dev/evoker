@@ -1,0 +1,80 @@
+// How the screens reach Evoker: the API everyone uses, and `own` for what only a person may do.
+import { useEffect, useState } from "preact/hooks";
+
+const headers = { "content-type": "application/json", "x-evoker": "1" };
+
+export class SignedOut extends Error {}
+
+async function post(path: string, body: unknown, more?: RequestInit): Promise<Response> {
+  const answer = await fetch(path, { method: "POST", headers, body: JSON.stringify(body), ...more });
+  if (answer.status === 401) throw new SignedOut("Sign in first");
+  return answer;
+}
+
+export async function ask<T>(query: string, variables?: object): Promise<T> {
+  const answer = await post("/graphql", { query, variables });
+  const { data, errors } = await answer.json();
+  if (errors?.length && !data) throw new Error(errors[0].message);
+  return data;
+}
+
+/** Does something only a signed-in person may. */
+export async function own(what: { do: string } & Record<string, unknown>): Promise<void> {
+  const answer = await post("/own", what);
+  if (!answer.ok) throw new Error((await answer.json().catch(() => ({}))).error ?? "That did not work");
+}
+
+const listeners = new Set<() => void>();
+let soon: number | undefined;
+/** Everything on the screen is read again. */
+export function changed() {
+  clearTimeout(soon);
+  soon = window.setTimeout(() => listeners.forEach((listener) => listener()), 80);
+}
+
+/** Listens for as long as the page is open, and starts again when the line breaks. */
+export async function listen(onLine: (there: boolean) => void) {
+  for (;;) {
+    try {
+      const answer = await post("/graphql", { query: "subscription { events { id } }" }, {
+        headers: { ...headers, accept: "text/event-stream" },
+      });
+      onLine(true);
+      changed();
+      const reader = answer.body!.getReader();
+      const text = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (text.decode(value, { stream: true }).includes("event:")) changed();
+      }
+    } catch (error) {
+      if (error instanceof SignedOut) return;
+    }
+    onLine(false);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+}
+
+/** What a query answers, kept as it is now. */
+export function useAsk<T>(query: string): T | undefined {
+  const [data, setData] = useState<T>();
+  useEffect(() => {
+    let here = true;
+    const read = () => void ask<T>(query).then((next) => here && setData(next), () => undefined);
+    read();
+    listeners.add(read);
+    return () => {
+      here = false;
+      listeners.delete(read);
+    };
+  }, [query]);
+  return data;
+}
+
+export interface Me { name: string; theme: string; limitCents: number; canvas: Record<string, unknown> }
+export async function me(): Promise<Me> {
+  const answer = await fetch("/me", { headers });
+  if (answer.status === 401) throw new SignedOut("Sign in first");
+  return answer.json();
+}

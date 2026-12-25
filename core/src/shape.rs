@@ -88,6 +88,7 @@ pub fn core() -> Vec<Shape> {
             "Work",
             Permission::WorkRead,
             vec![
+                ("title", kept("String!")),
                 ("ask", kept("String!")),
                 ("state", kept("WorkState!")),
                 ("may", kept("May!")),

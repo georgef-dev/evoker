@@ -1,0 +1,58 @@
+/* Every colour, size and space is named here, once. See docs/design.md.
+   A theme is one block of these values. The build also fills index.html and the icon from them. */
+:root {
+
+  /* Colours come from the theme: src/themes.ts. */
+
+  --font: "Schibsted Grotesk", "Schibsted Fallback Arial", "Schibsted Fallback Roboto", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --text-xs: 0.8125rem; /* 13px: figure labels on a phone */
+  --text-s: 0.875rem; /* 14px: when, who, progress, code */
+  --text-h: 0.9375rem; /* 15px: section headings, tabs on a phone */
+  --text-m: 1rem; /* 16px: body text and fields */
+  --text-item: 1.0625rem; /* 17px: item titles */
+  --text-l: 1.25rem; /* 20px: the question, the logo */
+  --text-figure: 1.625rem; /* 26px */
+  --text-xl: 2.25rem; /* 36px: the page's heading */
+  --leading: 1.5;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  /* The side of a phone, and between sections. */
+  --gutter: 20px;
+  --section: 44px;
+
+  --column: 42.5rem; /* 680px */
+  --measure: 35rem; /* about 70 characters */
+  --tap: 44px;
+  --side: 208px;
+  --tabs: 52px;
+  /* The chat: how wide it is at the side, and how high the box that opens it on a phone. */
+  --chat: clamp(320px, 20vw + 104px, 392px);
+  --box: 69px;
+  --radius-s: 6px;
+  --radius: 9px;
+  --radius-l: 14px;
+  --segment: 5px;
+  --dot: 7px;
+  --motion: 120ms;
+}
+
+/* Keep in step with the other places that say 560px. */
+@media (max-width: 560px) {
+  :root {
+    --text-figure: 1.3125rem;
+  }
+}
+@media (max-width: 1080px) {
+  :root {
+    --text-xl: 1.875rem;
+    --section: 36px;
+  }
+}

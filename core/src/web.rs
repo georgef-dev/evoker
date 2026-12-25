@@ -32,7 +32,10 @@ pub fn router(api: Arc<Api>, data: &std::path::Path) -> Router {
     Router::new()
         .route("/graphql", post(graphql))
         .route("/own", post(own))
+        .route("/me", get(me))
         .route("/artifacts/{id}", get(artifact))
+        .route("/repositories/{id}", get(repository))
+        .fallback(get(screen))
         .route("/sign-in/{code}", get(ask_sign_in).post(sign_in))
         .with_state(Server {
             api,
@@ -126,6 +129,13 @@ enum Own {
     SetLimit {
         cents: i64,
     },
+    SetTheme {
+        theme: String,
+    },
+    Arrange {
+        device: String,
+        cards: Vec<serde_json::Value>,
+    },
     SignOut,
 }
 
@@ -157,6 +167,14 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         } => store.change_agent(&by, id, &model, effort.as_deref(), at_once, leads, retired),
         Own::SetLimit { cents } if cents > 0 => store.set(&by, "limit.work", &cents.to_string()),
         Own::SetLimit { .. } => Err(Error::Refused("the limit is above 0".into())),
+        Own::SetTheme { theme } => store.set(&by, &personal(&by, "theme"), &theme),
+        Own::Arrange { device, cards }
+            if ["phone", "wide"].contains(&device.as_str()) && cards.len() <= 100 =>
+        {
+            let cards = serde_json::Value::Array(cards).to_string();
+            store.set(&by, &personal(&by, &format!("canvas.{device}")), &cards)
+        }
+        Own::Arrange { .. } => Err(Error::Refused("that cannot be kept".into())),
         Own::SignOut => store.sign_out(secret(&headers).unwrap_or_default()),
     };
     answer(done)
@@ -173,6 +191,93 @@ fn answer(done: Result<()>) -> Response {
             };
             (status, Json(json!({ "error": error.to_string() }))).into_response()
         }
+    }
+}
+
+fn personal(by: &Caller, name: &str) -> String {
+    format!("{}/{name}", by.key())
+}
+
+/// The person, and how they have set things.
+async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
+    let by = match server.own_page(&headers) {
+        Ok(by) => by,
+        Err(refused) => return refused,
+    };
+    let store = server.api.store();
+    let read = || -> Result<serde_json::Value> {
+        let kept = |name: &str| store.setting(&personal(&by, name));
+        let cards = |device: &str| -> Result<serde_json::Value> {
+            Ok(kept(&format!("canvas.{device}"))?
+                .and_then(|cards| serde_json::from_str(&cards).ok())
+                .unwrap_or_default())
+        };
+        Ok(json!({
+            "name": match by { Caller::Person(id) => store.person_name(id)?, _ => None },
+            "theme": kept("theme")?.unwrap_or_else(|| "dark".into()),
+            "limitCents": store.limit_cents()?,
+            "canvas": { "phone": cards("phone")?, "wide": cards("wide")? },
+        }))
+    };
+    match read() {
+        Ok(me) => Json(me).into_response(),
+        Err(error) => answer(Err(error)),
+    }
+}
+
+/// The core's own screens, as they were built.
+#[derive(rust_embed::RustEmbed)]
+#[folder = "client/dist"]
+struct Screens;
+
+const POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'self'; \
+    form-action 'self'; frame-ancestors 'none'";
+
+async fn screen(uri: axum::http::Uri) -> Response {
+    let path = uri.path().trim_start_matches('/');
+    let Some((name, file)) = Screens::get(path)
+        .map(|file| (path, file))
+        .or_else(|| Screens::get("index.html").map(|file| ("index.html", file)))
+    else {
+        return (StatusCode::NOT_FOUND, "the screens were not built").into_response();
+    };
+    // The names of built files change with what is in them.
+    let keep = if name.starts_with("assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    (
+        [
+            (header::CONTENT_TYPE, file.metadata.mimetype().to_owned()),
+            (header::CACHE_CONTROL, keep.to_owned()),
+            (header::CONTENT_SECURITY_POLICY, POLICY.to_owned()),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+        ],
+        file.data.into_owned(),
+    )
+        .into_response()
+}
+
+/// The newest version of a repository, to keep.
+async fn repository(
+    State(server): State<Server>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    if let Err(refused) = server.person(&headers) {
+        return refused;
+    }
+    match crate::git::zip(&server.data, id) {
+        Ok(content) => (
+            [
+                (header::CONTENT_TYPE, "application/zip"),
+                (header::CONTENT_DISPOSITION, "attachment"),
+            ],
+            content,
+        )
+            .into_response(),
+        Err(error) => answer(Err(error)),
     }
 }
 

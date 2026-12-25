@@ -13,6 +13,19 @@ pub fn path(data: &Path, id: i64) -> PathBuf {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
+    Ok(String::from_utf8_lossy(&run(dir, args)?).trim().to_owned())
+}
+
+/// The newest version, as a zip.
+pub fn zip(data: &Path, id: i64) -> Result<Vec<u8>> {
+    let path = path(data, id);
+    if !path.exists() {
+        return Err(crate::error::Error::Missing(format!("Repository {id}")));
+    }
+    run(&path, &["archive", "--format=zip", MAIN])
+}
+
+fn run(dir: &Path, args: &[&str]) -> Result<Vec<u8>> {
     let output = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -40,7 +53,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String> {
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    Ok(output.stdout)
 }
 
 /// Makes an empty repository, with a first commit to branch from.

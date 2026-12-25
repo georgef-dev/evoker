@@ -27,6 +27,7 @@ CREATE TABLE repositories (
 );
 CREATE TABLE work (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT NOT NULL,
     ask         TEXT NOT NULL,
     state       TEXT NOT NULL,
     may         TEXT NOT NULL,

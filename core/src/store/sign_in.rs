@@ -75,6 +75,15 @@ impl Store {
             .optional()?)
     }
 
+    pub fn person_name(&self, id: i64) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT name FROM people WHERE id = ?", [id], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
     pub fn sign_out(&mut self, secret: &str) -> Result<()> {
         self.conn
             .execute("DELETE FROM sign_ins WHERE hash = ?", [hash(secret)])?;

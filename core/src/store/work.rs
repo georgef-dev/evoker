@@ -5,7 +5,7 @@
 
 use rusqlite::{OptionalExtension, Row as SqlRow, Transaction, params};
 
-use super::{NOW, Store, check_text, record};
+use super::{NOW, Store, check_text, record, title};
 use crate::caller::{Caller, Permission};
 use crate::error::{Error, Result, refused};
 
@@ -331,9 +331,11 @@ impl Store {
     }
 
     /// Starts work for a turn: from the chat, or a part of the work it is for.
+    #[expect(clippy::too_many_arguments, reason = "all there is to work")]
     pub fn delegate(
         &mut self,
         from: Option<i64>,
+        name: &str,
         ask: &str,
         change: bool,
         repository: Option<i64>,
@@ -377,11 +379,12 @@ impl Store {
             let by = Caller::Agent(from);
             tx.execute(
                 &format!(
-                    "INSERT INTO work (ask, state, may, by, agent, repository, part_of,
+                    "INSERT INTO work (title, ask, state, may, by, agent, repository, part_of,
                                        limit_cents, created_at)
-                     VALUES (?, 'WAITING', ?, ?, ?, ?, ?, ?, {NOW})"
+                     VALUES (?, ?, 'WAITING', ?, ?, ?, ?, ?, ?, {NOW})"
                 ),
                 params![
+                    title(Some(name), ask),
                     ask,
                     if change { "CHANGE" } else { "READ" },
                     by.key(),
@@ -813,7 +816,7 @@ fn chat_prompt(tx: &Transaction) -> Result<String> {
     )?;
     prompt += "\n\nWork, newest first:\n";
     prompt += &list(
-        "SELECT id || ' ' || state || ': ' || substr(ask, 1, 200) FROM work
+        "SELECT id || ' ' || state || ': ' || title FROM work
           WHERE part_of IS NULL ORDER BY id DESC LIMIT 20",
     )?;
     prompt += "\n\nThe chat, oldest first:\n";

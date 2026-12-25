@@ -29,6 +29,8 @@ pub struct Store {
 
 /// What starts work.
 pub struct StartWork {
+    /// A few words for lists. Without, the beginning of what is asked.
+    pub title: Option<String>,
     pub ask: String,
     pub may: String,
     pub limit_cents: i64,
@@ -41,7 +43,7 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
     Some(match name {
         "Work" => (
             "work",
-            "json_object('ask', ask, 'state', state, 'may', may, 'by', by, 'agent', agent,
+            "json_object('title', title, 'ask', ask, 'state', state, 'may', may, 'by', by, 'agent', agent,
               'repository', repository, 'about', CASE WHEN about IS NULL THEN NULL
                 ELSE json_object('type', about_type, 'id', about) END,
               'partOf', part_of, 'limitCents', limit_cents, 'spentCents', spent_cents,
@@ -244,11 +246,12 @@ impl Store {
         self.write(|tx| {
             tx.execute(
                 &format!(
-                    "INSERT INTO work (ask, state, may, by, repository, about_type, about,
+                    "INSERT INTO work (title, ask, state, may, by, repository, about_type, about,
                                        limit_cents, created_at)
-                     VALUES (?, 'WAITING', ?, ?, ?, ?, ?, ?, {NOW})"
+                     VALUES (?, ?, 'WAITING', ?, ?, ?, ?, ?, ?, {NOW})"
                 ),
                 params![
+                    title(work.title.as_deref(), &work.ask),
                     work.ask,
                     work.may,
                     by.key(),
@@ -342,6 +345,17 @@ fn own(by: &Caller, shape: &Shape) -> Result<()> {
         Some(add_on) if by.owns(add_on) => Ok(()),
         _ => refused(format!("{by} may not change a {}", shape.name)),
     }
+}
+
+/// A line for lists.
+fn title(title: Option<&str>, ask: &str) -> String {
+    let line = title
+        .unwrap_or(ask)
+        .trim()
+        .lines()
+        .next()
+        .unwrap_or_default();
+    line.chars().take(80).collect()
 }
 
 fn check_text(text: &str) -> Result<()> {

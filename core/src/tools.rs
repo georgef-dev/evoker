@@ -62,12 +62,13 @@ fn list() -> Value {
         tool(
             "start_work",
             "Starts work by another agent, which sees only what you write in it. It goes on by itself; its answer comes when it ends.",
-            json!({ "ask": text("Everything the agent needs to know, and how to tell it is done"),
+            json!({ "title": text("What it is in a few plain words, for the person's list"),
+                "ask": text("Everything the agent needs to know, and how to tell it is done"),
                 "change": { "type": "boolean", "description": "Whether it may change the repository" },
                 "repository": { "type": "integer", "description": "The id of the repository it is on" },
                 "agent": text("The name of who does it. Leave it out for whoever is free"),
                 "limit_cents": { "type": "integer", "description": "The most it may cost. Leave it out for all there is" } }),
-            &["ask", "change"]
+            &["title", "ask", "change"]
         ),
         tool(
             "new_repository",
@@ -253,6 +254,7 @@ impl Desk {
                 let change = call.with["change"] == true;
                 let id = self.api.store().delegate(
                     self.work,
+                    needed("title")?,
                     needed("ask")?,
                     change,
                     call.with["repository"].as_i64(),
