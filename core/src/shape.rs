@@ -140,6 +140,7 @@ pub fn core() -> Vec<Shape> {
             "Repository",
             Permission::RepositoriesRead,
             vec![
+                ("owner", kept("String!")),
                 ("name", kept("String!")),
                 ("about", kept("String!")),
                 ("createdAt", kept("Time!")),

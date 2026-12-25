@@ -26,13 +26,14 @@ const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
 
 // ---- What there is
 
-let projects, objectives, tracks, starts;
+let projects, objectives, tracks, starts, asks;
 
 const load = () => {
   projects = all("projects_projects", "id name about atOnce paused removed lead { id } repository { id name } place { id owner name about state url problem triedAt }");
   objectives = all("projects_objectives", "id text limitCents removed starts every time day zone project { id } after { id } repository { id }").reverse();
   for (const o of objectives) o.project = projects.find((p) => p.id === o.project?.id) ?? null;
   starts = all("projects_starts", "id why key objective { id }").reverse();
+  asks = all("projects_asks", "id repository { id url }");
   tracks = all("projects_tracks", "id schedule nextAt objective { id } run { id } earlier { id key }");
   for (const t of tracks) if (t.run) t.run = ask(`query($id: ID!) { it: projects_run(id: $id) { ${RUN} } }`, { id: t.run.id }).it;
 };
@@ -222,6 +223,10 @@ const tick = (wake) => {
 
   for (const e of wake) {
     if (e.what !== "repository.changed") continue;
+    // The person said yes to putting it on GitHub. That is told as a change too, but nothing in it is different.
+    const went = asks.filter((a) => a.repository?.url && a.repository.id === String(e.id) && !a.told);
+    for (const a of went) a.told = true;
+    if (went.length) continue;
     const waiting = objectives.filter((o) => o.starts === "repository" && o.repository?.id === String(e.id));
     if (waiting.length && !ours(e.id, e.at)) for (const o of waiting) request(o, `repository-${e.id}-${e.at}`, "repository");
   }
@@ -274,6 +279,9 @@ const tick = (wake) => {
       }
     }
   }
+
+  for (const a of asks.filter((x) => x.told || !x.repository)) remove("Ask", a);
+  asks = asks.filter((a) => !a.told && a.repository);
 
   if (alarms.length) ask("mutation($at: Time) { wakeAt(name: \"next\", at: $at) }", { at: new Date(Math.min(...alarms)).toISOString() });
 };

@@ -56,7 +56,10 @@ fn a_person_goes_back_and_forth() {
         let mut store = host.api.store();
         let code = store.invite("ann").unwrap();
         store.say(&ME, "before").unwrap();
-        (code, store.add_repository(&ME, "trains", "x").unwrap())
+        (
+            code,
+            store.add_repository(&ME, "core", "trains", "x").unwrap(),
+        )
     };
     let first = version(data, repository, "a.txt", "one");
     let made = backup::make(data, Why::Asked).unwrap();
@@ -68,7 +71,7 @@ fn a_person_goes_back_and_forth() {
         (
             store.sign_in(&code).unwrap(),
             store.say(&ME, "after").unwrap(),
-            store.add_repository(&ME, "later", "x").unwrap(),
+            store.add_repository(&ME, "core", "later", "x").unwrap(),
         )
     };
     evoker::git::create(data, other).unwrap();
@@ -105,7 +108,11 @@ fn a_person_goes_back_and_forth() {
 fn a_backup_is_kept_elsewhere_and_brought_back() {
     let data = tempfile::tempdir().unwrap();
     let here = host(data.path());
-    let repository = here.api.store().add_repository(&ME, "trains", "x").unwrap();
+    let repository = here
+        .api
+        .store()
+        .add_repository(&ME, "core", "trains", "x")
+        .unwrap();
     let commit = version(data.path(), repository, "a.txt", "one");
     // Somebody may have put these in the file.
     let hook = evoker::git::path(data.path(), repository).join("hooks");
@@ -143,7 +150,11 @@ fn a_backup_is_kept_elsewhere_and_brought_back() {
 fn an_add_on_is_let_in_after_a_backup_if_the_person_wants() {
     let data = tempfile::tempdir().unwrap();
     let host = host(data.path());
-    let repository = host.api.store().add_repository(&ME, "notes", "x").unwrap();
+    let repository = host
+        .api
+        .store()
+        .add_repository(&ME, "core", "notes", "x")
+        .unwrap();
     let manifest = r#"{ "name": "notes", "api": 0 }"#;
     let commit = version(data.path(), repository, "evoker.json", manifest);
     let made = || {

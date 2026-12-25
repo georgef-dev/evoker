@@ -30,3 +30,16 @@ form > .panel-foot { border-top: 1px solid var(--line); }
 .said-line.wrong { padding-block: 0 var(--space-3); }
 [data-in="card"] .title { min-height: 0; margin-bottom: var(--space-1); }
 [data-in="card"] .item { min-height: 56px; }
+/* A repository: where it is, with a link that is large enough to press. */
+.goes { display: inline-flex; align-items: center; min-height: var(--tap); overflow-wrap: anywhere; }
+.item.wraps { flex-wrap: wrap; }
+.item.wraps > .item-words { flex: 1 1 16rem; }
+.item.wraps > .item-end { max-width: 100%; flex-wrap: wrap; }
+.line-of-one > .goes { margin: calc(-1 * var(--space-3)) var(--space-4) 0; font-size: var(--text-s); }
+.panel > .line-of-one + .line-of-one { border-top: 1px solid var(--line); }
+.panel > [data-key] > form { border-top: 1px solid var(--line); }
+.panel:has(> .line-of-one) { padding: 0; }
+
+/* A field with a button beside it: on a phone the button goes below. */
+.item.tall .item-end.wraps { flex-wrap: wrap; }
+.item.tall .item-end.wraps > input { flex: 1 1 14rem; }

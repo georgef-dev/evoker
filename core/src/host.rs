@@ -161,7 +161,10 @@ impl Host {
             .map_err(|_| Error::Missing(format!("{MANIFEST} in {}", folder.display())))?;
         let manifest = self.check(&text, |file| folder.join(file).is_file())?;
         let person = Caller::Person(0);
-        let known = self.api.store().repository_named(&manifest.name)?;
+        let known = self
+            .api
+            .store()
+            .repository_inside(crate::store::ADD_ONS, &manifest.name)?;
         let there = self.api.store().add_on(&manifest.name)?;
         let id = match (known, there) {
             (_, Some(there)) => there.repository,
@@ -180,9 +183,12 @@ impl Host {
             }
             (None, None) => {
                 let about = format!("The add-on {}", title(&manifest));
-                self.api
-                    .store()
-                    .add_repository(&person, &manifest.name, &about)?
+                self.api.store().add_repository(
+                    &person,
+                    crate::store::ADD_ONS,
+                    &manifest.name,
+                    &about,
+                )?
             }
         };
         let _alone = self.repository(id);

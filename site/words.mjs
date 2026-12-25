@@ -34,7 +34,7 @@ export const fields = {
     waitsFor: "While HELD: REVIEW, or RELEASE by the add-on whose rule holds it.",
   },
   Repository: {
-    id: "", name: "Small letters, digits and hyphens.", about: "One line.", createdAt: "",
+    id: "", owner: "Whose it is on GitHub. For one that is only in Evoker, the place Evoker keeps it: core, or addons.", name: "Its name. Another owner can have one with the same name.", about: "One line.", createdAt: "",
     url: "Where else it is, such as GitHub.", sends: "How changes go there: as a pull request (PULL_REQUEST), right away (PUSH), or not at all (HERE).",
     problem: "Why it could not be reached, last time.", work: "All work in it.",
   },
@@ -154,7 +154,7 @@ export const events = {
 export const args = {
   startWork: { input: "What to do, and how." },
   stopWork: { id: "The work." },
-  newRepository: { name: "Small letters, digits and hyphens.", about: "One line about it.", owner: "Under whom it is made on GitHub: one of owners, or a name the person typed. Ask them first." },
+  newRepository: { name: "Its name. In Evoker it has small letters, digits and hyphens, and is not taken there yet. On GitHub only the owner must not have it yet.", about: "One line about it.", owner: "Under whom it is made on GitHub: one of owners, or a name the person typed. Ask them first." },
   putOnGithub: { repository: "One without a url.", owner: "Under whom, on GitHub: one of owners, or a name the person typed.", name: "Its name there." },
   setRule: {
     about: "The thing of yours that the work is about.", limitCents: "What all work about it may cost.",

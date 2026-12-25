@@ -8,6 +8,7 @@ let trackIds = [];
 const tracks = new Map(); // What is known of each objective, by its id.
 const lives = new Map();
 let agents = [];
+let asks = []; // Repositories that Evoker was asked to put on GitHub.
 let spent = null;
 let wrong = null;
 let open = null; // The form that is open: { kind, id, node, key }.
@@ -24,7 +25,7 @@ let line = Promise.resolve();
 const inLine = (action) => { const mine = line.then(action); line = mine.catch(() => {}); return mine; };
 
 const REPOSITORY = "id name url sends problem";
-const OBJECTIVE = "id text limitCents removed starts every time day zone project { id } after { id text removed } repository { id name }";
+const OBJECTIVE = "id text limitCents removed starts every time day zone project { id } after { id text removed } repository { id name url sends problem }";
 const changeProject = (changes) => inLine(async () => {
   const { it: p } = await evoker.ask("query($id: ID!) { it: projects_project(id: $id) { name about atOnce paused removed lead { id } repository { id } place { id } } }", { id: projectId });
   if (!p || p.removed) throw new Error("This project is gone.");
@@ -170,7 +171,7 @@ const placeBox = (box) => {
   return box(make("p", {}, make("strong", {}, p.url ? "This project needs another repository." : `The repository ${full} was not made.`)), make("p", {}, p.problem),
     make("p", { className: "meta" }, "Nothing of this project starts before it has its repository."),
     own(`place-${JSON.stringify(p)}`, () => {
-      const its = newPlace({ value: project.name }, p);
+      const its = newPlace({ value: project.name }, p, undefined, undefined, (one) => changeProject({ repository: one.id, place: null }));
       return form(its.nodes, async () => {
         const where = await its.save();
         // With a place it is that same one, and the program goes on with it. Without, it is in Evoker only.
@@ -261,16 +262,17 @@ const restItem = (o) => {
 
 // ---- What came out
 
-const SENDS = { PULL_REQUEST: "Changes go there as pull requests", PUSH: "Changes go straight in there", HERE: "Changes stay in Evoker and do not go there. You can change that in Evoker, under “What you’ve made”" };
 const size = (bytes) => (bytes < 1000 ? `${bytes} bytes` : bytes < 1e6 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
 const result = (key, title, meta, url) => {
   const opens = url && canOpen(url);
   return make(opens ? "a" : "div", { className: "item", key, ...(opens && { href: url, title: url }) },
     make("span", { className: "item-words" }, make("span", {}, title), make("span", { className: "meta" }, meta)));
 };
+// Checked in Evoker 0.1.0: this is where it lists the repositories, and where the choice of how changes are sent is.
+const IN_EVOKER = "Evoker lists it under “What you’ve made”, on its first screen. If that is not there, add it with the pencil at the top.";
 const repositoryItem = (r) => (r.url && canOpen(r.url)
   ? result(`repository-${r.id}`, r.name, facts(bare(r.url), SENDS[r.sends]), r.url)
-  : result(`repository-${r.id}`, r.name, "Repository. Only in Evoker, so it has no web address. Find it on Evoker's first screen, under “What you’ve made”. There you can download it or put it on GitHub."));
+  : result(`repository-${r.id}`, r.name, `Repository. Only in Evoker, so it has no web address. ${IN_EVOKER}`));
 
 const MOST = 6; // How many results are shown at once. The rest is folded away.
 const madeGroup = () => {
@@ -297,16 +299,79 @@ const madeGroup = () => {
   if (!repositories.size) for (const f of features) if (isDone(f) && f.work.answer) things.push({ rank: 4, node: unfold(`answer-${f.id}`, f.title, make("span", { className: "short" }, glance(f.work.answer, 200)), make("div", { className: "item-more" }, markdown(f.work.answer))) });
   things.sort((a, b) => a.rank - b.rank);
   const last = latest(all);
-  if (!repositories.size && !things.length && !last) return null;
+    // The one it uses now is shown further up.
+  const before = [...repositories.values()].filter((r) => r.id !== project.repository?.id);
+  if (!before.length && !things.length && !last?.track) return null;
   const items = things.map((t) => t.node);
   return make("section", { className: "group", key: "made" }, make("h2", {}, "What it made"),
     given ? make("p", { className: "meta" }, "The agents gave the addresses. Evoker did not check them.") : null,
     make("div", { className: "panel" },
       last?.track ? unfold("latest", "Latest result", [make("span", {}, facts(day(last.at), all.length > 1 && nameOf(last.track.objective))), make("span", { className: "short" }, glance(last.text, 200))], make("div", { className: "item-more" }, markdown(last.text))) : null,
-      [...repositories.values()].map(repositoryItem),
+      before.map(repositoryItem),
       items.slice(0, MOST),
       items.length > MOST ? unfold("more", `${items.length - MOST} more`, null, make("div", { className: "inside" }, items.slice(MOST))) : null,
       !features.some(isDone) ? make("p", { className: "item meta" }, "No feature is done yet.") : null));
+};
+
+// ---- Its repository
+
+// The one place where it is shown and changed. Other parts of the page lead here.
+const openWhere = async () => {
+  await opening("where", "project", (close) => whereForm(project, async (where) => { await changeProject(where); close(); }, close), "select")();
+  document.querySelector("[data-key=repository]")?.scrollIntoView({ block: "nearest" });
+};
+const address = (r) => (r.url ? make("p", {}, Object.assign(link(r.url), { className: "goes" })) : null);
+const askOf = (r) => asks.find((a) => a.repository?.id === r.id && !a.closed);
+
+const whereItem = () => {
+  const r = project.repository;
+  const configure = open?.kind === "where" ? null : button("Configure", openWhere, { id: "configure" });
+  const item = (title, state, more, ...buttons) => make("div", { className: "item wraps", key: "where-now" },
+    make("div", { className: "item-words" }, make("p", {}, title), make("p", { className: "meta", role: "status" }, state), more), make("div", { className: "item-end" }, buttons, configure));
+  if (!r && project.place) {
+    const full = `${project.place.owner}/${project.place.name}`;
+    return making(project) ? item(full, [dot("live"), "It is being made on GitHub. Work starts after that."]) : item("No repository yet", [dot("need"), `${full} is not there. Work waits for it.`]);
+  }
+  if (!r) return item("No repository", "Agents only give answers in this project.");
+  if (r.url) return item(r.name, [r.problem ? dot("need") : null, facts(site(r.url), SENDS[r.sends], r.problem && "Right now they do not get there")], address(r));
+  const asked = askOf(r);
+  const put = (word) => (open?.kind === "github" ? null : button(word, opening("github", r.id, (close) => githubForm(r, asked, close, close), "select"), { id: "put-on-github" }));
+  if (!asked) return item(r.name, "Only in Evoker, so it has no web address yet.", null, put("Put it on GitHub"));
+  return [
+    make("div", { className: "item", key: "where-now" }, make("div", { className: "item-words" }, make("p", {}, r.name),
+      make("p", { className: "meta", role: "status" }, dot("need"), `Waits for your yes, to go to ${asked.owner}/${asked.name}. Asked ${day(asked.askedAt)}.`),
+      make("p", {}, "Press “A question for you” at the top of the screen, and answer there. On a phone it is a dot with a number. After a yes the link comes here by itself."),
+      make("p", { className: "meta" }, "If you said no, or Evoker told you there that it did not work, ask again. You can choose another owner or name."))),
+    open?.kind === "github" ? null : make("div", { className: "panel-foot", key: "where-foot" },
+      small("Leave it in Evoker", doing("leave", () => putAsk(asked.id, { ...askInput(asked), closed: true }))), configure, put("Ask again")),
+  ];
+};
+
+// What only starts an objective is not where the work goes, but the person chose it, so it is shown too.
+const watched = () => {
+  const by = new Map();
+  for (const o of objectives) if (o.starts === "repository" && o.repository && o.repository.id !== project.repository?.id) by.set(o.repository.id, [...by.get(o.repository.id) ?? [], o]);
+  return [...by.values()].map((its) => {
+    const [o] = its;
+    const r = o.repository;
+    return make("div", { className: "item wraps", key: `watched-${r.id}` }, make("div", { className: "item-words" }, make("p", {}, r.name),
+      make("p", { className: "meta" }, `A change here starts: ${its.map(nameOf).join(", ")}`), make("p", { className: "meta" }, r.problem ? [dot("need"), `${site(r.url)} · Out of step with Evoker: ${r.problem}`] : r.url ? site(r.url) : "Only in Evoker, so it has no web address."), address(r)),
+    its.length > 1 ? null : make("div", { className: "item-end" }, button("Change", async () => { await openWhen(o)(); reveal(o); }, { ariaLabel: `Change when it starts: ${nameOf(o)}` })));
+  });
+};
+
+const repositoryGroup = () => {
+  const r = project.repository;
+  if (open?.kind === "github" && (open.id !== r?.id || r.url)) open = null; // It got there, or another one is used now.
+  const configuring = opened("where", "project");
+  return make("section", { className: "group", key: "repository" }, make("h2", {}, "Repository"), make("div", { className: "panel" },
+    whereItem(),
+    saying("leave"),
+    r ? opened("github", r.id) : null,
+    configuring && r?.url ? make("div", { className: "item", key: "sends" }, make("div", { className: "item-words" }, make("p", {}, "How changes are sent"),
+      make("p", { className: "meta" }, `${SENDS[r.sends] ?? "Evoker does not say"}. Only Evoker itself can change that. ${IN_EVOKER} Press ${r.name} there and choose.`))) : null,
+    configuring,
+    watched()));
 };
 
 // ---- The project itself
@@ -314,7 +379,6 @@ const madeGroup = () => {
 const projectSettings = () => {
   const p = project;
   const usable = agents.filter((a) => !a.retired || a.id === p.lead?.id);
-  const change = opening("where", "project", (close) => whereForm(project, async (where) => { await changeProject(where); close(); }, close), "select");
   const atOnce = Number(now("at-once", p.atOnce));
   return make("section", { className: "group", key: "about" }, make("h2", {}, "This project"), make("div", { className: "panel" },
     unfold("settings", "Settings", facts(p.lead ? `${p.lead.name} leads` : "Nobody leads it: choose who does", `${count(atOnce, "thing")} at the same time`,
@@ -329,9 +393,9 @@ const projectSettings = () => {
       setting("lead", "Who leads", make("select", { value: now("lead", p.lead?.id ?? ""), onchange: ({ target }) => keep("lead", target.value, () => changeProject({ lead: target.value || null })) },
         [...(p.lead ? [] : [["", "Choose…"]]), ...usable.map((a) => [a.id, a.name])].map(([value, text]) => make("option", { value }, text))), "The lead works out the features and checks them."),
       atOnceItem(stepper("At the same time", atOnce, (n) => keep("at-once", n, () => changeProject({ atOnce: n })))), saying("at-once"),
-      opened("where", "project") ?? make("div", { className: "item", key: "where" }, make("div", { className: "item-words" }, make("p", {}, "Where the work goes"),
+      make("div", { className: "item", key: "where" }, make("div", { className: "item-words" }, make("p", {}, "Where the work goes"),
         make("p", { className: "meta" }, p.repository ? `To the repository ${p.repository.name}.` : p.place ? `To ${p.place.owner}/${p.place.name}, which is not there yet.` : "This project has no repository. Agents only give answers.")),
-      make("div", { className: "item-end" }, button("Change", change, { id: "change-where" }))),
+      make("div", { className: "item-end" }, button("Change", openWhere, { id: "change-where" }))),
       removing === "project" ? askRemove("project", cut(p.name, 40), "Its work stops, and its objectives and history are gone. Repositories and what is on the internet stay.", async () => { await changeProject({ removed: true }); evoker.open("/"); }) : null,
       removing === "project" ? null : make("div", { className: "panel-foot" }, removeButton("project"))))));
 };
@@ -365,9 +429,8 @@ function render() {
     problem,
     adding ? make("section", { className: "group", key: "adding" }, make("h2", {}, "A new objective"), adding) : null,
     needs.length ? make("section", { className: "group", key: "needs", ariaLabel: "What needs you" }, needs.map(needBox)) : null,
-    making(project) || active.length ? make("section", { className: "group", key: "now" }, make("h2", {}, project.paused && !active.some((o) => going(trackOf(o).run)) ? "Paused halfway" : "Going on now"),
-      making(project) ? make("div", { className: "panel", key: "making" }, make("p", { className: "item" }, make("span", { className: "item-words" }, make("span", {}, `${project.place.owner}/${project.place.name}`),
-        make("span", { className: "meta" }, dot("live"), "Its repository is being made on GitHub. Work starts after that.")))) : null,
+    repositoryGroup(),
+    active.length ? make("section", { className: "group", key: "now" }, make("h2", {}, project.paused && !active.some((o) => going(trackOf(o).run)) ? "Paused halfway" : "Going on now"),
       active.map(activePanel)) : null,
     !objectives.length && !adding ? make("section", { className: "group", key: "none" }, make("div", { className: "panel" }, make("div", { className: "empty" },
       make("p", { className: "lede" }, "Add an objective: something this project should reach. The lead then works out the features for it."), add()))) : null,
@@ -414,5 +477,6 @@ liveList("projects_tracks", "id objective { id }", 100, (list) => {
   render();
 }, tell);
 addEventListener("focusout", () => setTimeout(render));
+liveList("projects_asks", ASK, 100, (list) => { asks = list; render(); }, tell);
 liveList("agents", "id name retired", 100, (list) => { agents = list; render(); }, tell);
 render();

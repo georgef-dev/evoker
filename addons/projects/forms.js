@@ -62,30 +62,44 @@ const OTHER = "~other";
 
 // Asks where a new repository goes and what it is called. Nothing is chosen beforehand: a repository is
 // only ever made where the person said. `projectName` is the field that holds the project's name, or { value }.
-const newPlace = (projectName, before) => {
+// With `existing`, it asks where that repository, which is only in Evoker, goes on GitHub.
+// When Evoker has one with that name already, `take` gets it if the person wants that one and not an empty one.
+const newPlace = (projectName, before, existing, changed = () => {}, take) => {
   const owner = make("select", { required: true });
   const other = make("input", { placeholder: "github.com/name", maxLength: 39, pattern: "[A-Za-z0-9](-?[A-Za-z0-9])*", title: "Letters, digits and single hyphens" });
-  const name = make("input", { required: true, maxLength: 60, pattern: "[a-z0-9]+(-+[a-z0-9]+)*", title: "Small letters, digits and hyphens", value: before?.name ?? slug(projectName.value) });
+  const name = make("input", { required: true, maxLength: 60, pattern: "[a-z0-9]+(-+[a-z0-9]+)*", title: "Small letters, digits and hyphens", value: before?.name ?? existing?.name ?? slug(projectName.value) });
   const again = make("button", { className: "button", type: "button", hidden: true }, "Look again");
   const ownerField = field("Under which owner", owner, " ", true);
   ownerField.querySelector(".item-end").append(again);
   const otherField = field("Which organisation", other, "The name in its address.");
-  const nameField = field("What the repository is called", name, null, true);
+  const nameField = field(existing ? "What it is called on GitHub" : "What the repository is called", name, " ", true);
+  const instead = make("button", { className: "button", type: "button", hidden: true });
+  nameField.querySelector(".item-end").classList.add("wraps");
+  nameField.querySelector(".item-end").append(instead);
+  let inEvoker = [];
+  const same = () => (existing ? null : inEvoker.find((r) => r.name === name.value));
+  const sayName = () => {
+    const one = same();
+    instead.hidden = !one || !take;
+    instead.textContent = one ? `Use the ${one.name} you have` : "";
+    nameField.say(one ? `Evoker has a ${one.name} already, with what was built in it. A new one starts empty. To put the one you have on GitHub, use it here, and then put it there from the page of the project.` : " ");
+  };
+  instead.onclick = async () => { try { await take(same()); } catch (error) { nameField.say(error.message); } };
   let owners = null; // Null when Evoker is not signed in to GitHub.
   let looking = true;
   let problem = null;
   let usable = true;
-  let typed = Boolean(before);
+  let typed = Boolean(before ?? existing);
   let earlier = before?.owner;
-  name.oninput = () => { typed = true; };
-  const follow = () => { if (!typed) name.value = slug(projectName.value); };
+  name.oninput = () => { typed = true; sayName(); };
+  const follow = () => { if (!typed) { name.value = slug(projectName.value); sayName(); } };
   projectName.addEventListener?.("input", follow);
 
   const refresh = () => {
     const had = owner.value;
     const options = [["", looking ? "Looking at GitHub…" : "Choose…"],
       ...(owners ? [...owners.map((o) => [o.name, o.own ? `${o.name} (your own account)` : o.name]), [OTHER, "Another organisation…"]] : []),
-      [HERE, "None: keep it only in Evoker"]];
+      ...(existing ? [] : [[HERE, "None: keep it only in Evoker"]])];
     owner.replaceChildren(...options.map(([value, text]) => make("option", { value }, text)));
     if (options.some(([v]) => v === had)) owner.value = had;
     if (owners && earlier) { // The person chose this one before, so it is kept for the next try.
@@ -94,19 +108,23 @@ const newPlace = (projectName, before) => {
       earlier = null;
     }
     const chosen = owner.value;
-    ownerField.say(chosen === HERE ? "It is not on GitHub then, and has no web address. You can put it there later from Evoker's first screen, under “What you’ve made”."
+    ownerField.say(chosen === HERE ? "It is not on GitHub then, and has no web address. You can put it there later from the page of the project."
       : looking ? "Finding out which organisations you have."
       : problem ? `GitHub could not be asked: ${problem}`
-      : !owners ? "GitHub is not connected to Evoker yet. Sign in to GitHub in Evoker's Settings, in another tab so that what you typed here stays, and then look again. Or keep the repository only in Evoker."
+      : !owners ? `GitHub is not connected to Evoker yet. Sign in to GitHub in Evoker's Settings, in another tab so that what you typed here stays, and then look again.${existing ? "" : " Or keep the repository only in Evoker."}`
+      : chosen && existing ? "It is private there. Evoker asks you once more itself, and nothing happens before you say yes there."
       : chosen ? "It is made on GitHub as a private repository when you press the button."
-      : owners.some((o) => !o.own) ? "Nothing is made before you choose."
+      : owners.some((o) => !o.own) ? existing ? "It goes nowhere before you choose." : "Nothing is made before you choose."
       : `GitHub names only your own account${owners.length ? `, ${owners[0].name}` : ""}. If you expected an organisation, choose “Another organisation” and type its name.`);
-    ownerField.hidden = nameField.hidden = !usable;
+    ownerField.hidden = !usable;
+    nameField.hidden = !usable || Boolean(existing && !owners); // Without GitHub there is nothing to name.
     again.hidden = looking || Boolean(owners);
     otherField.hidden = !usable || chosen !== OTHER;
     owner.disabled = name.disabled = !usable; // So that a hidden field cannot stop the form.
     other.disabled = otherField.hidden;
     other.required = chosen === OTHER;
+    changed(Boolean(owners));
+    sayName();
   };
   owner.onchange = refresh;
 
@@ -119,11 +137,13 @@ const newPlace = (projectName, before) => {
   };
   again.onclick = look;
   look();
+  if (!existing) everything("repositories", "id owner name url").then((all) => { inEvoker = all.filter((r) => !r.url && r.owner === "core"); sayName(); }, () => {});
 
   let made = null; // What was made already, if saving failed after it. A second try must not make another one.
   let tried = null;
   return {
     nodes: [ownerField, otherField, nameField],
+    chosen: () => ({ owner: owner.value === OTHER ? other.value.trim() : owner.value, name: name.value }),
     use: (yes) => { usable = yes; refresh(); },
     stop: () => { projectName.removeEventListener?.("input", follow); },
     // Gives { repository } when it is kept in Evoker, and { place } when it goes on GitHub. The program makes that
@@ -132,7 +152,7 @@ const newPlace = (projectName, before) => {
       const about = aboutProject(projectName.value);
       if (owner.value === HERE) {
         if (made?.name === name.value) return { repository: made.id, place: null };
-        const there = (await everything("repositories", "id name about")).find((r) => r.name === name.value);
+        const there = (await everything("repositories", "id owner name about url")).find((r) => !r.url && r.owner === "core" && r.name === name.value);
         if (there && tried === name.value && there.about === about) return { repository: there.id, place: null }; // The answer to our first try was lost.
         if (there) throw new Error(`Evoker already has a repository called ${name.value}. Choose another name.`);
         tried = name.value;
@@ -149,25 +169,65 @@ const newPlace = (projectName, before) => {
   };
 };
 
+// Puts a repository that is only in Evoker on GitHub. Evoker asks the person itself, at the top of the screen, and
+// an add-on does not hear a no. So what was asked is written down, for the page to show until there is an address.
+const ASK = "id owner name askedAt closed repository { id }";
+const putAsk = (id, input) => evoker.ask("mutation($id: ID, $input: projects_AskInput!) { it: projects_putAsk(id: $id, input: $input) { id } }", { id, input }).then((d) => d.it.id);
+const askInput = (a) => ({ repository: a.repository.id, owner: a.owner, name: a.name, askedAt: a.askedAt, closed: a.closed });
+const githubForm = (repository, before, saved, cancel) => {
+  let node;
+  const its = newPlace({ value: repository.name }, before, repository, (signedIn) => { if (node) node.submitButton.hidden = !signedIn; });
+  node = form(its.nodes, async () => {
+    const { owner, name } = its.chosen();
+    if (!owner) throw new Error("Choose under which owner it goes.");
+    const same = (r) => r.url && bare(r.url).toLowerCase() === `github.com/${owner}/${name}`.toLowerCase();
+    const there = await everything("repositories", "id name url");
+    if (there.find((r) => r.id === repository.id)?.url) return saved(); // It is there already, so its link shows by itself.
+    if (there.some(same)) throw new Error(`${owner} already has a repository called ${name} on GitHub. Choose another name.`);
+    const last = (await everything("projects_asks", ASK)).find((a) => a.repository?.id === repository.id);
+    // First written down, then asked: the program must know of it before the person can say yes.
+    const id = await putAsk(last?.id ?? null, { repository: repository.id, owner, name, askedAt: new Date().toISOString(), closed: false });
+    try {
+      await evoker.ask("mutation($repository: ID!, $owner: String!, $name: String!) { putOnGithub(repository: $repository, owner: $owner, name: $name) }", { repository: repository.id, owner, name });
+    } catch (error) {
+      await (last ? putAsk(id, askInput(last)) : evoker.ask("mutation($id: ID!) { projects_removeAsk(id: $id) }", { id }));
+      if (/sign in to GitHub/i.test(error.message)) throw new Error("GitHub is not connected to Evoker. Sign in to GitHub in Evoker's Settings, then try again.");
+      throw error;
+    }
+    await saved();
+  }, "Ask to put it there", cancel, false);
+  node.submitButton.hidden = true; // Until it is known that GitHub is connected.
+  return node;
+};
+
 // Where the work goes: a new repository, one that is there, or none.
 const whereFields = (project, projectName, repositories) => {
   const coming = project && waitsForPlace(project) ? project.place : null;
   const where = select([...(coming ? [["coming", `Its new repository, ${coming.owner}/${coming.name}`]] : []), ["new", "A new repository"],
-    ...repositories.map((r) => [r.id, `${r.name} (exists already)`]), ["", "No repository, only answers"]],
+    ...repositories.map((r) => [r.id, `${r.name} (${r.url ? bare(r.url) : "only in Evoker"})`]), ["", "No repository, only answers"]],
   coming ? "coming" : project ? project.repository?.id ?? "" : "new");
-  const fresh = newPlace(projectName);
-  const refresh = () => fresh.use(where.value === "new");
-  where.onchange = refresh;
+  const fresh = newPlace(projectName, undefined, undefined, undefined, (one) => {
+    where.value = one.id;
+    where.dispatchEvent(new Event("change"));
+    where.focus();
+  });
+  const whereField = field("Where the work goes", where, " ", true);
+  const refresh = () => {
+    fresh.use(where.value === "new");
+    const now = project?.repository;
+    whereField.say(now && where.value !== now.id ? `${where.value ? "New work goes there" : "Agents then only give answers"}. What was built so far stays in ${now.name}.` : "Agents build in a repository. Without one they can only answer.");
+  };
+  where.addEventListener("change", refresh);
   refresh();
   return {
-    nodes: [field("Where the work goes", where, "Agents build in a repository. Without one they can only answer.", true), ...fresh.nodes],
+    nodes: [whereField, ...fresh.nodes],
     where,
     stop: fresh.stop,
     save: async () => (where.value === "new" ? fresh.save() : where.value === "coming" ? { repository: null, place: coming.id } : { repository: where.value || null, place: null }),
   };
 };
 const whereForm = async (project, save, cancel) => {
-  const its = whereFields(project, { value: project.name }, await everything("repositories", "id name"));
+  const its = whereFields(project, { value: project.name }, await everything("repositories", "id name url"));
   const node = form(its.nodes, async () => save(await its.save()), "", cancel, false);
   const word = () => { node.submitButton.textContent = its.where.value === "new" ? "Make repository" : "Use this"; };
   its.where.addEventListener("change", word);
@@ -177,7 +237,7 @@ const whereForm = async (project, save, cancel) => {
 
 // A new project. Only its name and the owner must be given. The rest is filled in.
 const projectForm = async (saved, cancel) => {
-  const [agents, repositories] = await Promise.all([everything("agents", "id name leads retired"), everything("repositories", "id name")]);
+  const [agents, repositories] = await Promise.all([everything("agents", "id name leads retired"), everything("repositories", "id name url")]);
   const usable = agents.filter((a) => !a.retired);
   const name = make("input", { required: true, maxLength: 80 });
   const about = make("textarea", { rows: 2 });

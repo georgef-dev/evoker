@@ -11,7 +11,7 @@ const render = () => {
     make("div", { className: "title", key: "title" }, make("h1", {}, "Projects"), projects?.length && !formOpen ? start() : null),
     ...(wrong ? [make("p", { className: "wrong", role: "alert", key: "wrong" }, wrong)] : []),
     ...(formOpen ? [make("section", { className: "group", key: "form" }, make("h2", {}, "A new project"), own(`new-${formOpen}`, () => newForm))] : []),
-    ...(projects?.length ? [make("section", { className: "group", key: "list" }, formOpen ? make("h2", {}, "Your projects") : null, make("div", { className: "panel" }, projects.map((p) => projectItem(p))))] : []),
+    ...(projects?.length ? [make("section", { className: "group", key: "list" }, formOpen ? make("h2", {}, "Your projects") : null, make("div", { className: "panel" }, projects.map(projectLine)))] : []),
     ...(projects && !projects.length && !formOpen ? [make("section", { className: "group", key: "none" }, make("div", { className: "panel" }, make("div", { className: "empty" },
       make("p", { className: "lede" }, "Make a project and say what it should reach. A lead plans the work, and agents do it."), start())))] : []),
   );

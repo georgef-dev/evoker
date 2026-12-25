@@ -164,6 +164,11 @@ impl Store {
                     is_on = 1, broke = 0, why = NULL",
                 params![name, repository, version, text, secret],
             )?;
+            // What is only here is kept with the add-ons from now on.
+            tx.execute(
+                "UPDATE OR IGNORE repositories SET owner = ? WHERE id = ? AND inside",
+                params![super::ADD_ONS, repository],
+            )?;
             // So that its program runs once now.
             tx.execute(
                 &format!("INSERT INTO timers VALUES (?, 'installed', {NOW}) ON CONFLICT DO NOTHING"),

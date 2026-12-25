@@ -27,7 +27,12 @@ fn add_on(name: &str, allowed: &[Permission]) -> Caller {
 fn api() -> Api {
     let mut store = Store::in_memory().unwrap();
     store
-        .add_repository(&Caller::Person(1), "trains", "When the next one leaves")
+        .add_repository(
+            &Caller::Person(1),
+            "core",
+            "trains",
+            "When the next one leaves",
+        )
         .unwrap();
     // Work is started only by what is installed, within what the person allowed it.
     let starter = |name: &str| {

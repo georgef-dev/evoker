@@ -58,7 +58,10 @@ impl Elsewhere for Github {
     fn make(&self, by: &Caller, owner: &str, name: &str, about: &str) -> Result<i64> {
         let host = self.host()?;
         by.check(&Permission::RepositoriesMake)?;
-        host.api.store().may_make(by, name)?;
+        host.api.store().may_make(by)?;
+        if !is_repository_name(name) {
+            return refused(format!("{name:?} is no name for a repository on GitHub"));
+        }
         if !is_owner_name(owner) {
             return refused(format!(
                 "{owner:?} is no name of an account or organisation"
@@ -69,10 +72,13 @@ impl Elsewhere for Github {
                 return refused("GitHub does not let you make a repository under refuses");
             }
             let mut store = host.api.store();
-            let id = store.new_repository(by, name, about)?;
             let url = format!("https://github.com/{owner}/{name}");
-            store.connect(by, id, &url, "HERE")?;
-            return Ok(id);
+            if store.is_connected(&url)? {
+                return refused(format!(
+                    "{owner} already has a repository called {name} on GitHub"
+                ));
+            }
+            return store.add_elsewhere(by, about, &url, git::MAIN, "HERE");
         }
         let url = make(
             &|method, path, body| landing::hub(&host, method, path, body),
@@ -81,12 +87,10 @@ impl Elsewhere for Github {
             name,
             about,
         )?;
-        let id = {
-            let mut store = host.api.store();
-            let id = store.new_repository(by, name, about)?;
-            store.connect(by, id, &url, "PUSH")?;
-            id
-        };
+        let id = host
+            .api
+            .store()
+            .add_elsewhere(by, about, &url, git::MAIN, "PUSH")?;
         git::ensure(&host.data, id)?;
         // If it cannot be sent there now, the repository says so, and it is tried again by itself.
         let remote = host.api.store().remote(id)?;

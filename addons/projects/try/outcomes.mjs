@@ -2,7 +2,7 @@
 // pretends in `evoker try`, so nothing real is made. All of it, side by side: node try/outcomes.mjs. One part: node try/outcomes.mjs repositories
 // With PICTURES=folder it keeps pictures of the screens.
 import { execFileSync, spawn } from "node:child_process";
-import { cpSync, mkdirSync, symlinkSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, symlinkSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { browser } from "./browser.mjs";
@@ -81,12 +81,22 @@ const updating = (version, test) => async (n) => {
   mkdirSync(old);
   execFileSync("tar", ["x", "-C", old], { input: execFileSync("git", ["archive", version], { maxBuffer: 1e8 }) });
   copyOf(fresh);
-  const { EVOKER_SOCKET, ...env } = process.env; // This is a Evoker of its own, without agents, so nothing can cost anything.
+  // This is an Evoker of its own, but it brings real agents, and those cost money. So three things keep them away: they
+  // are paused, what it would run in their place only writes down that it was called, and its home holds no sign-in.
+  const [bin, home, called] = ["bin", "home", "called"].map((f) => `${folder}/${f}`);
+  mkdirSync(bin);
+  mkdirSync(home);
+  for (const name of ["claude", "codex"]) writeFileSync(`${bin}/${name}`, `#!/bin/sh\necho "${name} $*" >> ${called}\nexit 1\n`, { mode: 0o755 });
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(EVOKER_SOCKET|CLAUDE|ANTHROPIC|OPENAI|CODEX)/.test(name)));
+  Object.assign(env, { HOME: home, PATH: `${bin}:${env.PATH}` });
   const evoker = (...args) => execFileSync("evoker", ["--data", data, ...args], { env, encoding: "utf8" });
   const serve = spawn("evoker", ["--data", data, "serve", "--listen", base.slice(7)], { env, stdio: "ignore" });
   const b = await browser(9350 + n);
   try {
     await until("evoker is up", () => fetch(base));
+    const agents = new DatabaseSync(`${data}/evoker.db`);
+    agents.exec("PRAGMA busy_timeout = 5000");
+    agents.exec("UPDATE agents SET paused_until = '2099-01-01T00:00:00Z'");
     const invited = evoker("invite", "tester").match(/https?:\S+/)[0];
     const p = await b.open(base + new URL(invited).pathname + new URL(invited).search + new URL(invited).hash);
     await p.run("document.querySelector('form').submit()");
@@ -142,8 +152,6 @@ const updating = (version, test) => async (n) => {
     const same = (x) => JSON.stringify({ ...x, projects_projects: x.projects_projects.nodes.filter((p) => p.name !== "here") });
 
     evoker("offer", fresh);
-    // Written past the old version, or it would try to make this one itself.
-    if (second) d.exec("UPDATE rows SET value = json_set(value, '$.state', 'wanted') WHERE type = 'projects_Place' AND value ->> 'name' = 'wanted'");
     const text = await yes();
     check("the person is asked for the right to make repositories, and none to reach the internet", /make/.test(text) && /repositor/.test(text) && !text.includes("api.github.com"), text);
     await until("the new one is there", () => send("{ owners { name } }"));
@@ -158,18 +166,23 @@ const updating = (version, test) => async (n) => {
     if (pictures) await q.picture(`${pictures}/old-project-${version}.png`);
     await q.press("Go on");
     await until("the program works on the old things", async () => (await send(`{ projects_tracks(first: 5) { nodes { nextAt } } }`)).projects_tracks.nodes[0].nextAt);
-    const { it } = await send(`{ it: projects_project(id: ${shop}) { paused repository { id } } }`);
+    const it = await until("it goes on", async () => { const p = (await send(`{ it: projects_project(id: ${shop}) { paused repository { id } } }`)).it; return !p.paused && p; });
     check("an old project can go on, and keeps its repository", !it.paused && it.repository.id === "1");
     const a = await b.open(`${base}/#/add-on/projects/project/${talk}`);
     await a.says("no repository, only answers");
     check("an old project without a repository stays that way", !(await a.ask("Boolean(document.querySelector('[data-key=needs]'))")));
     if (second) {
       const now = async (name) => (await send(`{ it: projects_project(id: ${places[name]}) { repository { url } place { state problem } } }`)).it;
+      await until("the new version has looked at them all", async () => !/key/.test((await now("wanted")).place.problem) && !/key/.test((await now("failed")).place.problem));
+      await wait(1500);
+      // Only now, or the old version could still try to make this one itself. Something else then wakes the program.
+      d.exec("UPDATE rows SET value = json_set(value, '$.state', 'wanted') WHERE type = 'projects_Place' AND value ->> 'name' = 'wanted'");
+      await put("Ask", `owner: "x", name: "x", askedAt: ${time}`);
       const is = (name, state) => until(`${name} is ${state}`, async () => { const x = await now(name); return x.place.state === state && x; }, 20000);
       await is("here", "made");
       check("one brought in before the update is found by its address", (await until("it has it", async () => (await now("here")).repository)).url === "https://github.com/acme/here");
       check("one that waited to be brought in says why, and can go on", (await is("waiting", "failed")).place.problem.includes("Evoker is not connected to it"));
-      check("one that was still wanted is asked of Evoker", (await is("wanted", "failed")).place.problem.includes("Sign in to GitHub in Evoker's Settings"));
+      check("one that was still wanted is asked of Evoker", (await is("wanted", "failed")).place.problem.includes("Sign in to GitHub in Evoker's Settings"), JSON.stringify(await now("wanted")));
       check("nobody is told to give a key any more", (await until("the text is new", async () => { const { place } = await now("failed"); return !/key/.test(place.problem) && place; })).state === "failed");
       await is("unsure", "unsure");
       const w = await b.open(`${base}/#/add-on/projects/project/${places.waiting}`);
@@ -191,10 +204,231 @@ const updating = (version, test) => async (n) => {
     check("without GitHub it says how to connect GitHub, and Evoker itself can still be chosen", (await c.field("Under which owner")).options.join() === "Choose…,None: keep it only in Evoker");
     if (pictures) await c.picture(`${pictures}/no-github.png`);
     check("no page had an error", !b.wrong.length, b.wrong.join("\n"));
-  } finally { serve.kill(); b.close(); }
+  } finally {
+    serve.kill();
+    b.close();
+    const ran = existsSync(called) ? readFileSync(called, "utf8").split("\n").filter((x) => x && !/--version|status/.test(x)) : [];
+    check("no agent was called, so nothing was spent", !ran.length, ran.map((x) => x.slice(0, 200)).join("\n"));
+  }
 };
 
+// The question that Evoker itself asks, on its first screen, answered there as a person does.
+const ON_SCREEN = (words) => `(async () => { for (let i = 0; i < 80; i++) { if (document.body?.innerText.includes(${JSON.stringify(words)})) return true; await new Promise((r) => setTimeout(r, 100)); } return false; })()`;
+const PRESS = (word) => `(async () => { for (let i = 0; i < 80; i++) { const b = [...document.querySelectorAll("a, button")].find((x) => x.innerText.trim() === ${JSON.stringify(word)}); if (b) { b.click(); return true; } await new Promise((r) => setTimeout(r, 100)); } throw new Error("there is no " + ${JSON.stringify(word)}); })()`;
+const answer = async (b, base, about, word, then) => {
+  const p = await b.open(`${base}/`, { apart: true });
+  const asked = await p.run(ON_SCREEN(`${about}?`));
+  await p.run(PRESS(word));
+  const said = !then || await p.run(ON_SCREEN(then));
+  await wait(300);
+  await p.close();
+  return asked && said;
+};
+const own = (base) => async (query) => (await (await fetch(`${base}/graphql`, { method: "POST", headers: HEADERS, body: JSON.stringify({ query }) })).json()).data;
+const openQuestions = async (base) => (await own(base)("{ questions(first: 50) { nodes { id text answer } } }")).questions.nodes.filter((q) => q.answer === null);
+
 const parts = {
+// A repository that is only in Evoker, from the page of the project all the way onto GitHub, and what can go wrong.
+github: trying(async ({ b, base, send, repositories }) => {
+  const repository = async (name) => (await send(`mutation { it: newRepository(name: "${name}", about: "x") }`)).it;
+  const make = async (name, repository, more = "") => (await send(`mutation { it: projects_putProject(input: { name: "${name}", lead: 1, atOnce: 1, repository: ${repository}, paused: false, removed: false ${more} }) { id } }`)).it.id;
+  const url = async (id) => (await repositories()).find((r) => r.id === id).url;
+  const asks = async () => (await send("{ projects_asks(first: 9) { nodes { owner name closed repository { id } } } }")).projects_asks.nodes;
+  const [blog, watch] = [await repository("blog"), await repository("watched")];
+  const id = await make("Blog", blog);
+  // Something that would start, and cost money, on each change in it.
+  const other = await make("Watcher", watch);
+  await wait(3000); // Being made is a change as well. The program hears of that first.
+  const o = (await send(`mutation { it: projects_putObjective(input: { project: ${other}, text: "Look with 1 features", limitCents: 200, removed: false, starts: "repository", repository: ${blog} }) { id } }`)).it.id;
+  const p = await b.open(`${base}/#/add-on/projects/project/${id}`);
+  await p.says("Only in Evoker, so it has no web address yet.");
+  check("where the repository is can be seen without unfolding or scrolling", await p.ask("(() => { const r = document.querySelector('[data-key=repository]').getBoundingClientRect(); return !document.querySelector('details[open]') && r.bottom < innerHeight; })()"));
+  await p.click("#put-on-github");
+  await until("the owners", async () => (await p.field("Under which owner")).options.includes("a-company"));
+  const owner = await p.field("Under which owner");
+  check("the owners are offered and none is chosen, and it cannot be kept where it is there", owner.value === "" && owner.options.join() === "Choose…,you (your own account),a-company,refuses,Another organisation…", owner.options.join());
+  check("the name is filled in", (await p.field("What it is called on GitHub")).value === "blog");
+  await everyLook(b, `${base}/#/add-on/projects/project/${id}`, "put-form", async (q) => { await q.press("Put it on GitHub"); await q.fill("Under which owner", "a-company"); });
+  await p.press("Ask to put it there");
+  await wait(600);
+  check("without an owner nothing is asked", !(await openQuestions(base)).length && !(await asks()).length);
+
+  await p.fill("Under which owner", "refuses");
+  const pressTwice = `(() => { const x = [...document.querySelectorAll("button")].find((x) => x.textContent === "Ask to put it there"); x.click(); x.click(); x.form.requestSubmit(); })()`;
+  await p.ask(pressTwice);
+  await p.says("Waits for your yes");
+  await wait(500);
+  const all = async () => (await own(base)("{ questions(first: 50) { nodes { id } } }")).questions.nodes.length;
+  check("pressed twice, it is asked once", await all() === 1 && (await asks()).length === 1);
+  check("Evoker says at the top of the same screen that it asks, by the words the page uses", await p.run(ON_SCREEN("A question for you")));
+  check("an owner that refuses is told there, and the page still offers to ask again", await answer(b, base, "refuses/blog", "Yes", "GitHub does not let you") && (await p.text()).includes("told you there that it did not work, ask again") && !(await url(blog)));
+  await everyLook(b, `${base}/#/add-on/projects/project/${id}`, "waits", (q) => q.says("Waits for your yes"));
+
+  await p.press("Ask again");
+  await until("the owner is kept", async () => (await p.field("Under which owner")).value === "refuses");
+  await p.fill("Under which owner", "you");
+  await p.press("Ask to put it there");
+  await p.says("you/blog");
+  check("asking again takes the place of the question before", (await openQuestions(base)).length === 1 && (await openQuestions(base))[0].text.includes("you/blog") && (await asks()).length === 1);
+  await answer(b, base, "you/blog", "No");
+  await until("it is answered", async () => !(await openQuestions(base)).length);
+  check("after a no nothing is on GitHub, and it can be asked again", !(await url(blog)) && await p.ask("Boolean(document.querySelector('#put-on-github'))"));
+  await p.press("Leave it in Evoker");
+  await p.says("Only in Evoker, so it has no web address yet.");
+  const again = await b.open(`${base}/#/add-on/projects/project/${id}`);
+  await again.says("Only in Evoker, so it has no web address yet.");
+  await again.close();
+  check("or it can be left as it was, also when the page is opened anew", true);
+
+  // A name the person typed that Evoker refuses, and one that is in use.
+  await p.ask(`(() => { const ask = evoker.ask; evoker.ask = (q, v) => (q.includes("putOnGithub") && !window.once ? (window.once = 1, ask(q, { ...v, name: "no name" })) : ask(q, v)); })()`);
+  await p.press("Put it on GitHub");
+  await p.fill("Under which owner", "~other");
+  await p.fill("Which organisation", "typed-one");
+  await p.press("Ask to put it there");
+  await p.says("is no name for a repository on GitHub");
+  check("what Evoker refuses is said beside the button, and is not shown as waiting", (await asks()).every((a) => a.closed));
+  await p.press("Ask to put it there");
+  await p.says("to go to typed-one/blog");
+  await answer(b, base, "typed-one/blog", "Yes");
+  await p.until("document.querySelector('[data-key=repository] a')?.href === 'https://github.com/typed-one/blog'");
+  check("after a yes the link comes by itself, under a typed owner", !(await p.text()).includes("Waits for your yes"));
+  await until("the program knew", async () => !(await asks()).length);
+  await wait(2500);
+  const begun = (await send("{ projects_tracks(first: 9) { nodes { objective { id } run { why key } } } }")).projects_tracks.nodes.find((t) => t.objective.id === o).run;
+  check("going on GitHub is no change that starts an objective", !begun, JSON.stringify(begun));
+  const w = await b.open(`${base}/#/add-on/projects/project/${other}`);
+  await w.says("A change here starts: Look with 1 features");
+  check("a repository that only starts an objective is shown as that, with its link", await w.ask("document.querySelector('[data-key^=watched-] a').href === 'https://github.com/typed-one/blog'"));
+  await everyLook(b, `${base}/#/add-on/projects/project/${other}`, "watched", (q) => q.says("A change here starts"));
+  await w.press("Put it on GitHub");
+  await w.fill("Under which owner", "~other");
+  await w.fill("Which organisation", "typed-one");
+  await w.fill("What it is called on GitHub", "blog");
+  await w.press("Ask to put it there");
+  await w.says("typed-one already has a repository called blog on GitHub. Choose another name.");
+  check("a name that Evoker knows to be taken is said before it asks", !(await openQuestions(base)).length);
+  await w.press("Cancel");
+
+  // Configure: what Evoker tells of it, and another one.
+  await w.close();
+  await p.press("Configure");
+  await p.says("How changes are sent");
+  check("it says where in Evoker that is changed", (await p.text()).includes("under “What you’ve made”"));
+  await everyLook(b, `${base}/#/add-on/projects/project/${id}`, "configure", async (q) => { await q.press("Configure"); await q.says("How changes are sent"); });
+  await p.fill("Where the work goes", watch);
+  await p.says("What was built so far stays in blog.");
+  await p.press("Use this");
+  await p.says("Only in Evoker, so it has no web address yet.");
+  check("another repository can be chosen from there", (await send(`{ it: projects_project(id: ${id}) { repository { id } } }`)).it.repository.id === watch);
+  await p.press("Configure");
+  await p.fill("Where the work goes", "new");
+  await p.fill("Under which owner", "a-company");
+  await p.press("Make repository");
+  await p.until("document.querySelector('[data-key=repository] a')?.href === 'https://github.com/a-company/blog'");
+  check("a new one can have a name that another owner uses, and has its link", true);
+  const list = await b.open(`${base}/#/add-on/projects/`);
+  await list.until("[...document.querySelectorAll('a')].some((a) => a.href === 'https://github.com/a-company/blog')");
+  check("the list has the link too, and not inside a button", !(await list.ask("Boolean(document.querySelector('button a'))")));
+  await everyLook(b, `${base}/#/add-on/projects/`, "list-links", (q) => q.says("github.com/a-company/blog"));
+}),
+
+// The project the person has, made and worked on by 0.4.0: only in Evoker, no place, finished work, an objective.
+// What that version stored is put under this one, in an Evoker whose GitHub only pretends, and then all the way.
+parley: async (n) => {
+  const folder = mkdtempSync(`${tmpdir()}/projects-`);
+  mkdirSync(`${folder}/old`);
+  execFileSync("tar", ["x", "-C", `${folder}/old`], { input: execFileSync("git", ["archive", "89f137d"], { maxBuffer: 1e8 }) });
+  const start = async (addOn, port) => {
+    const mine = mkdtempSync(`${folder}/data-`);
+    const evoker = spawn("evoker", ["try", addOn, "--port", String(port), "--agent", `node ${process.cwd()}/try/pretend.mjs`], { env: { ...process.env, TRY_PORT: String(port), TMPDIR: mine }, stdio: "ignore" });
+    const base = `http://127.0.0.1:${port}`;
+    const send = api(base);
+    await until("evoker is up", () => send("{ __typename }"));
+    const d = new DatabaseSync(`${mine}/${readdirSync(mine).find((f) => f.startsWith(".tmp"))}/evoker.db`);
+    d.exec("PRAGMA busy_timeout = 5000");
+    await send('mutation { newRepository(name: "parley", about: "For the project Parley") }');
+    return { base, send, d, stop: () => evoker.kill() };
+  };
+  const old = await start(`${folder}/old`, 8150 + n);
+  const { it: { id } } = await old.send('mutation { it: projects_putProject(input: { name: "Parley", about: "A chat", lead: 1, atOnce: 2, repository: 2, paused: false, removed: false }) { id } }');
+  await old.send(`mutation { projects_putObjective(input: { project: ${id}, text: "Chat app with 2 features", limitCents: 500, removed: false, starts: "once" }) { id } }`);
+  await until("0.4.0 has done it", async () => (await old.send("{ projects_tracks(first: 5) { nodes { run { state } } } }")).projects_tracks.nodes[0]?.run?.state === "met");
+  await until("no work goes on", async () => (await old.send("{ allWork(first: 9) { nodes { state } } }")).allWork.nodes.every((w) => w.state === "DONE"));
+  const tables = ["work", "rows"];
+  const kept = tables.map((t) => old.d.prepare(`SELECT rowid AS rowid, * FROM ${t}`).all());
+  old.stop();
+  const now = await start(".", 8180 + n);
+  const b = await browser(9350 + n);
+  try {
+    now.d.exec("PRAGMA foreign_keys = OFF");
+    for (const [i, t] of tables.entries()) for (const row of kept[i]) now.d.prepare(`INSERT INTO ${t} (${Object.keys(row).map((c) => `"${c}"`)}) VALUES (${Object.keys(row).map(() => "?")})`).run(...Object.values(row));
+    const stored = () => JSON.stringify(now.d.prepare("SELECT rowid AS rowid, * FROM rows ORDER BY rowid").all());
+    const before = stored();
+    const p = await b.open(`${now.base}/#/add-on/projects/project/${id}`);
+    await p.says("Only in Evoker, so it has no web address yet.");
+    if (pictures) await p.picture(`${pictures}/parley-1.png`);
+    await everyLook(b, `${now.base}/#/add-on/projects/project/${id}`, "parley", (q) => q.says("Only in Evoker"));
+    await p.click("#put-on-github");
+    await p.fill("Under which owner", "a-company");
+    await p.press("Ask to put it there");
+    await p.says("Waits for your yes");
+    await p.run(ON_SCREEN("A question for you"));
+    if (pictures) await p.picture(`${pictures}/parley-2.png`);
+    await p.run(PRESS("A question for you"));
+    await p.run(ON_SCREEN("a-company/parley?"));
+    if (pictures) await p.picture(`${pictures}/parley-question.png`);
+    await p.run(PRESS("Yes"));
+    await until("it is on GitHub", async () => (await now.send("{ repository(id: 2) { url } }")).repository.url);
+    await p.run("history.back()");
+    await p.until("document.querySelector('[data-key=repository] a')?.href === 'https://github.com/a-company/parley'");
+    if (pictures) await p.picture(`${pictures}/parley-3.png`);
+    const tabs = (await b.addresses()).length;
+    await p.click("[data-key=repository] a");
+    await p.run(`(async () => { for (let i = 0; i < 40 && !document.body.innerText.includes("Open github.com?"); i++) await new Promise((r) => setTimeout(r, 100)); })()`);
+    check("Evoker shows the whole address before it opens it", (await p.run("document.body.innerText")).includes("https://github.com/a-company/parley"));
+    await p.run(`[...document.querySelectorAll("button")].find((x) => x.textContent === "Open it").click()`);
+    await until("a new tab", async () => (await b.addresses()).length === tabs + 1);
+    check("Parley goes the whole way: button, owner, yes, link, open", true);
+    await until("the ask is cleared", async () => !(await now.send("{ projects_asks(first: 5) { nodes { id } } }")).projects_asks.nodes.length);
+    check("nothing 0.4.0 stored is lost or different", stored() === before, `${before.length} ${stored().length}`);
+    check("and no work was started by it", now.d.prepare("SELECT count(*) n FROM work").get().n === kept[0].length);
+    check("no page had an error", !b.wrong.length, b.wrong.join("\n"));
+  } finally { now.stop(); b.close(); }
+},
+
+// The same version installed over 0.4.0 in the way the person gets it, in an Evoker that is not signed in to GitHub.
+latest: updating("89f137d", async ({ b, base, data, old, fresh, send, evoker, yes }) => {
+  evoker("offer", old);
+  await yes();
+  await until("it is there", () => send("{ projects_projects(first: 1) { nodes { id } } }"));
+  const parley = (await send('mutation { it: newRepository(name: "parley", about: "x") }')).it;
+  const d = new DatabaseSync(`${data}/evoker.db`);
+  d.exec("PRAGMA busy_timeout = 5000");
+  const ids = await fill({ send, database: d, agent: null });
+  const { it: id } = await send(`mutation { it: projects_putProject(input: { name: "Only here", atOnce: 1, repository: ${parley}, paused: false, removed: false }) { id } }`);
+  await wait(3000);
+  const rows = () => JSON.stringify(d.prepare("SELECT * FROM rows ORDER BY rowid").all());
+  const work = () => JSON.stringify(d.prepare("SELECT id, title, state, answer, spent_cents, limit_cents, once FROM work ORDER BY id").all());
+  const before = [rows(), work()];
+  evoker("offer", fresh);
+  const text = await yes();
+  console.log(`     from 0.4.0 the person is asked: ${text.replace(/\s+/g, " ").slice(0, 600)}`);
+  await until("the new one is there", () => send("{ projects_asks(first: 1) { nodes { id } } }"));
+  await wait(2000);
+  check("0.4.0 to this: everything stored is the same, to the letter", rows() === before[0] && JSON.parse(before[0]).length > 40);
+  check("0.4.0 to this: all work is the same, and none was started", work() === before[1]);
+  if ((await send("{ owners { name } }")).owners) throw new Error("GitHub is really connected here, so this test must not go on.");
+  const p = await b.open(`${base}/#/add-on/projects/project/${id.id}`);
+  await p.press("Put it on GitHub");
+  await p.says("GitHub is not connected to Evoker yet. Sign in to GitHub in Evoker's Settings");
+  check("not signed in: it says where to do that, and nothing can be asked", !(await p.ask("[...document.querySelectorAll('button')].some((x) => x.textContent === 'Ask to put it there' && x.checkVisibility())")) && await p.ask("[...document.querySelectorAll('button')].some((x) => x.textContent === 'Look again' && x.checkVisibility())"));
+  if (pictures) await p.picture(`${pictures}/put-not-signed-in.png`);
+  const raw = await send(`mutation { putOnGithub(repository: ${parley}, owner: "x", name: "parley") }`).catch((e) => e.message);
+  console.log(`     asked anyway without a sign-in, Evoker says: ${JSON.stringify(raw)}`);
+  check("no page had an error", !b.wrong.length, b.wrong.join("\n"));
+}),
+
 repositories: trying(async ({ b, base, send, project, repositories, form }) => {
   const at = async (url) => (await repositories()).filter((r) => r.url === url).length;
   const p = await form("My Shop!");
@@ -210,8 +444,7 @@ repositories: trying(async ({ b, base, send, project, repositories, form }) => {
   await p.fill("Under which owner", "a-company");
   await p.says("made on GitHub as a private repository");
   await p.ask(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent === "Make project"); b.click(); b.click(); b.form.requestSubmit(); })()`);
-  await p.says("What it made");
-  await p.until("[...document.querySelectorAll('[data-key=made] a')].some((a) => a.href === 'https://github.com/a-company/my-shop')");
+  await p.until("[...document.querySelectorAll('[data-key=repository] a')].some((a) => a.href === 'https://github.com/a-company/my-shop')");
   const [shop, ...more] = await project("My Shop!");
   check("pressed twice, there is one project and one repository, under the chosen owner", !more.length && await at("https://github.com/a-company/my-shop") === 1 && (await repositories()).length === before + 1);
   check("the project has it with no further step", shop.repository.url === "https://github.com/a-company/my-shop" && !(await p.ask("Boolean(document.querySelector('[data-key=needs]'))")));
@@ -252,7 +485,7 @@ repositories: trying(async ({ b, base, send, project, repositories, form }) => {
   check("an existing repository or none is used, and none is made", (await project("Uses an old one"))[0].repository.id === "1" && !(await project("None"))[0].repository && (await repositories()).length === count);
 
   await everyLook(b, `${base}/#/add-on/projects/`, "new", async (q) => { await q.press("New project"); await q.fill("Name", "A bakery"); await q.fill("Under which owner", "a-company"); }, 1500);
-  await everyLook(b, `${base}/#/add-on/projects/project/${shop.id}`, "made", (q) => q.says("What it made"));
+  await everyLook(b, `${base}/#/add-on/projects/project/${shop.id}`, "repository-made", (q) => q.says("github.com/a-company/my-shop"));
 }),
 
 // What goes wrong on the page.
@@ -273,7 +506,7 @@ failures: trying(async ({ b, base, project, repositories, form }) => {
   const p = await form("Refused");
   await p.fill("Under which owner", "a-company");
   await p.press("Make project");
-  await p.says("Evoker already has a repository called refused. Choose another name.");
+  await p.says("a-company already has a repository called refused on GitHub. Choose another name.");
   await until("the owner is kept", async () => (await p.field("Under which owner")).value === "a-company");
   await p.fill("What the repository is called", "refused-two");
   await p.press("Try again");
@@ -288,6 +521,28 @@ failures: trying(async ({ b, base, project, repositories, form }) => {
   await h.press("Make project");
   await until("it has one", async () => (await project("Here"))[0]?.repository?.name === "here");
   check("only in Evoker, with the answer lost: a second press takes the one that was made", (await repositories()).length === 4);
+
+  // One in Evoker has the name already. A new one is empty, so the person is told, and may take the one there is.
+  const s = await form("Here");
+  await s.says("Evoker has a here already, with what was built in it.");
+  await s.press("Use the here you have");
+  const inside = (await repositories()).find((r) => r.name === "here").id;
+  await until("it is chosen", async () => (await s.field("Where the work goes")).value === inside);
+  check("one that is only in Evoker is offered instead of an empty one", !(await s.text()).includes("Evoker has a here already"));
+  await s.fill("Where the work goes", "new");
+  await s.fill("Under which owner", "a-company");
+  await s.press("Make project");
+  await until("both are there", async () => (await project("Here")).some((x) => x.repository?.url === "https://github.com/a-company/here"));
+  check("or a new one is made on GitHub with the same name", (await repositories()).filter((r) => r.name === "here").length === 2);
+
+  // One that could not be made: the project can take the one in Evoker from there.
+  const n = await form("Here");
+  await n.fill("Under which owner", "refuses");
+  await n.press("Make project");
+  await n.says("GitHub does not let you make a repository under refuses.");
+  await n.press("Use the here you have");
+  await until("it has that one", async () => (await project("Here")).filter((x) => x.repository?.id === inside).length === 2);
+  check("a project whose repository was not made can take the one in Evoker", true);
 }),
 
 // What goes wrong between the program and GitHub. The test runs the program itself, with a stand-in for `evoker`.
@@ -634,7 +889,7 @@ installed: updating("1d465c7", async ({ b, base, data, old, fresh, send, evoker,
   console.log(`     the person is asked: ${text.replace(/\s+/g, " ").slice(0, 400)}`);
   await wait(3000);
   check("every stored thing is the same after the update, to the letter", rows() === before[0]);
-  check("work that runs or waits is still there, and none was started twice", work() === before[1]);
+  check("work that runs or waits is still there, and none was started twice", work() === before[1], `${before[1]}\n${work()}`);
 
   const p = await b.open(`${base}/#/add-on/projects/project/${ids.finished}`);
   await p.says("What it made");

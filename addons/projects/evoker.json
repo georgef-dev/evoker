@@ -1,7 +1,7 @@
 {
   "name": "projects",
   "title": "Projects",
-  "version": "0.4.0",
+  "version": "0.5.1",
   "api": 0,
   "stores": {
     "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!" },
@@ -39,6 +39,13 @@
       "url": "String",
       "problem": "String",
       "triedAt": "Time"
+    },
+    "Ask": {
+      "repository": "Repository",
+      "owner": "String!",
+      "name": "String!",
+      "askedAt": "Time!",
+      "closed": "Boolean"
     },
     "Run": {
       "objective": "Objective",
@@ -112,6 +119,6 @@
     { "permission": "rules.set", "why": "To keep to how many things you let a project do at the same time" },
     { "permission": "agents.read", "why": "So you can choose who leads a project" },
     { "permission": "repositories.read", "why": "So you can choose where a project's work goes, and start an objective when a repository changes" },
-    { "permission": "repositories.make", "why": "To show under whom a project's new repository can be made, and make it, private, under the one you chose" }
+    { "permission": "repositories.make", "why": "To show under whom a project's new repository can be made, and make it, private, under the one you chose. Also to ask you whether one that is only in Evoker may go on GitHub" }
   ]
 }

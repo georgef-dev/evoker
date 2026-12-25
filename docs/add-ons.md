@@ -162,6 +162,9 @@ Evoker holds the person's sign-in to GitHub, so never ask for a key of your own 
   later, private and connected. Evoker asks the person first, at the top of the screen, and gives `true` once
   it asked: the repository gets its `url` when they say yes.
 - `Repository.url` is where it is, and empty when it is only in Evoker.
+- **A name alone does not say which one it is:** two owners can each have a `trail-map`, and Evoker may hold one
+  too. Tell them apart by `id` or `url`, and show `owner/name`. The `owner` of one that is only in Evoker is a
+  place Evoker chose: `core`, or `addons` for the add-ons it uses. It is no account on GitHub.
 
 In `evoker try` GitHub only pretends: the owners are `you`, `a-company` and `refuses`, which never lets you.
 

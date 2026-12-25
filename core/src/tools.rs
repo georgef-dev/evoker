@@ -330,15 +330,13 @@ impl Desk {
             }
             "new_repository" => {
                 let name = needed("name")?;
-                if !crate::store::is_repository_name(name) {
-                    return refused("a name has small letters, digits and - only");
-                }
                 let by = Caller::Agent(self.work);
-                let id = self
-                    .host
-                    .api
-                    .store()
-                    .add_repository(&by, name, needed("about")?)?;
+                let id = self.host.api.store().add_repository(
+                    &by,
+                    crate::store::CORE,
+                    name,
+                    needed("about")?,
+                )?;
                 crate::git::create(&self.host.data, id)?;
                 Ok(format!("Made repository {id}."))
             }

@@ -141,6 +141,7 @@ window.DOCS = [["Introduction","index.html","","Everything in Evoker is reached 
 ["Work.waitsFor","objects/Work.html#waitsFor","field",""],
 ["Repository","objects/Repository.html","object","Something lasting that agents build or change: an app, a script, an add-on."],
 ["Repository.id","objects/Repository.html#id","field",""],
+["Repository.owner","objects/Repository.html#owner","field",""],
 ["Repository.name","objects/Repository.html#name","field",""],
 ["Repository.about","objects/Repository.html#about","field",""],
 ["Repository.createdAt","objects/Repository.html#createdAt","field",""],

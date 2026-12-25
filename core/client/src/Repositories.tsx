@@ -1,10 +1,10 @@
 // What was made here, and what was brought in from elsewhere.
 import { useState } from "preact/hooks";
 import { changed, type Me, own, useAsk } from "./api";
-import { Do, when } from "./parts";
+import { Do } from "./parts";
 
 interface Repository {
-  id: string; name: string; about: string; createdAt: string;
+  id: string; owner: string; name: string; about: string; createdAt: string;
   url: string | null; sends: string | null; problem: string | null;
 }
 const ways: [string, string][] = [
@@ -16,7 +16,7 @@ const act = (what: Parameters<typeof own>[0]) => own(what).then(changed);
 const problem = (why: string) => `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
 
 export function Repositories({ me }: { me: Me }) {
-  const data = useAsk<{ repositories: { nodes: Repository[] } }>("{ repositories(first: 50) { nodes { id name about createdAt url sends problem } } }");
+  const data = useAsk<{ repositories: { nodes: Repository[] } }>("{ repositories(first: 50) { nodes { id owner name about createdAt url sends problem } } }");
   const [open, setOpen] = useState<string>();
   const [adding, setAdding] = useState(false);
   return (
@@ -28,8 +28,8 @@ export function Repositories({ me }: { me: Me }) {
           <li key={one.id}>
             <button type="button" class="row" aria-expanded={open === one.id} onClick={() => setOpen(open === one.id ? undefined : one.id)}>
               {one.problem && <span class="dot need" />}
-              <span class="row-text">{one.name}</span>
-              <span class="meta">{one.url ? new URL(one.url).hostname : when(one.createdAt)}</span>
+              <span class="row-text">{one.url && <span class="meta">{one.owner}/</span>}{one.name}</span>
+              <span class="meta">{one.url ? new URL(one.url).hostname : "Only in Evoker"}</span>
             </button>
             {open === one.id && <Detail of={one} me={me} />}
           </li>
@@ -66,7 +66,7 @@ function Detail({ of: { id, name, about, url, sends, problem: why }, me }: { of:
       </div>
       {sure && !url && (
         <div class="need-box">
-          <p>Make a private repository {name} in your GitHub account? What agents change here goes there as well from then on.</p>
+          <p>Put {name} in your GitHub account, as a private repository? What agents change here goes there as well from then on.</p>
           <div class="buttons">
             <Do solid what={() => act({ do: "putOnGithub", repository })}>Put it there</Do>
             <button type="button" class="button" onClick={() => setSure(false)}>Leave it</button>

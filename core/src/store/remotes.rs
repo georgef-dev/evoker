@@ -57,34 +57,39 @@ impl Store {
             return refused("you have this one already");
         }
         let place = url.trim_start_matches("https://").trim_end_matches(".git");
-        let last = place.rsplit('/').next().unwrap_or_default().to_lowercase();
-        let plain: String = last
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-            .collect();
-        let plain = plain.trim_matches('-');
-        let plain = if plain.is_empty() {
-            "repository"
-        } else {
-            plain
-        };
-        let mut name = plain.to_owned();
-        for next in 2.. {
-            let taken: bool = self.conn.query_row(
-                "SELECT EXISTS (SELECT 1 FROM repositories WHERE name = ?)",
-                [&name],
-                |row| row.get(0),
-            )?;
-            if !taken {
-                break;
-            }
-            name = format!("{plain}-{next}");
-        }
-        let id = self.add_repository(by, &name, &format!("From {place}"))?;
-        self.set_remote(by, id, url, branch, sends)?;
-        Ok(id)
+        self.add_elsewhere(by, &format!("From {place}"), url, branch, sends)
     }
 
+    /// Adds one that is elsewhere, with the owner and the name it has there.
+    pub fn add_elsewhere(
+        &mut self,
+        by: &Caller,
+        about: &str,
+        url: &str,
+        branch: &str,
+        sends: &str,
+    ) -> Result<i64> {
+        check_sends(sends)?;
+        let (owner, name) = whose(url);
+        self.write(|tx| {
+            tx.execute(
+                &format!(
+                    "INSERT INTO repositories (owner, name, inside, about, created_at)
+                     VALUES (?, ?, 0, ?, {NOW})"
+                ),
+                params![owner, name, about],
+            )?;
+            let id = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO remotes (repository, url, branch, sends) VALUES (?, ?, ?, ?)",
+                params![id, url, branch, sends],
+            )?;
+            record(tx, by, "repository.changed", "Repository", id)?;
+            Ok(id)
+        })
+    }
+
+    /// Says where one is. It has the owner and the name from there from now on.
     pub fn set_remote(
         &mut self,
         by: &Caller,
@@ -94,16 +99,20 @@ impl Store {
         sends: &str,
     ) -> Result<()> {
         person(by)?;
-        self.connected(by, repository, url, branch, sends)
-    }
-
-    /// Says where one is that was just made there.
-    pub fn connect(&mut self, by: &Caller, repository: i64, url: &str, sends: &str) -> Result<()> {
-        by.check(&Permission::RepositoriesMake)?;
-        if self.remote(repository)?.is_some() {
-            return refused("it is elsewhere already");
-        }
-        self.connected(by, repository, url, crate::git::MAIN, sends)
+        check_sends(sends)?;
+        let (owner, name) = whose(url);
+        self.write(|tx| {
+            tx.execute(
+                "INSERT INTO remotes (repository, url, branch, sends) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT DO UPDATE SET url = ?2, branch = ?3, sends = ?4",
+                params![repository, url, branch, sends],
+            )?;
+            tx.execute(
+                "UPDATE repositories SET owner = ?, name = ?, inside = 0 WHERE id = ?",
+                params![owner, name, repository],
+            )?;
+            record(tx, by, "repository.changed", "Repository", repository)
+        })
     }
 
     pub fn is_connected(&self, url: &str) -> Result<bool> {
@@ -112,25 +121,6 @@ impl Store {
             [url],
             |row| row.get(0),
         )?)
-    }
-
-    fn connected(
-        &mut self,
-        by: &Caller,
-        repository: i64,
-        url: &str,
-        branch: &str,
-        sends: &str,
-    ) -> Result<()> {
-        check_sends(sends)?;
-        self.write(|tx| {
-            tx.execute(
-                "INSERT INTO remotes (repository, url, branch, sends) VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT DO UPDATE SET url = ?2, branch = ?3, sends = ?4",
-                params![repository, url, branch, sends],
-            )?;
-            record(tx, by, "repository.changed", "Repository", repository)
-        })
     }
 
     /// Notes that a repository was compared with the one elsewhere, and what went wrong.
@@ -259,6 +249,17 @@ impl Store {
     }
 }
 
+/// Under whom one is that is elsewhere, and its name there. Without anybody, it is the site's.
+fn whose(url: &str) -> (String, String) {
+    let path = url.split_once("://").map_or(url, |(_, path)| path);
+    let path = path.trim_end_matches('/').trim_end_matches(".git");
+    let (site, path) = path.split_once('/').unwrap_or((path, path));
+    match path.rsplit_once('/') {
+        Some((owner, name)) => (owner.into(), name.into()),
+        None => (site.into(), path.into()),
+    }
+}
+
 fn remote(row: &rusqlite::Row) -> rusqlite::Result<Remote> {
     Ok(Remote {
         repository: row.get(0)?,
@@ -273,4 +274,24 @@ fn check_sends(sends: &str) -> Result<()> {
         return Ok(());
     }
     refused(format!("it sends as one of {}", SENDS.join(", ")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::whose;
+
+    #[test]
+    fn whose_it_is_comes_from_the_address() {
+        for (url, owner, name) in [
+            ("https://github.com/ann/walks", "ann", "walks"),
+            (
+                "https://gitlab.com/club/sites/walks.git",
+                "club/sites",
+                "walks",
+            ),
+            ("https://git.example.com/walks/", "git.example.com", "walks"),
+        ] {
+            assert_eq!(whose(url), (owner.into(), name.into()));
+        }
+    }
 }

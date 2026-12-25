@@ -50,6 +50,7 @@
 <p>It throws an error to show the person, such as a name that is taken or an owner that does not let them. When there was no clear answer from GitHub, ask again with the same name: an empty one that was made by the first try is used, so there are never two.</p>
 <h2 id="show-where-it-is">Show where it is<a class="here" href="#show-where-it-is" aria-label="Link to Show where it is">#</a></h2>
 <p><a href="objects/Repository.html#url"><code>Repository.url</code></a> is the address on GitHub. It is empty when the repository is only in Evoker, so say that instead of showing a link.</p>
+<p>A name alone does not say which repository it is. Two owners can each have a <code>trail-map</code>, and Evoker may hold one too. Tell them apart by <code>id</code> or <code>url</code>, and show <a href="objects/Repository.html#owner"><code>owner</code></a> with the name. One that is only in Evoker has a place Evoker chose as its owner: <code>core</code>, or <code>addons</code> for the add-ons it uses.</p>
 <h2 id="trying-it">Trying it<a class="here" href="#trying-it" aria-label="Link to Trying it">#</a></h2>
 <p>In <code>evoker try</code>, GitHub only pretends. The owners are <code>you</code>, <code>a-company</code> and <code>refuses</code>, which never lets you make one.</p>
 </article>

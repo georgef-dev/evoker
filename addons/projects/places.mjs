@@ -13,7 +13,6 @@ const failed = (place, problem) => put("Place", place, { state: "failed", proble
 
 // What Evoker says when it is sure that nothing was made, in words that help. Null when that is not sure.
 const clear = (message, { owner, name }) => {
-  if (/there is a repository called/.test(message)) return `Evoker already has a repository called ${name}. Choose another name.`;
   if (/already has a repository called/.test(message)) return `${owner} already has a repository called ${name} on GitHub. Choose another name.`;
   if (/does not let you/.test(message)) return `GitHub does not let you make a repository under ${owner}. Choose another owner, or ask somebody who runs ${owner} to allow it.`;
   if (/is no name of/.test(message)) return `${owner} is no name of an account or organisation on GitHub. Choose another owner.`;
@@ -39,13 +38,13 @@ export const makeRepository = (project) => {
   const there = repositories();
   const found = again && at(there, url);
   if (found) return attach(project, found);
-  if (there.some((r) => r.name === name)) return void failed(place, clear("there is a repository called", place));
+  if (at(there, url)) return void failed(place, clear("already has a repository called", place));
   put("Place", place, { state: "making", triedAt: place.triedAt ?? new Date().toISOString(), problem: null });
   try {
     const { id } = ask("mutation($name: String!, $about: String!, $owner: String!) { id: newRepository(name: $name, about: $about, owner: $owner) }", { name, about: place.about, owner });
     attach(project, ask("query($id: ID!) { it: repository(id: $id) { id name url } }", { id }).it);
   } catch (error) {
-    // Nothing had this name just before, so if it is there now, this try made it.
+    // Evoker did not have it just before, so if it is there now, this try made it.
     const made = at(repositories(), url);
     if (made) return attach(project, made);
     const problem = clear(error.message, place);
@@ -56,9 +55,11 @@ export const makeRepository = (project) => {
   }
 };
 
-// Version 0.2.0 made them with a key of its own. What it said about that key helps nobody any more.
+// What earlier versions said that helps nobody any more. Version 0.2.0 made them with a key of its own.
 export const forgetKey = (place) => {
   if (place.state === "failed" && /under Projects|(your|the) key\b/.test(place.problem ?? "")) failed(place, "An earlier version of Projects could not make it. Try again: it is now made by Evoker.");
+  // Before 0.5.1 one name could be there only once, whoever owned it.
+  if (place.state === "failed" && /^Evoker already has a repository called/.test(place.problem ?? "")) failed(place, "Evoker has one with that name, which was in the way. It no longer is.");
 };
 
 // A repository that was made, but that the project does not have. That happens when the project was saved from

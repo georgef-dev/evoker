@@ -245,12 +245,22 @@ const overview = (shown, failed) => {
       return { ...p, word, kind, objectives: its.length, far: progress(its), last: latest(its), spent: spent.get(p.id) ?? 0 };
     }).sort((a, b) => (rank[a.kind] ?? 2) - (rank[b.kind] ?? 2)));
   };
-  liveList("projects_projects", "id name paused removed place { id state } repository { id problem }", 50, (x) => { projects = x; tell(); }, failed);
+  liveList("projects_projects", "id name paused removed place { id state } repository { id name url problem }", 50, (x) => { projects = x; tell(); }, failed);
   liveList("projects_tracks", `id nextAt objective { id removed starts after { id removed } repository { id } project { id } }
     run { id state problem summary startedAt endedAt beforeCents leading { id state spentCents } features { id title work { id state endedAt spentCents } } }
     earlier { id summary startedAt endedAt }`, 10, (x) => { tracks = x; tell(); }, failed);
 };
 
+// How changes in a repository get to where else it is, as Evoker tells it.
+const SENDS = { PULL_REQUEST: "Changes go there as pull requests", PUSH: "Changes go straight in there", HERE: "Changes stay in Evoker and do not go there" };
+const site = (url) => { const { hostname } = new URL(url); return hostname === "github.com" ? "On GitHub" : `At ${hostname}`; };
+
+// In the list, the link to its repository is below the project, as a link cannot be inside a button.
+const projectLine = (p) => {
+  const url = p.repository?.url;
+  return make("div", { className: "line-of-one", key: `line-${p.id}` }, projectItem(p),
+    url && canOpen(url) ? make("a", { className: "goes", href: url, title: url, ariaLabel: `Repository of ${p.name}: ${bare(url)}` }, bare(url)) : null);
+};
 const projectItem = (p, onCard, short) => make("button", { type: "button", className: "item", key: `project-${p.id}`, onclick: () => evoker.open(`/project/${p.id}`) },
   make("span", { className: "item-words" },
     make("span", {}, p.name),

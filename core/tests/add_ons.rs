@@ -27,7 +27,9 @@ fn place() -> Place {
     store
         .add_agent(&PERSON, "opus", 1, "opus", None, 2)
         .unwrap();
-    store.add_repository(&PERSON, "notes", "Notes").unwrap();
+    store
+        .add_repository(&PERSON, "core", "notes", "Notes")
+        .unwrap();
     let api = Arc::new(Api::new(store, &[]).unwrap());
     let host = Arc::new(Host::new(api, data.path(), None).unwrap());
     // Here the program that runs is this test.
@@ -346,7 +348,7 @@ fn an_add_on_can_stand_in_for_a_screen_of_the_core() {
         .host
         .api
         .store()
-        .add_repository(&PERSON, "mine", "Mine")
+        .add_repository(&PERSON, "addons", "mine", "Mine")
         .unwrap();
     git::ensure(place.data.path(), 5).unwrap();
     assert!(place.host.offer_folder(other.path()).is_err());
@@ -386,7 +388,9 @@ fn an_add_on_makes_a_repository_under_the_owner_that_was_chosen() {
     let text = r#"{ "name": "maps", "api": 0, "wants": [
         { "permission": "work.start", "may": "CHANGE", "why": "x" },
         { "permission": "repositories.make", "why": "x" }] }"#;
-    let from = store.add_repository(&PERSON, "maps", "Maps").unwrap();
+    let from = store
+        .add_repository(&PERSON, "core", "maps", "Maps")
+        .unwrap();
     store.install(&PERSON, text, from, "first").unwrap();
     let api = Arc::new(Api::new(store, &[]).unwrap());
     // Where one is only tried, GitHub pretends.
@@ -433,6 +437,20 @@ fn an_add_on_makes_a_repository_under_the_owner_that_was_chosen() {
     assert!(fails(caller(&all), odd).contains("no name"));
     let kept = place.ask("{ repositories { nodes { name } } }").to_string();
     assert!(!kept.contains("roads"), "{kept}");
+
+    // The same name under another owner is another repository, and one more is only here.
+    let other = r#"mutation { newRepository(name: "walks", about: "x", owner: "you") }"#;
+    place.ask_as(caller(&all), other);
+    let inside = r#"mutation { newRepository(name: "walks", about: "x") }"#;
+    place.ask_as(caller(&all), inside);
+    assert!(fails(caller(&all), inside).contains("in Evoker already"));
+    let owners = place
+        .ask("{ repositories { nodes { owner name } } }")
+        .to_string();
+    for owner in ["a-company", "you", "core"] {
+        let one = json!({ "owner": owner, "name": "walks" }).to_string();
+        assert!(owners.contains(&one), "{owners}");
+    }
 
     // Without an owner it is only here, as before.
     let here = r#"mutation { newRepository(name: "here", about: "x") }"#;

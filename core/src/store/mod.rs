@@ -38,7 +38,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 10] = [
+const MIGRATIONS: [&str; 11] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -49,6 +49,7 @@ const MIGRATIONS: [&str; 10] = [
     include_str!("../landing.sql"),
     include_str!("../connectors.sql"),
     include_str!("../formal.sql"),
+    include_str!("../repositories.sql"),
 ];
 
 pub struct Store {
@@ -85,7 +86,7 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
         ),
         "Repository" => (
             "repositories",
-            "json_object('name', name, 'about', about, 'createdAt', created_at,
+            "json_object('owner', owner, 'name', name, 'about', about, 'createdAt', created_at,
               'url', (SELECT url FROM remotes WHERE repository = repositories.id),
               'sends', (SELECT sends FROM remotes WHERE repository = repositories.id),
               'problem', (SELECT error FROM remotes WHERE repository = repositories.id))",
@@ -156,13 +157,19 @@ impl Store {
     fn ready(mut conn: Connection) -> Result<Store> {
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "foreign_keys", "ON")?;
+        // A table that others point to can only be made anew while this is off.
+        conn.pragma_update(None, "foreign_keys", "OFF")?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        for migration in Self::check_version(&tx)? {
+        let ahead = Self::check_version(&tx)?;
+        for migration in ahead {
             tx.execute_batch(migration)?;
         }
         tx.pragma_update(None, "user_version", MIGRATIONS.len() as i64)?;
+        if !ahead.is_empty() && tx.prepare("PRAGMA foreign_key_check")?.exists([])? {
+            return refused("the database could not be brought to this version");
+        }
         tx.commit()?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
         Ok(Store { conn })
     }
 
@@ -300,31 +307,20 @@ impl Store {
         })
     }
 
-    /// Names a repository. Its files are made when somebody first works in it.
+    /// Names a repository that is only here. Its files are made when somebody first works in it.
     pub fn new_repository(&mut self, by: &Caller, name: &str, about: &str) -> Result<i64> {
-        self.may_make(by, name)?;
-        self.add_repository(by, name, about)
+        self.may_make(by)?;
+        self.add_repository(by, CORE, name, about)
     }
 
-    /// Refuses when this caller cannot make one with this name.
-    pub fn may_make(&self, by: &Caller, name: &str) -> Result<()> {
+    /// Refuses when this caller cannot make one.
+    pub fn may_make(&self, by: &Caller) -> Result<()> {
         by.check(&Permission::WorkStart)?;
         if let Caller::AddOn { name, .. } = by {
             let change = self.add_on(name)?.and_then(|add_on| add_on.manifest.work());
             if change != Some(true) {
                 return refused("it may only start work that reads");
             }
-        }
-        if !is_repository_name(name) {
-            return refused("a name has small letters, digits and - only");
-        }
-        let taken: bool = self.conn.query_row(
-            "SELECT EXISTS (SELECT 1 FROM repositories WHERE name = ?)",
-            [name],
-            |row| row.get(0),
-        )?;
-        if taken {
-            return refused(format!("there is a repository called {name} already"));
         }
         Ok(())
     }
@@ -396,22 +392,41 @@ impl Store {
         Ok(all.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn repository_named(&self, name: &str) -> Result<Option<i64>> {
+    /// The one that is only here, in this place of Evoker's own.
+    pub fn repository_inside(&self, place: &str, name: &str) -> Result<Option<i64>> {
         Ok(self
             .conn
             .query_row(
-                "SELECT id FROM repositories WHERE name = ?",
-                [name],
+                "SELECT id FROM repositories WHERE inside AND owner = ? AND name = ?",
+                [place, name],
                 |row| row.get(0),
             )
             .optional()?)
     }
 
-    pub fn add_repository(&mut self, by: &Caller, name: &str, about: &str) -> Result<i64> {
+    /// Adds one that is only here, in a place of Evoker's own: [`CORE`] or [`ADD_ONS`].
+    pub fn add_repository(
+        &mut self,
+        by: &Caller,
+        place: &str,
+        name: &str,
+        about: &str,
+    ) -> Result<i64> {
+        if !is_repository_name(name) {
+            return refused("a name has small letters, digits and - only");
+        }
+        if self.repository_inside(place, name)?.is_some() {
+            return refused(format!(
+                "there is a repository called {name} in Evoker already"
+            ));
+        }
         self.write(|tx| {
             tx.execute(
-                &format!("INSERT INTO repositories (name, about, created_at) VALUES (?, ?, {NOW})"),
-                params![name, about],
+                &format!(
+                    "INSERT INTO repositories (owner, name, inside, about, created_at)
+                     VALUES (?, ?, 1, ?, {NOW})"
+                ),
+                params![place, name, about],
             )?;
             let id = tx.last_insert_rowid();
             record(tx, by, "repository.changed", "Repository", id)?;
@@ -566,10 +581,76 @@ impl Store {
     }
 }
 
+/// Where Evoker keeps what is only here: what it makes, and the add-ons it uses.
+pub const CORE: &str = "core";
+pub const ADD_ONS: &str = "addons";
+
 pub fn is_repository_name(name: &str) -> bool {
     name.len() <= 60
         && name.starts_with(|c: char| c.is_ascii_lowercase())
         && name
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repositories_from_before_get_an_owner_and_keep_their_work() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("evoker.db");
+        let old = Connection::open(&file).unwrap();
+        for migration in &MIGRATIONS[..10] {
+            old.execute_batch(migration).unwrap();
+        }
+        old.execute_batch(
+            "INSERT INTO repositories (id, name, about, created_at) VALUES
+                 (1, 'parley', '', ''), (2, 'walks', '', ''), (3, 'today', '', ''), (4, 'odd', '', '');
+             INSERT INTO remotes (repository, url, branch, sends) VALUES
+                 (2, 'https://github.com/ann/walks', 'main', 'PUSH'),
+                 (4, 'https://git.example.com/odd', 'main', 'HERE');
+             INSERT INTO add_ons (name, repository, version, manifest, secret, seen)
+                 VALUES ('today', 3, 'x', '{}', 'x', 0);
+             INSERT INTO work (title, ask, state, may, by, repository, limit_cents, created_at)
+                 VALUES ('t', 'a', 'DONE', 'CHANGE', 'lead', 1, 1, '');
+             PRAGMA user_version = 10;",
+        )
+        .unwrap();
+        drop(old);
+
+        let mut store = Store::open(&file).unwrap();
+        let of = |store: &Store, id: i64| -> (String, String, bool) {
+            let sql = "SELECT owner, name, inside FROM repositories WHERE id = ?";
+            let all = |row: &rusqlite::Row| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+            store.conn.query_row(sql, [id], all).unwrap()
+        };
+        let is = |owner: &str, name: &str, inside| (owner.into(), name.into(), inside);
+        assert_eq!(of(&store, 1), is("core", "parley", true));
+        assert_eq!(of(&store, 2), is("ann", "walks", false));
+        assert_eq!(of(&store, 3), is("addons", "today", true));
+        assert_eq!(of(&store, 4), is("git.example.com", "odd", false));
+
+        // Work still points to it, and nothing can point to one that is not there.
+        let points = "UPDATE work SET repository = ?";
+        assert!(store.conn.execute(points, [1]).is_ok());
+        assert!(store.conn.execute(points, [99]).is_err());
+
+        // The same name is fine under somebody else, and not twice in one place of Evoker's own.
+        let me = Caller::Person(1);
+        let there = "https://github.com/a-company/parley";
+        store
+            .add_elsewhere(&me, "x", there, "main", "PUSH")
+            .unwrap();
+        store.add_repository(&me, ADD_ONS, "parley", "x").unwrap();
+        let twice = store.add_repository(&me, CORE, "parley", "x").unwrap_err();
+        assert!(twice.to_string().contains("in Evoker already"));
+
+        // Once it is elsewhere, its name in Evoker is free again.
+        let there = "https://github.com/ann/parley";
+        store.set_remote(&me, 1, there, "main", "PUSH").unwrap();
+        assert_eq!(of(&store, 1), is("ann", "parley", false));
+        assert!(store.add_repository(&me, CORE, "parley", "x").is_ok());
+    }
 }

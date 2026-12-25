@@ -71,7 +71,7 @@ async fn models_in_place_are_checked_once_and_again_when_they_change() {
     let mut store = Store::open(&data.path().join("evoker.db")).unwrap();
     store.invite("ann").unwrap();
     store.add_agent(&ME, "maker", 1, "opus", None, 4).unwrap();
-    let id = store.add_repository(&ME, "club", "x").unwrap();
+    let id = store.add_repository(&ME, "core", "club", "x").unwrap();
     evoker::git::ensure(data.path(), id).unwrap();
     let api = Arc::new(Api::new(store, &[]).unwrap());
     let host = Host::new(api.clone(), data.path(), None).unwrap();

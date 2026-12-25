@@ -137,6 +137,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           await q.ready(p);
           await wait(300);
           await p.picture(`${folder}/${q.name}-${q.width}-${dark ? "dark" : "light"}.png`);
+          if (q.url.includes("add-on") && await p.ask("[...document.querySelectorAll('.panel')].some((x) => !x.innerText.trim())")) console.log(`EMPTY BOX: ${q.name} ${q.width}`);
           if (q.url.includes("add-on") && await p.wide() > 0) console.log(`SCROLLS SIDEWAYS: ${q.name} ${q.width}`);
           await p.close();
         }

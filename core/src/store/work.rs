@@ -937,7 +937,7 @@ fn chat_prompt(tx: &Transaction, note: &str) -> Result<String> {
     )?;
     prompt += "\n\nRepositories:\n";
     prompt += &list(
-        "SELECT id || ' ' || name || ': ' || about FROM repositories ORDER BY id DESC LIMIT 40",
+        "SELECT id || ' ' || owner || '/' || name || ': ' || about FROM repositories ORDER BY id DESC LIMIT 40",
     )?;
     prompt += "\n\nWork, newest first:\n";
     prompt += &list(

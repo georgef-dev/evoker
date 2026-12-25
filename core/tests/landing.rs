@@ -160,7 +160,12 @@ impl Here {
 #[tokio::test]
 async fn without_rules_a_change_goes_in_at_once() {
     let here = Here::new();
-    let id = here.host.api.store().add_repository(&ME, "a", "x").unwrap();
+    let id = here
+        .host
+        .api
+        .store()
+        .add_repository(&ME, "core", "a", "x")
+        .unwrap();
     let work = here.change(id);
     let turn = here.turn();
     assert_eq!(turn.line, None);
@@ -173,7 +178,12 @@ async fn without_rules_a_change_goes_in_at_once() {
 #[tokio::test]
 async fn a_reviewed_change_goes_in_when_it_passes() {
     let here = Here::new();
-    let id = here.host.api.store().add_repository(&ME, "a", "x").unwrap();
+    let id = here
+        .host
+        .api
+        .store()
+        .add_repository(&ME, "core", "a", "x")
+        .unwrap();
     here.set("review.agent", "2");
     let work = here.change(id);
     let turn = here.turn();
@@ -238,7 +248,12 @@ async fn a_reviewed_change_goes_in_when_it_passes() {
 #[tokio::test]
 async fn after_three_rounds_the_person_is_asked() {
     let here = Here::new();
-    let id = here.host.api.store().add_repository(&ME, "a", "x").unwrap();
+    let id = here
+        .host
+        .api
+        .store()
+        .add_repository(&ME, "core", "a", "x")
+        .unwrap();
     here.set("review.agent", "2");
     let work = here.change(id);
     for round in 0..3 {
@@ -274,7 +289,12 @@ async fn after_three_rounds_the_person_is_asked() {
 #[tokio::test]
 async fn changes_that_meet_are_put_together_or_sent_back() {
     let here = Here::new();
-    let id = here.host.api.store().add_repository(&ME, "a", "x").unwrap();
+    let id = here
+        .host
+        .api
+        .store()
+        .add_repository(&ME, "core", "a", "x")
+        .unwrap();
     here.set("review.agent", "2");
     let works = [here.change(id), here.change(id), here.change(id)];
     let turns = [here.turn(), here.turn(), here.turn()];
