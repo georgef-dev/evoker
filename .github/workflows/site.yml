@@ -1,4 +1,5 @@
-# Puts site/public on evoker.run when it changes. It runs on our own machine, and only for main.
+# Puts site/public on evoker.run when it changes. Only for main. While the
+# repository is private it runs on our own machine. Strangers must never reach that, so in public it runs on GitHub's.
 name: Site
 on:
   push:
@@ -14,7 +15,7 @@ concurrency:
 jobs:
   site:
     if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, evoker]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "evoker"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     environment:
       name: github-pages

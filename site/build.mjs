@@ -118,11 +118,13 @@ parts.GET = OPEN ? '<a class="button solid" href="api/install.html">Install it</
 if (OPEN) copyFileSync(join(here, "../install.sh"), join(here, "public/install.sh"));
 else rmSync(join(here, "public/install.sh"), { force: true });
 
+parts.SOURCE = OPEN ? '<a href="https://github.com/georgef-dev/evoker">GitHub</a>' : "";
+
 // The home page.
 const [head, home] = read("src/home.html").split("<!-- page -->\n");
 write("index.html", {
   ROOT: "", KIND: "home", ROOT_LOOK: ' data-look="dark"', HEAD: head, PAGE: fill(home), FOOT: `Evoker is early. ${OPEN ? "" : "There is nothing to download yet. "}The projects shown here are made up.`,
-  TOP: `<nav aria-label="Pages"><a href="api/index.html">Docs</a>${OPEN ? '<a href="https://github.com/georgef-dev/evoker">GitHub</a>' : ""}</nav>`,
+  TOP: `<nav aria-label="Pages"><a href="api/index.html">Docs</a>${OPEN ? '<a href="api/install.html">Install</a>' : ""}${parts.SOURCE}</nav>`,
 });
 
 rmSync(join(here, "public/api"), { recursive: true, force: true });

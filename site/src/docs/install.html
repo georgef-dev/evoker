@@ -13,6 +13,15 @@ evoker service</pre>
 </tbody></table>
 <p>Agents work with Claude Code, Codex or Pi. One is enough, installed and signed in. Formal checks also need Java. <code>evoker check</code> says at any time what is there and what is missing.</p>
 <div class="note"><b>New on the Mac.</b> The Mac version has not run on a real Mac yet. Evoker tests its sandbox when it starts, and runs no agent if that does not hold.</div>
+<h2>Downloads</h2>
+<p>The install line gets the right one by itself. To do it by hand, unpack one of these and put <code>evoker</code> on your <code>PATH</code>.</p>
+<table><thead><tr><th>Your computer</th><th>Download</th></tr></thead><tbody>
+<tr><td>Linux, Intel or AMD</td><td><a href="https://github.com/georgef-dev/evoker/releases/latest/download/evoker-linux-x86_64.tar.gz">evoker-linux-x86_64.tar.gz</a></td></tr>
+<tr><td>Linux, ARM</td><td><a href="https://github.com/georgef-dev/evoker/releases/latest/download/evoker-linux-aarch64.tar.gz">evoker-linux-aarch64.tar.gz</a></td></tr>
+<tr><td>Mac, Apple silicon</td><td><a href="https://github.com/georgef-dev/evoker/releases/latest/download/evoker-macos-aarch64.tar.gz">evoker-macos-aarch64.tar.gz</a></td></tr>
+<tr><td>Mac, Intel</td><td><a href="https://github.com/georgef-dev/evoker/releases/latest/download/evoker-macos-x86_64.tar.gz">evoker-macos-x86_64.tar.gz</a></td></tr>
+</tbody></table>
+<p>On a Mac, use the install line: macOS may refuse to open one that a browser downloaded. <a href="https://github.com/georgef-dev/evoker/releases">All releases</a>, with <code>SHA256SUMS</code> to check them, are on GitHub, and so is <a href="https://github.com/georgef-dev/evoker">the source</a>.</p>
 <h2 id="sandbox">When there is no sandbox</h2>
 <p>Agents only run in a sandbox. Ubuntu 24.04 keeps most programs from making one. Load the rules Ubuntu has for bubblewrap:</p>
 <pre data-lang="sh" data-title="Ubuntu 24.04">sudo apt install apparmor-profiles
