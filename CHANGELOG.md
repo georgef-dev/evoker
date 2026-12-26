@@ -3,7 +3,7 @@
 The website shows this at https://evoker.run/changelog.html, and each release has its own part of it. Write what a
 person notices, in plain words. What is under "Next" is shown nowhere until it gets a version and a date.
 
-## Next
+## 0.1.4 (2026-12-26)
 
 - **Talk to the lead of an objective.** Each objective in Projects has a page of its own now, with a chat beside it. Ask how it goes, change your mind, or decide something, also while agents work. Under each answer you see what came of it.
 - **Say it anywhere.** What you say about an objective in the main chat is put into the chat of that objective, in your own words, and stays there. The main chat tells you where it went.
