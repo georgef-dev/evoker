@@ -19,6 +19,7 @@ const SERVER: &str = r#"
 const fs = require("fs");
 require("http").createServer((asked, answer) => {
   if (asked.url === "/end") process.exit(3);
+  if (!["localhost:", "127.0.0.1:"].some((name) => asked.headers.host === name + process.env.PORT)) { answer.statusCode = 403; return answer.end(); }
   const n = fs.existsSync("data") ? Number(fs.readFileSync("data", "utf8")) + 1 : 1;
   fs.writeFileSync("data", String(n));
   answer.setHeader("set-cookie", ["sid=" + n + "; HttpOnly", "theme=dark"]);

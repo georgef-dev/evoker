@@ -1,6 +1,7 @@
 //! The way to an app that runs ([`crate::apps`]): a port of its own, where only who is signed in to
 //! Evoker comes through. The app gets what a browser sends, but for that sign-in, and its own cookies
-//! have a name that keeps them apart from those of others.
+//! have a name that keeps them apart from those of others. To the app everybody comes from this computer,
+//! as many turn away who asks for them by another name.
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
@@ -220,11 +221,18 @@ async fn ask(
     let upgrades = request.headers().get(header::UPGRADE).cloned();
     let theirs = upgrades.is_some().then(|| hyper::upgrade::on(&mut request));
     let (mut head, body) = request.into_parts();
+    let outside = head
+        .headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+        .or(head.uri.authority().map(|host| host.as_str()))
+        .map(str::to_owned);
     head.version = axum::http::Version::HTTP_11;
     head.extensions.clear();
     let address = head.uri.path_and_query().map_or("/", |path| path.as_str());
     head.uri = address.parse()?;
     without_hops(&mut head.headers);
+    from_here(&mut head.headers, outside.as_deref(), app.port);
     if let Some(what) = &upgrades {
         head.headers.insert(header::UPGRADE, what.clone());
         head.headers
@@ -259,11 +267,13 @@ async fn ask(
         }
         let (mut head, _) = answer.into_parts();
         mark_cookies(&mut head.headers, &mark);
+        stay_outside(&mut head.headers, app.port);
         return Ok(Response::from_parts(head, Body::empty()));
     }
     let (mut head, body) = answer.into_parts();
     without_hops(&mut head.headers);
     mark_cookies(&mut head.headers, &mark);
+    stay_outside(&mut head.headers, app.port);
     let is_page = asks_page
         && !head.headers.contains_key(header::CONTENT_ENCODING)
         && ![StatusCode::NOT_MODIFIED, StatusCode::NO_CONTENT].contains(&head.status)
@@ -301,6 +311,66 @@ fn without_hops(headers: &mut HeaderMap) {
     }
     for name in HOPS {
         headers.remove(name);
+    }
+}
+
+/// Has the app see its own address on this computer, and nothing of the name Evoker has outside or of who
+/// is on the way there. A page of somewhere else stays one, so that the app can still turn it away.
+fn from_here(headers: &mut HeaderMap, outside: Option<&str>, port: u16) {
+    let here = format!("localhost:{port}");
+    for name in [header::ORIGIN, header::REFERER] {
+        let own = headers
+            .get(&name)
+            .and_then(|from| from.to_str().ok())
+            .and_then(|from| from.split_once("://"))
+            .and_then(|(_, rest)| {
+                let end = rest.find('/').unwrap_or(rest.len());
+                let (host, path) = rest.split_at(end);
+                let same = outside.is_some_and(|outside| host.eq_ignore_ascii_case(outside));
+                same.then(|| format!("http://{here}{path}"))
+            });
+        if let Some(own) = own.and_then(|own| HeaderValue::from_str(&own).ok()) {
+            headers.insert(name, own);
+        }
+    }
+    let told: Vec<HeaderName> = headers
+        .keys()
+        .filter(|name| {
+            let name = name.as_str();
+            name.starts_with("x-forwarded-")
+                || name.starts_with("tailscale-")
+                || ["forwarded", "x-real-ip"].contains(&name)
+        })
+        .cloned()
+        .collect();
+    for name in told {
+        headers.remove(name);
+    }
+    if let Ok(here) = HeaderValue::from_str(&here) {
+        headers.insert(header::HOST, here);
+    }
+}
+
+/// Where the app sends a browser to its address on this computer, it stays at the one it came by.
+fn stay_outside(headers: &mut HeaderMap, port: u16) {
+    let path = headers
+        .get(header::LOCATION)
+        .and_then(|to| to.to_str().ok())
+        .and_then(|to| {
+            let rest = to.split_once("://")?.1;
+            let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+            let (host, path) = rest.split_at(end);
+            let own = ["localhost", "127.0.0.1", "[::1]"]
+                .iter()
+                .any(|name| host == format!("{name}:{port}"));
+            own.then(|| match path.starts_with('/') {
+                // Two of them would lead to another computer.
+                true => format!("/{}", path.trim_start_matches('/')),
+                false => format!("/{path}"),
+            })
+        });
+    if let Some(path) = path.and_then(|path| HeaderValue::from_str(&path).ok()) {
+        headers.insert(header::LOCATION, path);
     }
 }
 
@@ -462,6 +532,53 @@ mod tests {
         let mut only = with(header::COOKIE, &["evoker=secret"]);
         own_cookies(&mut only, "app2.");
         assert!(!only.contains_key(header::COOKIE));
+    }
+
+    #[test]
+    fn an_app_is_asked_as_on_this_computer_whatever_name_evoker_has() {
+        let outside = Some("home.example.net:7780");
+        let mut headers = with(header::HOST, &["home.example.net:7780"]);
+        headers.insert(
+            header::ORIGIN,
+            "https://home.example.net:7780".parse().unwrap(),
+        );
+        headers.insert(
+            header::REFERER,
+            "https://home.example.net:7780/a?b".parse().unwrap(),
+        );
+        headers.insert("x-forwarded-host", "home.example.net".parse().unwrap());
+        headers.insert("tailscale-user-login", "ann@example.com".parse().unwrap());
+        from_here(&mut headers, outside, 4000);
+        assert_eq!(headers[header::HOST], "localhost:4000");
+        assert_eq!(headers[header::ORIGIN], "http://localhost:4000");
+        assert_eq!(headers[header::REFERER], "http://localhost:4000/a?b");
+        assert_eq!(headers.len(), 3);
+        // Other apps, other sites and pages without an address are not the app.
+        for other in [
+            "https://home.example.net:7781",
+            "https://bad.example",
+            "null",
+        ] {
+            let mut headers = with(header::ORIGIN, &[other]);
+            from_here(&mut headers, outside, 4000);
+            assert_eq!(headers[header::ORIGIN], other);
+        }
+    }
+
+    #[test]
+    fn who_is_sent_on_by_an_app_stays_at_the_address_they_came_by() {
+        for (to, is) in [
+            ("http://localhost:4000/in?a=1", "/in?a=1"),
+            ("http://127.0.0.1:4000", "/"),
+            ("http://localhost:4000//bad.example", "/bad.example"),
+            ("/in", "/in"),
+            ("https://github.com/login", "https://github.com/login"),
+            ("http://localhost:4001/", "http://localhost:4001/"),
+        ] {
+            let mut headers = with(header::LOCATION, &[to]);
+            stay_outside(&mut headers, 4000);
+            assert_eq!(headers[header::LOCATION], is);
+        }
     }
 
     #[test]

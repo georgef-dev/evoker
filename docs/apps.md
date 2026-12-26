@@ -36,6 +36,8 @@ Without the file, Evoker takes `npm start` where a `package.json` has it, and a 
 ## What is different from the internet
 
 - Only who is signed in to Evoker gets to it. The app does not see that sign-in, and has its own as always.
+- To the app, everybody comes from this computer: its address is `localhost` with its port, whatever name Evoker has
+  outside. So it may turn away other names, but a link to itself in full would be wrong for a phone.
 - It is in a frame on Evoker's page, or in a tab of its own. Evoker takes away the rules against frames.
 - Its address has another port for each app. Never write an address down in the app: use paths, such as `/basket`.
 
