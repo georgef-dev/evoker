@@ -86,8 +86,14 @@ const glance = (text, most) => {
   if (first.length < 25 && parts[1]) first += `${/[.:!?]$/.test(first) ? "" : ":"} ${parts[1]}`;
   return cut(first, most);
 };
+// The name its lead gave it, or else what it says first, up to a place where it can be cut.
 const nameOf = (o) => {
-  const line = plain(String(o.text).trim().split("\n")[0]) || plain(o.text);
+  if (o.name) return o.name;
+  const line = (plain(String(o.text).trim().split("\n")[0]) || plain(o.text)).replace(/^the person.s own words[:,]?\s*["“]?/i, "");
+  const short = /^.{12,50}?[.!?](?=\s)/.exec(line);
+  if (line.length > 50 && short) return short[0].replace(/\.$/, "");
+  const part = line.length > 50 && /^.{12,50}?(?=[:;,(–])/.exec(line);
+  if (part) return part[0].trim();
   const sentence = /^.{8,79}?[.!?](?=\s)/.exec(line);
   return (line.length > 80 && sentence ? sentence[0] : cut(line, 80)).replace(/(?<!\.)\.$/, "");
 };

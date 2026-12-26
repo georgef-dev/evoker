@@ -116,10 +116,10 @@ const pageGroup = () => {
     part("open", "Still open", now("open"), (n) => noteItem(n, off(n, "Drop it", "You dropped it"), small("Decide this", doing(`note-${n.id}`, () => change(n, { kind: "decided", by: "person" }))))),
     part("gone", "No longer so", gone, (n) => noteItem(n, small("Bring it back", doing(`note-${n.id}`, () => change(n, { over: null }))))),
   ].filter(Boolean);
-  return make("section", { className: "group", key: "page" }, make("h2", {}, "What everybody here knows"),
-    make("p", { className: "meta" }, "Every agent reads this before it begins. Leads add what you decide, in your words."),
-    make("div", { className: "panel" }, parts.length ? parts : make("p", { className: "item meta" }, "Nothing yet, apart from what the project is about."),
-      adding ?? make("div", { className: "panel-foot" }, button("Add", opening("note", "new", noteForm, "textarea"), { id: "add-note" }))));
+  const says = [[now("decided"), "decided"], [now("look"), "approved look"], [now("open"), "still open"]].filter(([list]) => list.length).map(([list, word]) => `${list.length} ${word}`);
+  return unfold("knows", "What everybody here knows", facts(...says) || "Nothing yet, apart from what the project is about", make("div", { className: "inside" },
+    make("p", { className: "item meta" }, "Every agent reads this before it begins. Leads add what you decide, in your words."), parts,
+    adding ?? make("div", { className: "panel-foot" }, button("Add", opening("note", "new", noteForm, "textarea"), { id: "add-note" }))));
 };
 
 // ---- The project itself
@@ -129,6 +129,7 @@ const projectSettings = () => {
   const usable = agents.filter((a) => !a.retired || a.id === p.lead?.id);
   const atOnce = Number(now("at-once", p.atOnce));
   return make("section", { className: "group", key: "about" }, make("h2", {}, "This project"), make("div", { className: "panel" },
+    pageGroup(),
     unfold("settings", "Settings", facts(p.lead ? `${p.lead.name} leads` : "Nobody leads it: choose who does", `${count(atOnce, "thing")} at the same time`,
       p.repository ? `work goes to ${p.repository.name}` : p.place ? "its repository is not there yet" : "no repository, only answers"),
     make("div", { className: "inside" },
@@ -150,6 +151,14 @@ const projectSettings = () => {
       removing === "project" ? null : make("div", { className: "panel-foot" }, removeButton("project"))))));
 };
 
+// Where it is, right under its name. How that is changed is further down.
+const whereLine = () => {
+  const r = project.repository;
+  if (!r) return null;
+  return make("p", { className: "stands", key: "where-line" }, r.url ? Object.assign(link(r.url), { className: "goes" })
+    : small("Only in Evoker", () => document.querySelector("[data-key=repository]").scrollIntoView({ block: "center" }), { ariaLabel: `The repository ${r.name} is only in Evoker` }));
+};
+
 const back = () => make("button", { className: "back", type: "button", key: "back", onclick: () => evoker.back("/") }, evoker.from ?? "Projects");
 
 function render() {
@@ -159,30 +168,27 @@ function render() {
   if (!project) return show(back(), make("div", { className: "title", key: "title" }, make("h1", {}, "This project is gone")));
   const all = objectives.map(trackOf);
   const needs = needsOf(project, all);
-  const active = objectives.filter(isActive);
-  const rest = objectives.filter((o) => !isActive(o));
+  const inOrder = [...objectives.filter(isActive), ...objectives.filter((o) => !isActive(o))];
   const [word, kind] = stands(project, all);
-  const elsewhere = !project.paused && (needs.length > 0 || active.length > 0); // What it does is said right below.
   const adding = opened("objective", "new");
   const add = () => button("Add objective", opening("objective", "new", (close) => objectiveForm(projectId, others(), close, close), "textarea"), { id: "add" });
   show(...[
     back(),
     make("div", { className: "title", key: "title" }, make("h1", {}, project.name), make("div", { className: "buttons" },
-      button(project.paused ? "Go on" : "Pause", doing("pause", () => changeProject({ paused: !project.paused })), { id: "pause" }), objectives.length && !adding ? add() : null)),
-    make("p", { className: "meta stands", key: "stands" }, elsewhere ? null : dot(kind), facts(elsewhere ? null : word, !elsewhere || all.length > 1 ? progress(all).words : null, spent !== null && `${money(spent)} spent`)),
+      button(project.paused ? "Go on" : "Pause", doing("pause", () => changeProject({ paused: !project.paused })), { id: "pause" }))),
+    make("p", { className: "meta stands", key: "stands" }, dot(kind), facts(word, spent !== null && `${money(spent)} spent`)),
+    whereLine(),
     project.paused ? make("p", { className: "meta stands", key: "paused" }, "Nothing new starts until you go on.") : null,
     make("div", { key: "said" }, saying("pause")),
     problem,
     adding ? make("section", { className: "group", key: "adding" }, make("h2", {}, "A new objective"), adding) : null,
     needs.length ? make("section", { className: "group", key: "needs", ariaLabel: "What needs you" }, needs.map(needBox)) : null,
-    repositoryGroup(),
-    active.length ? make("section", { className: "group", key: "now" }, make("h2", {}, project.paused && !active.some((o) => going(trackOf(o).run)) ? "Paused halfway" : "Going on now"),
-      make("div", { className: "panel" }, active.map(objectiveItem))) : null,
+    objectives.length ? make("section", { className: "group", key: "objectives" }, make("h2", {}, "Objectives"),
+      make("div", { className: "panel" }, inOrder.map(objectiveItem), adding ? null : make("div", { className: "panel-foot" }, add()))) : null,
     !objectives.length && !adding ? make("section", { className: "group", key: "none" }, make("div", { className: "panel" }, make("div", { className: "empty" },
       make("p", { className: "lede" }, "Add an objective: something this project should reach. The lead then works out the features for it."), add()))) : null,
-    pageGroup(),
     madeGroup(objectives),
-    rest.length ? make("section", { className: "group", key: "rest" }, make("h2", {}, active.length ? "Other objectives" : "Objectives"), make("div", { className: "panel" }, rest.map(objectiveItem))) : null,
+    repositoryGroup(),
     projectSettings(),
   ].filter(Boolean));
 }

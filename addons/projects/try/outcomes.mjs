@@ -738,7 +738,7 @@ settings: trying(async ({ b, base, send, project }) => {
   await p.fill("When", "after");
   await p.press("Add");
   await until("two", async () => (await goals()).length === 2, 8000).catch(async (e) => { throw new Error(`${e.message}\n${await p.text()}`); });
-  await p.until("document.querySelectorAll('[data-key=rest] [data-key^=objective-]').length === 2");
+  await p.until("document.querySelectorAll('[data-key=objectives] [data-key^=objective-]').length === 2");
   // Each has a page of its own, with the chat about it.
   await p.click(`[data-key=objective-${first.id}]`);
   await p.until("Boolean(document.querySelector('[data-key=change]'))");
@@ -883,6 +883,7 @@ knows: trying(async ({ b, base, folder, send, database }) => {
   const p = await b.open(url, { height: 3000 });
   await p.says("What everybody here knows");
   const unfold = (key) => p.ask(`document.querySelector('[data-key="${key}"]').open = true`);
+  await unfold("knows");
   await unfold("page-decided");
   await p.says("You said “keep them a year, that is enough”, later, about “A chat");
   check("what is decided says in whose words, and where they are", true);
@@ -949,7 +950,7 @@ knows: trying(async ({ b, base, folder, send, database }) => {
   await until("sonnet checks", async () => { const x = await now(); return x.reviewer?.id === "2" && !x.unreviewed; });
   check("who checks can be chosen", true);
   await p.close();
-  await everyLook(b, url, "knows", async (q) => { await q.says("What everybody here knows"); await q.click("#add-note"); await q.fill("What it is", "look"); await q.ask("document.querySelectorAll('[data-key^=page-], [data-key^=\"objective-\"]').forEach((x) => { x.open = true; })"); }, 3600);
+  await everyLook(b, url, "knows", async (q) => { await q.says("What everybody here knows"); await q.ask("document.querySelector('[data-key=knows]').open = true"); await q.click("#add-note"); await q.fill("What it is", "look"); await q.ask("document.querySelectorAll('[data-key^=page-], [data-key^=\"objective-\"]').forEach((x) => { x.open = true; })"); }, 3600);
 }, true),
 
 // An older version, with things in it, and then this one over it, as the person gets it.

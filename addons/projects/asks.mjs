@@ -100,7 +100,7 @@ The objective: ${objective.text}
 ${talk(said, chat)}
 ${objective.starts === "once" ? "It is to be met once. The person can add to it later, and then you go on with it." : "It comes back again and again. This is one time of many: plan only what this time needs."}
 ${others.length ? `\nThe other objectives, which have leads of their own:\n${others.map((o) => `- ${cut(o.text, 600)}\n  How it stands: ${stands(o)}`).join("\n")}\n` : ""}${earlier.length ? `\nHow it went the times before, newest first:\n${earlier.map((r) => `- ${cut(r.summary || r.problem, 1000)} (features: ${r.features.map((f) => f.title).join(", ") || "none"})`).join("\n")}\n` : ""}
-First look at what there is. Then use the tool \`projects_understood\` to say in a few plain sentences what the objective means and how to tell that it is met. Ask the person only if you cannot go on without them.
+First look at what there is. Then use the tool \`projects_understood\` to say in a few plain sentences what the objective means and how to tell that it is met, and to name it in two to five words. Ask the person only if you cannot go on without them.
 
 All work on this objective may still cost ${dollars(limit)} together, with your own. Keep the plan within that. What you say last goes to the person, in the chat you have with them about this objective: say in a few plain sentences what comes now.
 
@@ -122,7 +122,7 @@ The features so far, with what the agents who did them answered. Take that as th
 ${features(run) || "(none)"}
 
 Check in what there is whether the objective is really met. Where there are screens, run it, and look at each beside the pictures the person approved. If it is met, use the tool \`projects_finish\` with \`met\` true. If more is needed, define more features; for one that failed, define a better one. If it cannot be met, use \`projects_finish\` with \`met\` false and say why. If the person only asked something, answer it and use \`projects_finish\` again.
-
+${objective.name ? "" : "\nIt has no short name yet. Use `projects_understood` once more, with a `name` of two to five words that makes a good heading on a phone.\n"}
 Before you finish, read the page of the project once more against what there is now: what goes against something else on it, what is no longer so, what was settled. Put it right.
 
 All work on this objective may still cost ${dollars(limit)} together, with your own. A feature that was not started either waited for one that failed or had no money left. What you say last is your answer in the chat with the person: say it to them, short and in plain words.

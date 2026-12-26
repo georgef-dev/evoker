@@ -26,7 +26,7 @@ let line = Promise.resolve();
 const inLine = (action) => { const mine = line.then(action); line = mine.catch(() => {}); return mine; };
 
 const REPOSITORY = "id name url sends problem";
-const OBJECTIVE = "id text limitCents removed starts every time day zone project { id } after { id text removed } repository { id name url sends problem }";
+const OBJECTIVE = "id name text limitCents removed starts every time day zone project { id } after { id name text removed } repository { id name url sends problem }";
 const changeProject = (changes) => inLine(async () => {
   const { it: p } = await evoker.ask("query($id: ID!) { it: projects_project(id: $id) { name about atOnce paused removed unreviewed reviewer { id } lead { id } repository { id } place { id } } }", { id: projectId });
   if (!p || p.removed) throw new Error("This project is gone.");
@@ -35,7 +35,7 @@ const changeProject = (changes) => inLine(async () => {
 const changeObjective = (id, changes) => inLine(async () => {
   const { it: o } = await evoker.ask(`query($id: ID!) { it: projects_objective(id: $id) { ${OBJECTIVE} } }`, { id });
   if (!o || o.removed) throw new Error("This objective is gone.");
-  await putObjective(id, { project: projectId, text: o.text, limitCents: o.limitCents, removed: false, starts: o.starts, every: o.every, time: o.time, day: o.day, zone: o.zone,
+  await putObjective(id, { project: projectId, name: o.name, text: o.text, limitCents: o.limitCents, removed: false, starts: o.starts, every: o.every, time: o.time, day: o.day, zone: o.zone,
     after: o.after?.id ?? null, repository: o.repository?.id ?? null, ...changes });
 });
 
@@ -198,7 +198,9 @@ const ENDED = { met: "Done", unmet: "Not met", limit: "The money was used up", f
 const settingsOf = (o) => {
   const [text, limit] = [`text-${o.id}`, `limit-${o.id}`];
   const change = openWhen(o);
+  const name = `name-${o.id}`;
   return [
+    setting(name, "Name", make("input", { maxLength: 50, value: now(name, o.name ?? ""), placeholder: nameOf(o), onchange: ({ target }) => keep(name, target.value, () => changeObjective(o.id, { name: target.value.trim() || null })) }), "A few words. The lead gives it one if you do not.", true),
     setting(text, "What should be reached", make("textarea", { rows: 3, value: now(text, o.text), onchange: ({ target }) => keep(text, target.value, () => {
       if (!target.value.trim()) throw new Error("Say what should be reached.");
       return changeObjective(o.id, { text: target.value.trim() });
@@ -232,7 +234,7 @@ const fileItem = (a, meta) => make("div", { className: "item wraps", key: `file-
     PICTURE.test(a.name) && !isLook(a.id) ? small("Approve as the look", doing(`look-${a.id}`, () => putNote(null, { project: projectId, kind: "look", text: `Like ${a.name}.`, words: null, from: null, pictures: [a.id], by: "person", at: new Date().toISOString(), over: null }))) : null,
     button("Open", () => evoker.openArtifact(a.id), { ariaLabel: `Open ${a.name}` })), saying(`look-${a.id}`));
 
-const MOST = 6; // How many results are shown at once. The rest is folded away.
+const MOST = 4; // How many results are shown at once. The rest is folded away.
 const madeGroup = (its) => {
   const all = its.map(trackOf);
   const features = all.flatMap((t) => [t.run, ...t.earlier]).filter(Boolean).flatMap((r) => r.features)
@@ -251,7 +253,10 @@ const madeGroup = (its) => {
       if (opens) add(0, `made-${m.url}`, m.what, facts(bare(m.url), f.title), m.url); else add(3, `made-${f.id}-${m.what}`, m.what, facts("No address", f.title));
     }
     if (f.work?.link) add(1, `pull-${f.work.link}`, `Pull request: ${f.title}`, bare(f.work.link), f.work.link);
-    for (const a of f.work?.artifacts?.nodes ?? []) things.push({ rank: 2, node: fileItem(a, facts(f.title, size(a.bytes))) });
+    // Many files of one feature are one line, that unfolds.
+    const files = f.work?.artifacts?.nodes ?? [];
+    if (files.length < 2) for (const a of files) things.push({ rank: 2, node: fileItem(a, facts(f.title, size(a.bytes))) });
+    else things.push({ rank: 2, node: unfold(`files-${f.id}`, f.title, count(files.length, files.every((a) => PICTURE.test(a.name)) ? "picture" : "file"), make("div", { className: "inside" }, files.map((a) => fileItem(a, size(a.bytes))))) });
   }
   // Without a repository, the answers are the result.
   if (!repositories.size) for (const f of features) if (isDone(f) && f.work.answer) things.push({ rank: 4, node: unfold(`answer-${f.id}`, f.title, make("span", { className: "short" }, glance(f.work.answer, 200)), make("div", { className: "item-more" }, markdown(f.work.answer))) });
@@ -264,7 +269,7 @@ const madeGroup = (its) => {
   return make("section", { className: "group", key: "made" }, make("h2", {}, "What it made"),
     given ? make("p", { className: "meta" }, "The agents gave the addresses. Evoker did not check them.") : null,
     make("div", { className: "panel" },
-      last?.track ? unfold("latest", "Latest result", [make("span", {}, facts(day(last.at), all.length > 1 && nameOf(last.track.objective))), make("span", { className: "short" }, glance(last.text, 200))], make("div", { className: "item-more" }, markdown(last.text))) : null,
+      last?.track ? unfold("latest", "Latest result", [make("span", {}, day(last.at)), make("span", { className: "short" }, glance(last.text, 200))], make("div", { className: "item-more" }, markdown(last.text))) : null,
       before.map(repositoryItem),
       items.slice(0, MOST),
       items.length > MOST ? unfold("more", `${items.length - MOST} more`, null, make("div", { className: "inside" }, items.slice(MOST))) : null,

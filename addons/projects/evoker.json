@@ -7,6 +7,7 @@
     "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!", "reviewer": "Agent", "unreviewed": "Boolean" },
     "Objective": {
       "project": "Project",
+      "name": "String",
       "text": "String!",
       "limitCents": "Int!",
       "removed": "Boolean!",
@@ -99,14 +100,15 @@
   "abilities": [
     {
       "name": "understood",
-      "does": "For the lead of a project: hands in, in a few plain sentences, what the objective means and how to tell it is met. Use it before you define features",
+      "does": "For the lead of a project: hands in, in a few plain sentences, what the objective means and how to tell it is met, and a name of two to five words for it, as a heading on a phone. Use it before you define features",
       "input": {
-        "text": "String!"
+        "text": "String!",
+        "name": "String"
       }
     },
     {
       "name": "feature",
-      "does": "For the lead of a project: defines one feature that serves the objective. Another agent then does it and sees only the task and the page of the project. With follows, the title of a feature that is done, the agent of that one does it and remembers",
+      "does": "For the lead of a project: defines one feature that serves the objective, with a title of two to six words. Another agent then does it and sees only the task and the page of the project. With follows, the title of a feature that is done, the agent of that one does it and remembers",
       "input": {
         "title": "String!",
         "task": "String!",
@@ -148,9 +150,10 @@
     },
     {
       "name": "newObjective",
-      "does": "For the main chat: gives a project something new to reach, with a lead and a chat of its own, when no objective it has fits. What is about one it has goes there with pass_on. Use it, and not start_work, for all that belongs to a project. Give what the person wants in their own words. Find projects with projects_projects",
+      "does": "For the main chat: gives a project something new to reach, with a lead and a chat of its own, when no objective it has fits. What is about one it has goes there with pass_on. Use it, and not start_work, for all that belongs to a project. Give what the person wants in their own words and nothing before them, and a name of two to five words. Find projects with projects_projects",
       "input": {
         "project": "ID!",
+        "name": "String",
         "text": "String!"
       }
     },

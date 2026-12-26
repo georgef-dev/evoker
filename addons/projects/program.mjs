@@ -29,13 +29,15 @@ const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
 let projects, objectives, tracks, starts, asks, notes, additions, threads;
 
 const load = () => {
+  // Objectives before projects. The other way around, one that is made with its project just now would seem to have
+  // none, and would be tidied away.
+  objectives = all("projects_objectives", "id name text limitCents removed starts every time day zone project { id } after { id } repository { id }").reverse();
   projects = all("projects_projects", "id name about atOnce paused removed unreviewed reviewer { id retired } lead { id retired } repository { id name } place { id owner name about state url problem triedAt }");
-  objectives = all("projects_objectives", "id text limitCents removed starts every time day zone project { id } after { id } repository { id }").reverse();
   for (const o of objectives) o.project = projects.find((p) => p.id === o.project?.id) ?? null;
   starts = all("projects_starts", "id why key objective { id }").reverse();
   notes = all("projects_notes", "id kind text words from by at over project { id } pictures { id name }").reverse();
   additions = all("projects_additions", "id text at by objective { id } heard { id answer endedAt }").reverse();
-  threads = all("threads", "id knows about { ... on projects_Objective { id } }");
+  threads = all("threads", "id title knows about { ... on projects_Objective { id } }");
   asks = all("projects_asks", "id repository { id url }");
   tracks = all("projects_tracks", "id schedule nextAt objective { id } run { id } earlier { id key startedAt }");
   for (const t of tracks) if (t.run) t.run = ask(`query($id: ID!) { it: projects_run(id: $id) { ${RUN} } }`, { id: t.run.id }).it;
@@ -49,7 +51,14 @@ const live = (objective) => !objective.removed && objective.project && !objectiv
 
 // ---- The chat about an objective. Evoker shows it beside the page of the objective, and its lead answers there.
 
-const nameOf = (objective) => objective.text.split("\n")[0].slice(0, 80);
+// The name the lead gave it. Until then, the first words of it, up to a place where they can be cut.
+const nameOf = (objective) => {
+  if (objective.name) return objective.name;
+  const line = objective.text.split("\n")[0].replace(/^the person.s own words[:,]?\s*["“]?/i, "").trim() || objective.text.trim();
+  if (line.length <= 50) return line;
+  return (/^.{12,50}?(?=[.!?]\s)/.exec(line) ?? /^.{12,50}?(?=[:;,(–])/.exec(line))?.[0].trim() ?? `${line.slice(0, 50).replace(/\s+\S*$/, "")}…`;
+};
+const asName = (text) => text?.replace(/\s+/g, " ").trim().replace(/\.$/, "").slice(0, 50) || null;
 const chatOf = (objective) => ask("query($id: ID!) { it: thread(id: $id) { messages(first: 40) { nodes { id by text fromChat } } } }", { id: threadOf(objective).id }).it.messages.nodes.reverse();
 const byPerson = (m) => m.by.startsWith("person:") || m.by.startsWith("program:");
 
@@ -71,12 +80,12 @@ const openChat = (objective, fromChat = false) => {
   const { project } = objective;
   const run = trackOf(objective)?.run;
   const knows = leadAsk({ project, objective, run, notes: notesOf(project), waits: waits(project), limit: run ? left(run, objective) : objective.limitCents });
-  if (there?.knows === knows) return;
+  if (there?.knows === knows && there.title === nameOf(objective)) return;
   const { it } = ask("mutation($input: OpenThread!) { it: openThread(input: $input) { id } }", { input: {
     about: { type: "projects_Objective", id: objective.id }, title: nameOf(objective), page: `/objective/${objective.id}`,
     agent: project.lead?.id ?? null, knows, ...(there ? {} : fromChat ? { fromChat } : { before: earlierTalk(objective) }),
   } });
-  if (there) there.knows = knows; else threads.push({ id: it.id, knows, about: { id: objective.id } });
+  if (there) Object.assign(there, { knows, title: nameOf(objective) }); else threads.push({ id: it.id, knows, title: nameOf(objective), about: { id: objective.id } });
 };
 const tellChats = () => { for (const o of objectives.filter(live)) openChat(o); };
 
@@ -498,7 +507,7 @@ const use = ({ ability, input, work, thread }) => {
     if (!p) refuse("There is no such project.");
     if (!input.text.trim()) refuse("Say what should be reached.");
     const limitCents = 1000; // As the form for one has it. The person can change it there.
-    const o = put("Objective", { project: p, text: input.text.trim(), limitCents, removed: false, starts: "once" });
+    const o = put("Objective", { project: p, name: asName(input.name), text: input.text.trim(), limitCents, removed: false, starts: "once" });
     objectives.push(o);
     openChat(o, true);
     tick([]);
@@ -533,6 +542,11 @@ const use = ({ ability, input, work, thread }) => {
   if (ability === "understood") {
     if (!input.text.trim()) refuse("Say what the objective means.");
     put("Run", run, { understood: input.text.trim() });
+    if (!objective.name && asName(input.name)) {
+      // As it is now: the person may have changed it meanwhile, and all of it is written.
+      const { it } = ask("query($id: ID!) { it: projects_objective(id: $id) { name text limitCents removed starts every time day zone after { id } repository { id } } }", { id: objective.id });
+      if (it && !it.name) put("Objective", Object.assign(objective, it), { name: asName(input.name) });
+    }
     return "Kept. Now define the features, or finish if there is nothing to do.";
   }
   if (!run.understood) refuse("First say with projects_understood what the objective means and how to tell it is met.");
@@ -541,6 +555,7 @@ const use = ({ ability, input, work, thread }) => {
     const title = input.title.trim();
     const task = input.task.trim();
     if (!title || !task) refuse("A feature needs a title and a task.");
+    if (title.length > 60) refuse("That title is too long for a phone. Use two to six words: the task says the rest.");
     const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
     if (run.features.some((f) => same(f.title, title))) refuse(`There already is a feature called "${title}". Use another title if this is a different one.`);
     const after = (input.after ?? []).map((name) => run.features.find((f) => same(f.title, name)) ??

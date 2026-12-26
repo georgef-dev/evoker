@@ -38,7 +38,7 @@ if (thread) {
 } else if (ask.includes("Your part now is to understand")) {
   const said = [];
   if (objective.includes("early")) said.push(await use("feature", { title: "Too early", task: "x" }));
-  await use("understood", { text: `It means: ${objective}. It is met when all of it works.` });
+  await use("understood", { text: `It means: ${objective}. It is met when all of it works.`, ...(objective.includes("Hut") ? { name: "The  little hut." } : {}) });
   if (/decides/i.test(objective)) {
     said.push(await use("decide", { text: "It is red", words: "we love red" }));
     said.push(await use("decide", { text: "It is blue", words: "make it BLUE please" }));

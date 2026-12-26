@@ -53,3 +53,8 @@ form > .panel-foot { border-top: 1px solid var(--line); }
 .pictures .item + .item { border-top: 1px solid var(--line); }
 .pictures label { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-3); align-items: center; }
 .pictures label .meta { grid-column: 2; }
+
+/* On a phone, a long title takes two lines at most. All of it is on the page it opens, or inside. */
+@media (max-width: 40rem) {
+  :is(button, summary).item > .item-words > span:first-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}

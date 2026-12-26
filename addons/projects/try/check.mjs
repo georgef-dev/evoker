@@ -26,7 +26,11 @@ const project = async (name, atOnce, more = "") => (await send(`mutation { it: p
 const objective = async (p, text, limitCents, more = 'starts: "once"', id = null) => (await send(`mutation { it: projects_putObjective(id: ${id}, input: { project: ${p}, text: "${text}", limitCents: ${limitCents}, removed: false, ${more} }) { id } }`)).it.id;
 const track = async (o) => (await send(`{ projects_tracks(first: 50) { nodes { nextAt objective { id } earlier { id }
   run { state why problem understood summary beforeCents leading { id agent { name } state answer spentCents limitCents startedAt endedAt } features { title objective { id } work { id state spentCents limitCents startedAt endedAt } } } } } }`)).projects_tracks.nodes.find((t) => t.objective?.id === o);
-const over = (o) => until(`objective ${o} ends`, async () => { const t = await track(o); return t?.run && t.run.state !== "going" && t; });
+const over = async (o) => {
+  const t = await until(`objective ${o} ends`, async () => { const t = await track(o); return t?.run && t.run.state !== "going" && t; });
+  if (!t) throw new Error(`objective ${o} did not end: ${JSON.stringify([await track(o), await allWork()])}`);
+  return t;
+};
 const allWork = async () => (await send("{ allWork(first: 100) { nodes { id title state startedAt endedAt spentCents limitCents about { ... on projects_Project { id } } } } }")).allWork.nodes;
 const peak = (work) => Math.max(0, ...work.filter((w) => w.startedAt).map((w) => work.filter((x) => x.startedAt && x.startedAt <= w.startedAt && (!x.endedAt || x.endedAt > w.startedAt)).length));
 const cost = (t) => t.run.leading.concat(t.run.features.map((f) => f.work).filter(Boolean)).reduce((a, w) => a + w.spentCents, 0);
@@ -151,7 +155,7 @@ chat: async ({ project, objective, over, until, check, send, track }) => {
   const last = async (of) => { const it = await until("an answer", async () => { const c = await chat(of); return !c.answering && c; }); return it.messages.nodes[0]; };
   await over(o);
   const one = await chat(o);
-  check("an objective has a chat, on its page", one.title === "Hut with 1 features" && one.page === `/add-on/projects/objective/${o}`);
+  check("an objective has a chat, on its page, by the name its lead gave it", one.title === "The little hut" && one.page === `/add-on/projects/objective/${o}`);
   const said = one.messages.nodes.toReversed();
   check("it begins with the objective, and what the lead says is there", said[0].text.includes("Made of wood.") && said[0].by.startsWith("person:") && said.slice(1).map((m) => m.text).join() === "Planned.,Checked.", JSON.stringify(said));
   check("all its work belongs to it, and only the lead speaks", one.work.nodes.length === 3 && one.work.nodes.every((w) => w.says === !w.title.startsWith("Feature")));
@@ -184,6 +188,16 @@ chat: async ({ project, objective, over, until, check, send, track }) => {
 
   await send(`mutation { projects_putObjective(id: ${shed.id}, input: { project: ${p}, text: "A quick shed", limitCents: 1000, removed: true, starts: "once" }) { id } }`);
   check("a removed objective has no chat any more", await until("it is closed", async () => !(await chat(shed.id))));
+},
+
+together: async ({ project, objective, send, check, wait }) => {
+  const made = [];
+  await Promise.all([1, 2, 3, 4].map(async (n) => {
+    for (let i = 0; i < 30; i++) { made.push(await objective(await project(`Pair ${n} ${i}`, 1), "quick", 100, 'starts: "schedule", every: "month", time: "09:00", day: 3, zone: "UTC"')); await wait(400 * Math.random()); }
+  }));
+  await wait(3000);
+  const there = await Promise.all(made.map((o) => send(`{ it: projects_objective(id: ${o}) { id } }`).then((d) => d.it).catch(() => null)));
+  check("an objective made right after its project stays", there.every(Boolean), `${there.filter((x) => !x).length} of ${made.length} are gone`);
 },
 
 pause: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, worst, wait }) => {
