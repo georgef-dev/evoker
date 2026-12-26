@@ -3,6 +3,10 @@
 The website shows this at https://evoker.run/changelog.html, and each release has its own part of it. Write what a
 person notices, in plain words. What is under "Next" is shown nowhere until it gets a version and a date.
 
+## Next
+
+- **Evoker updates itself, however it got there.** One you put on a computer by hand gets a new version with one press too, as one from the installer does. Only one that Nix or the system looks after is left to them, and then the button says so.
+
 ## 0.1.4 (2026-12-26)
 
 - **Talk to the lead of an objective.** Each objective in Projects has a page of its own now, with a chat beside it. Ask how it goes, change your mind, or decide something, also while agents work. Under each answer you see what came of it.

@@ -206,7 +206,7 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Serve { listen } => {
             // Now, while the file this came from still has its name.
-            evoker::update::prefix();
+            evoker::update::place();
             evoker::setup::first_agents(&mut store)?;
             let api = Arc::new(Api::new(store, &[])?);
             if let Err(error) = api.reload() {

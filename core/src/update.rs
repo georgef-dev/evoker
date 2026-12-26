@@ -52,22 +52,42 @@ fn is_newer(version: &str, than: &str) -> bool {
     matches!((numbers(version), numbers(than)), (Some(new), Some(old)) if new > old)
 }
 
-/// The folder the installer put this in, such as `~/.local`. None when it came here in another way, which
-/// then also has to update it. A file that was replaced since has no name any more, so this is asked early.
-pub fn prefix() -> Option<&'static Path> {
-    static PREFIX: OnceLock<Option<PathBuf>> = OnceLock::new();
-    PREFIX
-        .get_or_init(|| prefix_of(&std::env::current_exe().ok()?))
-        .as_deref()
+/// Where this program is, and what lies beside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    program: PathBuf,
+    share: PathBuf,
 }
 
-fn prefix_of(program: &Path) -> Option<PathBuf> {
-    let prefix = program.parent()?.parent()?;
-    let is_ours = program == prefix.join("bin/evoker")
-        && BESIDE
-            .iter()
-            .all(|one| prefix.join("share/evoker").join(one).is_file());
-    is_ours.then(|| prefix.to_path_buf())
+/// Where a newer one goes. None when something else looks after this one: it is part of the system, came with
+/// Nix, or was just built. A file that was replaced since has no name any more, so this is asked early.
+pub fn place() -> Option<&'static Place> {
+    static PLACE: OnceLock<Option<Place>> = OnceLock::new();
+    PLACE
+        .get_or_init(|| place_of(&std::env::current_exe().ok()?))
+        .as_ref()
+}
+
+fn place_of(program: &Path) -> Option<Place> {
+    let bin = program.parent()?;
+    // The installer keeps the rest in the folder above. Who put it somewhere by hand has it right beside.
+    let installed = bin.parent()?.join("share/evoker");
+    let is_installed =
+        program.ends_with("bin/evoker") && BESIDE.iter().all(|one| installed.join(one).is_file());
+    if is_installed {
+        return Some(Place {
+            program: program.to_owned(),
+            share: installed,
+        });
+    }
+    let is_built =
+        ["debug", "release"].iter().any(|name| bin.ends_with(name)) && bin.join("deps").is_dir();
+    // Whether this may change what is in there is found out by doing it.
+    let is_ours = !program.starts_with("/nix") && tempfile::NamedTempFile::new_in(bin).is_ok();
+    (is_ours && !is_built).then(|| Place {
+        program: program.to_owned(),
+        share: bin.join("share/evoker"),
+    })
 }
 
 fn agent(from: &str, redirects: u32) -> ureq::Agent {
@@ -127,7 +147,7 @@ pub fn look(host: &Host) -> Result<()> {
         return Ok(());
     }
     let news = format!("[What is new]({NEWS}#v{version})");
-    let (text, choices) = if prefix().is_some() {
+    let (text, choices) = if place().is_some() {
         (
             format!(
                 "**Evoker {version}** is out, and you have {HERE}. Get it? Evoker makes a backup and starts \
@@ -138,10 +158,10 @@ pub fn look(host: &Host) -> Result<()> {
     } else {
         (
             format!(
-                "**Evoker {version}** is out, and you have {HERE}. The installer did not put this one here, so \
-                 update it the way you got it.\n\n{news}"
+                "**Evoker {version}** is out, and you have {HERE}. This one is looked after by something else \
+                 on its computer, so Evoker cannot get it by itself: update it the way you got it.\n\n{news}"
             ),
-            ["All right"].as_slice(),
+            ["I will do that myself"].as_slice(),
         )
     };
     store.ask_about_update(&version, &text, choices)
@@ -159,15 +179,17 @@ pub fn get(host: &Host, by: &Caller, version: &str) -> Result<()> {
     if !is_newer(version, HERE) {
         return refused(format!("{version} is not newer than {HERE}"));
     }
-    let Some(prefix) = prefix() else {
-        return refused("the installer did not put this Evoker here: update it the way you got it");
+    let Some(place) = place() else {
+        return refused(
+            "something else on this computer looks after this Evoker: update it the way you got it",
+        );
     };
     let Ok(_one) = host.updating.try_lock() else {
         return refused("it is being updated already");
     };
     let new = download(&releases(), version)?;
     try_out(&new.path().join("evoker"), version, &host.data)?;
-    put(new.path(), prefix)?;
+    put(new.path(), place)?;
     eprintln!("evoker: {version} is in the place of {HERE}");
     Ok(())
 }
@@ -305,17 +327,16 @@ fn run(command: &mut Command) -> std::result::Result<String, String> {
 
 /// Each file is moved into place, so that there is never half of one. The program comes last, and the one
 /// from before stays beside it as `evoker.before`.
-fn put(new: &Path, prefix: &Path) -> Result<()> {
-    let (bin, share) = (prefix.join("bin"), prefix.join("share/evoker"));
-    let program = bin.join("evoker");
-    place(&program, &share.join("evoker.before"), 0o755)?;
+fn put(new: &Path, Place { program, share }: &Place) -> Result<()> {
+    crate::private::create_dir_all(share)?;
+    lay(program, &share.join("evoker.before"), 0o755)?;
     for name in BESIDE {
-        place(&new.join(name), &share.join(name), 0o644)?;
+        lay(&new.join(name), &share.join(name), 0o644)?;
     }
-    place(&new.join("evoker"), &program, 0o755)
+    lay(&new.join("evoker"), program, 0o755)
 }
 
-fn place(from: &Path, to: &Path, mode: u32) -> Result<()> {
+fn lay(from: &Path, to: &Path, mode: u32) -> Result<()> {
     let into = to.parent().unwrap_or(Path::new("."));
     let mut file = tempfile::NamedTempFile::new_in(into)?;
     std::io::copy(&mut std::fs::File::open(from)?, &mut file)?;
@@ -337,12 +358,11 @@ pub fn begin_again(host: &Arc<Host>) {
 
 /// Becomes the new program, as it was called. Whatever watches over this one sees no end of it.
 pub fn become_new() -> Result<()> {
-    let Some(prefix) = prefix() else {
+    let Some(place) = place() else {
         return refused("there is no new one");
     };
-    let program = prefix.join("bin/evoker");
     Err(Error::Io(
-        Command::new(program)
+        Command::new(&place.program)
             .args(std::env::args_os().skip(1))
             .exec(),
     ))
@@ -383,17 +403,29 @@ mod tests {
     }
 
     #[test]
-    fn it_knows_whether_the_installer_put_it_here() {
+    fn it_knows_where_a_newer_one_goes() {
         let folder = tempfile::tempdir().unwrap();
-        let share = folder.path().join("share/evoker");
+        let (bin, share) = (
+            folder.path().join("bin"),
+            folder.path().join("share/evoker"),
+        );
         std::fs::create_dir_all(&share).unwrap();
-        let program = folder.path().join("bin/evoker");
-        assert_eq!(prefix_of(&program), None);
+        std::fs::create_dir_all(&bin).unwrap();
+        let shares = |program: &str| place_of(&bin.join(program)).map(|place| place.share);
+        let beside = bin.join("share/evoker");
+        assert_eq!(shares("evoker"), Some(beside.clone()));
         for one in BESIDE {
             std::fs::write(share.join(one), "x").unwrap();
         }
-        assert_eq!(prefix_of(&program).as_deref(), Some(folder.path()));
-        assert_eq!(prefix_of(&folder.path().join("bin/other")), None);
+        assert_eq!(shares("evoker"), Some(share));
+        // Whatever somebody called theirs, it keeps that name.
+        assert_eq!(shares("evoker-mine"), Some(beside));
+
+        let built = folder.path().join("target/release");
+        std::fs::create_dir_all(built.join("deps")).unwrap();
+        assert_eq!(place_of(&built.join("evoker")), None);
+        assert_eq!(place_of(Path::new("/nix/store/x/bin/evoker")), None);
+        assert_eq!(place_of(&folder.path().join("gone/evoker")), None);
     }
 
     #[test]

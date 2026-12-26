@@ -958,7 +958,7 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "github": crate::landing::signed_in(&store)?,
             "version": env!("CARGO_PKG_VERSION"),
             "newer": crate::update::waiting(&store)?,
-            "updates": crate::update::prefix().is_some(),
+            "updates": crate::update::place().is_some(),
             "screens": screens,
             "canvas": pages::cards(&store, &by, None)?,
             "pages": own_pages,
