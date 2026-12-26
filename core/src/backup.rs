@@ -20,6 +20,8 @@ const DATABASE: &str = "evoker.db";
 /// back.
 const FOLDERS: [&str; 3] = ["repositories", "artifacts", "files"];
 const ABOUT: &str = "about.json";
+/// There while a person goes back: where what was there before is meanwhile.
+const UNDER_WAY: &str = "going-back";
 /// How many of those Evoker made are kept, and for how many weeks one of each.
 const NEWEST: usize = 10;
 const WEEKS: i64 = 5;
@@ -261,7 +263,8 @@ pub fn restore(host: &Host, by: &Caller, id: &str) -> Result<()> {
         let mut store = host.api.store();
         let kept = store.what_stays()?;
         *store = Store::in_memory()?;
-        let swapped = swap(data, new.path(), old.path())
+        note(data, old.path())?;
+        let swapped = move_all(&swap(data, new.path(), old.path()))
             .and_then(|()| Store::open(&data.join(DATABASE)))
             .and_then(|mut next| {
                 next.went_back(&kept, backup.at)?;
@@ -270,12 +273,14 @@ pub fn restore(host: &Host, by: &Caller, id: &str) -> Result<()> {
         match swapped {
             Ok(next) => *store = next,
             Err(error) => {
-                let away = crate::private::tempdir_in(data)?;
-                swap(data, old.path(), away.path())?;
+                put_back(data, old.path())?;
+                std::fs::remove_file(data.join(UNDER_WAY))?;
                 *store = Store::open(&data.join(DATABASE))?;
                 return Err(error);
             }
         }
+        // From here on it has happened.
+        std::fs::remove_file(data.join(UNDER_WAY))?;
     }
     // What agents had begun fits nothing any more.
     let _ = std::fs::remove_dir_all(data.join("agents"));
@@ -283,18 +288,81 @@ pub fn restore(host: &Host, by: &Caller, id: &str) -> Result<()> {
     host.api.reload()
 }
 
-/// Puts what is in `new` in place, and what was there in `old`.
-fn swap(data: &Path, new: &Path, old: &Path) -> Result<()> {
-    let wal = ["evoker.db-wal", "evoker.db-shm"];
-    for name in FOLDERS.into_iter().chain([DATABASE]).chain(wal) {
-        if data.join(name).exists() {
-            std::fs::rename(data.join(name), old.join(name))?;
-        }
-        if new.join(name).exists() {
-            std::fs::rename(new.join(name), data.join(name))?;
+/// Notes it so that it is still there after the power went off.
+fn note(data: &Path, old: &Path) -> Result<()> {
+    let name = old.file_name().unwrap_or_default().to_string_lossy();
+    let path = data.join(UNDER_WAY);
+    crate::private::write(&path, name.as_bytes())?;
+    std::fs::File::open(&path)?.sync_all()?;
+    Ok(std::fs::File::open(data)?.sync_all()?)
+}
+
+/// When Evoker ended in the middle of going back, everything is as it was before that again. A person can
+/// then go back once more. Nothing else may run on this data.
+pub fn after_a_crash(data: &Path) -> Result<()> {
+    let Ok(name) = std::fs::read_to_string(data.join(UNDER_WAY)) else {
+        return Ok(());
+    };
+    let old = data.join(Path::new(&name).file_name().unwrap_or_default());
+    if name.is_empty() || !old.is_dir() {
+        return refused("it ended while going back to a backup, and what was there before is gone");
+    }
+    put_back(data, &old)?;
+    std::fs::remove_file(data.join(UNDER_WAY))?;
+    Ok(std::fs::remove_dir_all(old)?)
+}
+
+/// What SQLite keeps beside a database. It must never be read into another one.
+const BESIDE: [&str; 2] = ["evoker.db-wal", "evoker.db-shm"];
+
+type Moves = Vec<(PathBuf, PathBuf)>;
+
+/// Does these in this order. What is not there is left out.
+fn move_all(moves: &Moves) -> Result<()> {
+    for (from, to) in moves {
+        if from.exists() {
+            std::fs::rename(from, to)?;
         }
     }
     Ok(())
+}
+
+/// Puts what is in `new` in place, and what was there in `old`.
+fn swap(data: &Path, new: &Path, old: &Path) -> Moves {
+    // The database goes after what is beside it: `undo` tells by it whose that is.
+    FOLDERS
+        .into_iter()
+        .chain(BESIDE)
+        .chain([DATABASE])
+        .flat_map(|name| {
+            [
+                (data.join(name), old.join(name)),
+                (new.join(name), data.join(name)),
+            ]
+        })
+        .collect()
+}
+
+/// Puts back what `swap` took away, however far it came. It can be broken off itself, and done again:
+/// `core/tla/GoingBack.tla`.
+fn undo(data: &Path, old: &Path, away: &Path) -> Moves {
+    let mut moves = Vec::new();
+    // While the database from before is away, what is beside the one here belongs to that one.
+    if old.join(DATABASE).exists() {
+        moves.extend(BESIDE.map(|name| (data.join(name), away.join(name))));
+    }
+    for name in [DATABASE].into_iter().chain(BESIDE).chain(FOLDERS) {
+        if old.join(name).exists() {
+            moves.push((data.join(name), away.join(name)));
+            moves.push((old.join(name), data.join(name)));
+        }
+    }
+    moves
+}
+
+fn put_back(data: &Path, old: &Path) -> Result<()> {
+    let away = crate::private::tempdir_in(data)?;
+    move_all(&undo(data, old, away.path()))
 }
 
 /// Whether this can be gone back to.
@@ -385,5 +453,51 @@ mod tests {
             ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
         );
         assert_eq!(left[10..], ["16", "23", "30", "300"]);
+    }
+
+    #[test]
+    fn a_crash_while_going_back_loses_nothing() {
+        let all: Vec<&str> = FOLDERS
+            .into_iter()
+            .chain(BESIDE)
+            .chain([DATABASE])
+            .collect();
+        // Whether SQLite left something beside the old one, and which step is the last before a crash.
+        for (beside, first) in [false, true]
+            .into_iter()
+            .flat_map(|b| (0..=12).map(move |n| (b, n)))
+        {
+            for second in 0..=14 {
+                let data = tempfile::tempdir().unwrap();
+                let data = data.path();
+                let (new, old) = (data.join("new"), data.join("old"));
+                for folder in [&new, &old] {
+                    std::fs::create_dir(folder).unwrap();
+                }
+                for name in all.iter().filter(|name| beside || !BESIDE.contains(name)) {
+                    std::fs::write(data.join(name), "before").unwrap();
+                }
+                for name in FOLDERS.into_iter().chain([DATABASE]) {
+                    std::fs::write(new.join(name), "backup").unwrap();
+                }
+                note(data, &old).unwrap();
+                move_all(&swap(data, &new, &old).into_iter().take(first).collect()).unwrap();
+                if first == 12 {
+                    std::fs::write(data.join(BESIDE[0]), "backup").unwrap();
+                }
+                let away = data.join("away");
+                std::fs::create_dir(&away).unwrap();
+                let begun = undo(data, &old, &away).into_iter().take(second).collect();
+                move_all(&begun).unwrap();
+
+                after_a_crash(data).unwrap();
+                for name in &all {
+                    let there = std::fs::read_to_string(data.join(name)).ok();
+                    let was = (beside || !BESIDE.contains(name)).then(|| "before".to_owned());
+                    assert_eq!(there, was, "{name} after {first} and {second}, {beside}");
+                }
+                assert!(!data.join(UNDER_WAY).exists() && !old.exists());
+            }
+        }
     }
 }

@@ -1,0 +1,99 @@
+//! The unlucky orders of events: what the models in `tla/` are about, tried on the real thing.
+
+use evoker::caller::Caller;
+use evoker::store::{Outcome, Store, Turn};
+
+const ME: Caller = Caller::Person(1);
+
+fn store() -> Store {
+    let mut store = Store::in_memory().unwrap();
+    store.add_agent(&ME, "maker", 1, "opus", None, 9).unwrap();
+    store
+}
+
+fn work(store: &mut Store, from: Option<i64>, limit: i64, continues: Option<i64>) -> i64 {
+    store
+        .delegate(from, "x", "x", false, None, None, Some(limit), continues)
+        .unwrap()
+}
+
+fn turn(store: &mut Store) -> Turn {
+    let due = store.due().unwrap().expect("something is due");
+    store.begin(due).unwrap()
+}
+
+fn end(store: &mut Store, turn: &Turn, outcome: &Outcome) {
+    store.end(turn, Some("s"), None, None, outcome).unwrap();
+}
+
+fn said() -> Outcome {
+    Outcome::Said("Done".into())
+}
+
+#[test]
+fn an_answer_that_comes_while_its_agent_still_works_is_heard() {
+    let mut store = store();
+    let id = work(&mut store, None, 100, None);
+    let first = turn(&mut store);
+    let question = store.question(Some(id), "Red or blue?", &[]).unwrap();
+    store.answer(&ME, question, "Blue").unwrap();
+    end(&mut store, &first, &said());
+    let next = turn(&mut store);
+    assert_eq!(next.work, Some(id));
+    assert!(next.prompt.contains("Blue"), "{}", next.prompt);
+    // It heard it, so now it ends.
+    end(&mut store, &next, &said());
+    assert!(store.due().unwrap().is_none());
+}
+
+#[test]
+fn what_carries_on_stopped_work_waits_until_its_agent_is_gone() {
+    let mut store = store();
+    let id = work(&mut store, None, 100, None);
+    let first = turn(&mut store);
+    store.stop_work(&ME, id).unwrap();
+    let next = work(&mut store, None, 100, Some(id));
+    assert!(store.due().unwrap().is_none(), "two in one folder");
+    end(&mut store, &first, &Outcome::Stopped);
+    assert_eq!(turn(&mut store).work, Some(next));
+}
+
+#[test]
+fn stopped_work_starts_nothing_and_asks_nothing() {
+    let mut store = store();
+    let id = work(&mut store, None, 100, None);
+    let _first = turn(&mut store);
+    store.stop_work(&ME, id).unwrap();
+    let part = store.delegate(Some(id), "x", "x", false, None, None, Some(10), None);
+    assert!(part.is_err(), "it goes on after it was stopped");
+    assert!(store.question(Some(id), "Red or blue?", &[]).is_err());
+}
+
+#[test]
+fn what_stopped_work_asked_needs_no_answer() {
+    let mut store = store();
+    let id = work(&mut store, None, 100, None);
+    let first = turn(&mut store);
+    let question = store.question(Some(id), "Red or blue?", &[]).unwrap();
+    end(&mut store, &first, &said());
+    assert!(store.is_open(question).unwrap());
+    store.stop_work(&ME, id).unwrap();
+    assert!(!store.is_open(question).unwrap());
+}
+
+#[test]
+fn the_lead_hears_what_it_asked_in_the_chat() {
+    let mut store = store();
+    store.say(&ME, "Make me something").unwrap();
+    let first = turn(&mut store);
+    let question = store.question(None, "Red or blue?", &[]).unwrap();
+    store.answer(&ME, question, "Blue").unwrap();
+    end(&mut store, &first, &said());
+    let next = turn(&mut store);
+    assert_eq!(next.work, None);
+    assert!(
+        next.prompt.contains("> Red or blue?\n\nBlue"),
+        "{}",
+        next.prompt
+    );
+}

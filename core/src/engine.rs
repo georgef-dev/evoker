@@ -100,6 +100,10 @@ impl Engine {
     }
 
     fn take(&self, turn: &Turn, end: &mut End) -> Result<Outcome> {
+        // Others may have spent what was left while it waited. Even one step would be too much then.
+        if turn.work.is_some() && turn.left_cents <= 0 {
+            return Ok(Outcome::Spent);
+        }
         let connector = self.host.api.store().connector(turn.agent.connector)?;
         if let Some(why) = connector.problem() {
             return Ok(Outcome::Broke(why));

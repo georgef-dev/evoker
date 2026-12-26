@@ -3,6 +3,15 @@
 The website shows this at https://evoker.run/changelog.html, and each release has its own part of it. Write what a
 person notices, in plain words. What is under "Next" is shown nowhere until it gets a version and a date.
 
+## Next
+
+### Fixes
+
+- Your answer is always heard. When you answered before an agent had ended its turn, it could finish without it. What you answer to a question the lead asked in the chat reaches the lead as well.
+- What you stop is stopped: it starts nothing more, its open questions go away, and what carries it on waits until its agent has left the folder.
+- Agents that wait for their turn do not begin when the limit is used up meanwhile. Each could cost one step more.
+- When the power goes off while you go back to a backup, Evoker puts everything back as it was before. It could begin with nothing.
+
 ## 0.1.3 (2026-12-25)
 
 Projects that keep one lead and remember what you decided, more ways to sign in, and pages of your own.

@@ -160,6 +160,8 @@ impl Store {
                                WHERE p.part_of = w.id AND p.state IN {OPEN}))
                         AND NOT EXISTS (SELECT 1 FROM work e WHERE coalesce(e.home, e.id) = w.home
                                AND e.id < w.id AND e.state IN {OPEN})
+                        AND NOT EXISTS (SELECT 1 FROM turns t JOIN work e ON e.id = t.work
+                              WHERE t.ended_at IS NULL AND coalesce(e.home, e.id) = coalesce(w.home, w.id))
                         AND NOT EXISTS (SELECT 1 FROM rules r
                               WHERE r.type = w.about_type AND r.thing = w.about
                                 AND r.at_once <= (SELECT count(*) FROM turns t JOIN work o ON o.id = t.work
@@ -389,6 +391,7 @@ impl Store {
                 return refused(format!("the limit may be at most {most} cents"));
             }
             if let Some(from) = from {
+                goes_on(tx, from)?;
                 let depth: i64 = tx.query_row(
                     &format!("SELECT count(*) FROM work WHERE id IN ({ABOVE})"),
                     [from],
@@ -446,7 +449,12 @@ impl Store {
     /// Asks a person something for a piece of work, which then waits.
     pub fn question(&mut self, work: Option<i64>, text: &str, choices: &[String]) -> Result<i64> {
         check_text(text)?;
-        self.write(|tx| add_question(tx, work, text, choices, None))
+        self.write(|tx| {
+            if let Some(work) = work {
+                goes_on(tx, work)?;
+            }
+            add_question(tx, work, text, choices, None)
+        })
     }
 
     /// Answers a question. What a yes does happens here, so only a person may.
@@ -454,11 +462,11 @@ impl Store {
         person(by)?;
         check_text(answer)?;
         self.write(|tx| {
-            let (work, does): (Option<i64>, Option<String>) = tx
+            let (work, does, whose, text): (Option<i64>, Option<String>, String, String) = tx
                 .query_row(
-                    "SELECT work, does FROM questions WHERE id = ? AND answer IS NULL",
+                    "SELECT work, does, by, text FROM questions WHERE id = ? AND answer IS NULL",
                     [id],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
                 )
                 .optional()?
                 .ok_or_else(|| Error::Missing(format!("open question {id}")))?;
@@ -467,7 +475,14 @@ impl Store {
                 params![answer, id],
             )?;
             record(tx, by, "question.answered", "Question", id)?;
-            let Some(work) = work else { return Ok(()) };
+            let Some(work) = work else {
+                // Asked in the chat, it is answered there: that is what the lead hears.
+                if does.is_none() && whose == Caller::Agent(None).key() {
+                    let text = text.trim().replace('\n', "\n> ");
+                    message(tx, &by.key(), &format!("> {text}\n\n{answer}"))?;
+                }
+                return Ok(());
+            };
             if let Some(does @ ("review" | "send")) = does.as_deref() {
                 return super::held::answered(tx, by, work, does, answer);
             }
@@ -569,6 +584,15 @@ impl Store {
         )?;
         Ok(())
     }
+}
+
+/// An agent hears a little later that its work was stopped. Until then it starts nothing more.
+fn goes_on(tx: &Transaction, work: i64) -> Result<()> {
+    let sql = format!("SELECT 1 FROM work WHERE id = ? AND state IN {OPEN}");
+    if tx.prepare(&sql)?.exists([work])? {
+        return Ok(());
+    }
+    refused("this work was stopped")
 }
 
 /// The ids of a piece of work and all it is a part of.
@@ -695,8 +719,18 @@ pub(super) fn add_question(
     Ok(id)
 }
 
-/// Stops work with all its parts. Turns that run for it end when they see it.
+/// Stops work with all its parts. Turns that run for it end when they see it, and what it asked needs
+/// no answer any more.
 pub(super) fn stop(tx: &Transaction, by: &Caller, id: i64) -> Result<()> {
+    tx.execute(
+        &format!(
+            "WITH RECURSIVE down(id) AS (VALUES (?) UNION
+                 SELECT work.id FROM work JOIN down ON part_of = down.id)
+             UPDATE questions SET answer = 'It was stopped', answered_at = {NOW}
+              WHERE work IN (SELECT id FROM down) AND answer IS NULL"
+        ),
+        [id],
+    )?;
     tx.execute(
         &format!(
             "WITH RECURSIVE down(id) AS (VALUES (?) UNION
@@ -813,12 +847,17 @@ fn settle(
             if has("SELECT 1 FROM questions WHERE work = ? AND answer IS NULL")? {
                 return set("ASKING");
             }
-            // Parts that ended while this turn ran are news to it as well.
+            // What the person answered, and parts that ended, while this turn ran, are news to it as well.
             let started: String = tx.query_row(
                 "SELECT started_at FROM turns WHERE id = ?",
                 [turn.id],
                 |r| r.get(0),
             )?;
+            if has(&format!(
+                "SELECT 1 FROM questions WHERE work = ? AND does IS NULL AND answered_at >= '{started}'"
+            ))? {
+                return set("WAITING");
+            }
             let news = format!(
                 "SELECT 1 FROM work WHERE part_of = ?1 AND reviews IS NULL AND (state IN {OPEN} OR ended_at > '{started}')"
             );

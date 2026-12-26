@@ -146,6 +146,7 @@ fn run(cli: Cli) -> Result<()> {
         return Ok(());
     }
     if let Command::Serve { .. } = command {
+        evoker::backup::after_a_crash(&data)?;
         evoker::backup::before_update(&data)?;
     }
     let mut store = Store::open(&data.join("evoker.db"))?;
