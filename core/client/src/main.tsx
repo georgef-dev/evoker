@@ -3,6 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { listen, type Me, me as readMe, onChange, own, SignedOut } from "./api";
 import { Canvas } from "./Canvas";
 import { Agents } from "./Agents";
+import { AppPage, readApp } from "./App";
 import { Bar } from "./Bar";
 import { Beside } from "./Beside";
 import { Frame, pageOf } from "./Frame";
@@ -80,6 +81,7 @@ function Screen({ me, renew, there, at }: { me: Me; renew: () => Promise<void>; 
   if (at === "#/settings") return <Settings me={me} renew={renew} at={at} />;
   if (at === "#/agents") return <Agents me={me} renew={renew} at={at} />;
   if (at === "#/checks") return <ModelsPage me={me} at={at} />;
+  if (readApp(at)) return <AppPage key={at} me={me} at={at} />;
   if (at === "#/questions") return <QuestionsPage me={me} at={at} />;
   const [, name, path] = at.match(/^#\/add-on\/([^/]+)(\/.*)?$/) ?? [];
   if (name) {

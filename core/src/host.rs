@@ -51,6 +51,8 @@ pub struct Host {
     pub again: tokio::sync::Notify,
     /// Which devices have a page of Evoker in front of a person, and since when that is known.
     pub(crate) there: Mutex<HashMap<String, Instant>>,
+    /// What Evoker built and runs, for somebody to look at.
+    pub apps: crate::apps::Apps,
 }
 
 /// Something that must end before a person goes back to a backup.
@@ -89,6 +91,7 @@ impl Host {
             updating: Mutex::default(),
             again: tokio::sync::Notify::new(),
             there: Mutex::default(),
+            apps: crate::apps::Apps::default(),
         })
     }
 
@@ -465,6 +468,7 @@ impl Host {
         let own = self.data.join("add-ons").join(&add_on.manifest.name);
         let sandbox = Sandbox {
             runs: None,
+            app: false,
             program: self.data.join("bin").join("evoker"),
             workspace: folder.clone(),
             mail: None,

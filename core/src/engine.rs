@@ -140,6 +140,7 @@ impl Engine {
                 ),
                 connector: connector.clone(),
             }),
+            app: false,
             program: self.host.data.join("bin").join("evoker"),
             workspace,
             mail: crate::landing::mail(&self.host.api.store())?,

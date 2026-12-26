@@ -8,7 +8,7 @@ use crate::caller::Caller;
 use crate::error::{Result, refused};
 
 /// The numbers: a name, the least and most, and what holds when nothing is set.
-const NUMBERS: [(&str, i64, i64, Option<i64>); 12] = [
+const NUMBERS: [(&str, i64, i64, Option<i64>); 14] = [
     // The most one piece of work may cost before it asks, in cents.
     ("limit.work", 1, 10_000_000, Some(2500)),
     // The most one answer in the chat may cost.
@@ -28,6 +28,9 @@ const NUMBERS: [(&str, i64, i64, Option<i64>); 12] = [
     ("backup.weeks", 0, 520, Some(5)),
     // Whether the newest in a chat is at the top, with the place to write above it.
     ("chat.newestFirst", 0, 1, Some(0)),
+    // The first of the ports where what was built is opened, and how many minutes it runs on when nobody looks.
+    ("app.port", 1024, 65_000, Some(7780)),
+    ("app.minutes", 1, 24 * 60, Some(10)),
     // Whether to look for a newer version of Evoker each hour.
     ("update.look", 0, 1, Some(1)),
     // The agent that reviews every change nobody else has reviewed.

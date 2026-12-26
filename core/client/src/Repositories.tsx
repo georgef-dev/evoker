@@ -1,6 +1,7 @@
 // What was made here, and what was brought in from elsewhere.
 import { useState } from "preact/hooks";
 import { changed, type Me, own, useAsk } from "./api";
+import { appAt } from "./App";
 import { Do } from "./parts";
 
 interface Repository {
@@ -61,6 +62,7 @@ function Detail({ of: { id, name, about, url, sends, problem: why }, me }: { of:
         </select>
       )}
       <div class="buttons">
+        <a class="button" href={appAt(id)}>Open it</a>
         <a class="button" href={`/repositories/${id}`} download={`${name}.zip`}>Download</a>
         {!url && me.github && !sure && <button type="button" class="button" onClick={() => setSure(true)}>Put it on GitHub</button>}
       </div>

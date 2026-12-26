@@ -232,6 +232,7 @@ fn in_sandbox(runtime: Runtime) -> Option<String> {
     let program = folder.path().join("evoker");
     crate::sandbox::keep_program(&program).ok()?;
     let sandbox = Sandbox {
+        app: false,
         // As one with a token, it gets nothing of the person's sign-in.
         runs: Some(Runs {
             connector: Connector {

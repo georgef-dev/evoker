@@ -44,6 +44,9 @@
     openFile: (id) => parent.postMessage({ openFile: String(id) }, "*"),
     /** Opens a file that work attached, such as a picture, in a new tab. Do it when the person presses something. */
     openArtifact: (id) => parent.postMessage({ openArtifact: String(id) }, "*"),
+    /** Opens what was built in a repository. With `work`, as it is with that change, which is not in yet. What the person
+     *  says is wrong goes to `thread`, or else to the chat. */
+    openApp: ({ repository, work, thread }) => parent.postMessage({ openApp: { repository: String(repository), work: work && String(work), thread: thread && String(thread) } }, "*"),
     /** Asks now, and again whenever something changed. `show` gets the data when it is new. */
     live(query, variables, show, failed = (error) => console.error(error)) {
       let before;

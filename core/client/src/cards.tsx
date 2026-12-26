@@ -2,6 +2,7 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { type AddOn, ask, changed, type Me, own, useAsk } from "./api";
+import { appAt } from "./App";
 import { Chat } from "./Chat";
 import { Files } from "./Files";
 import { Frame } from "./Frame";
@@ -51,6 +52,7 @@ function WorkDetail({ id }: { id: string }) {
     <div class="detail">
       <p class="meta">{[work.agent?.name, work.repository?.name, `${money(work.spentCents)} of ${money(work.limitCents)}`, when(work.createdAt)].filter(Boolean).join(" · ")}</p>
       {OPEN.includes(work.state) && <Do what={() => own({ do: "stopWork", id: Number(id) }).then(changed)}>Stop</Do>}
+      {work.state === "HELD" && work.repository && <p><a class="button" href={appAt(work.repository.id, id)}>Try it</a></p>}
       {work.waitsFor === "RELEASE" && <Do solid what={() => ask(`mutation { release(id: ${id}) { id } }`).then(changed)}>Let it go in</Do>}
       {work.answer && <Markdown text={work.answer} under={2} />}
       {work.link && <p><a href={work.link} target="_blank" rel="noopener">See the pull request</a></p>}

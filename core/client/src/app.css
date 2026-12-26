@@ -199,3 +199,21 @@ body:has(.corner) main:not(.whole) { padding-bottom: 24rem; }
 
 /* Two buttons below one line go below each other where there is no room. */
 .item.tall > .item-end:has(> button + button), .item.tall > .item-end:has(> input[hidden]) { flex-wrap: wrap; }
+
+/* What Evoker built, opened. */
+.app-bar { display: flex; flex: none; align-items: center; gap: var(--space-2); min-height: 0; margin: 0; padding-block: var(--space-1); border-bottom: 1px solid var(--line); }
+.app-bar :is(button, a).icon { border: 0; background: transparent; }
+.app-name { flex: 1; min-width: 0; }
+.app-name > * { display: block; overflow: hidden; margin: 0; text-overflow: ellipsis; white-space: nowrap; }
+.app-name h1 { font-size: var(--text-m); }
+.app-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: white; }
+.app-note { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) var(--space-4); border-bottom: 1px solid var(--line); background: var(--panel); }
+.app-wait { flex: 1; width: 100%; max-width: 42rem; min-height: 0; margin: 0 auto; padding: var(--space-6) var(--gutter); overflow: auto; }
+.app-wait pre { overflow: auto; max-height: 24rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-say, .app-end { flex: none; padding: var(--space-3) max(var(--space-3), env(safe-area-inset-right)) calc(var(--space-3) + env(safe-area-inset-bottom)) max(var(--space-3), env(safe-area-inset-left)); border-top: 1px solid var(--line); background: var(--panel); }
+.app-say p { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+.app-say-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.app-say-line textarea { flex: 1; min-width: 12rem; }
+.app-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.app-end .meta { flex: 1 1 14rem; margin: 0; }
+@media (max-width: 560px) { .app-end .button { flex: 1; } .app-end .meta { flex-basis: 100%; } }

@@ -22,7 +22,7 @@ use crate::pages;
 use crate::signing::{self, Door};
 use crate::store::Store;
 
-const COOKIE: &str = "evoker";
+pub(crate) const COOKIE: &str = "evoker";
 /// A page of another site cannot send it.
 const HEADER: &str = "x-evoker";
 const ADD_ON: &str = "x-evoker-add-on";
@@ -59,6 +59,7 @@ pub fn router(host: Arc<Host>, open: bool) -> Result<Router> {
         .route("/files/{id}", get(file))
         .route("/artifacts/{id}", get(artifact))
         .route("/repositories/{id}", get(repository))
+        .route("/apps/{repository}", get(app))
         .fallback(get(screen))
         .route("/sign-in/{code}", get(ask_sign_in).post(sign_in))
         .route("/add-ons/{name}/{secret}/{*file}", get(add_on_file))
@@ -71,7 +72,7 @@ pub fn router(host: Arc<Host>, open: bool) -> Result<Router> {
     Ok(router)
 }
 
-fn secret(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn secret(headers: &HeaderMap) -> Option<&str> {
     headers
         .get_all(header::COOKIE)
         .iter()
@@ -286,6 +287,31 @@ enum Own {
     PutOnGithub {
         repository: i64,
     },
+    /// Starts what is in a repository, or a change to it, to look at it.
+    OpenApp {
+        repository: i64,
+        work: Option<i64>,
+    },
+    CloseApp {
+        repository: i64,
+        work: Option<i64>,
+    },
+    /// Whether it may use the person's sign-in to Claude Code.
+    LetApp {
+        repository: i64,
+        may: bool,
+    },
+    /// Has an agent find out how it starts.
+    FindOutApp {
+        repository: i64,
+    },
+    /// Says of a change, or of what its agent is doing, what is to be different.
+    NotLikeThis {
+        work: i64,
+        text: String,
+        #[serde(default)]
+        files: Vec<i64>,
+    },
     Github {
         how: String,
         #[serde(default)]
@@ -367,6 +393,21 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
                 remote.map_or(Ok(()), |remote| crate::landing::sync(&host, &remote))
             })
             .await;
+        }
+        Own::OpenApp { repository, work } => {
+            let (host, key) = (server.host.clone(), app_key(*repository, *work));
+            return slowly(move || crate::apps::open(&host, key).map(drop)).await;
+        }
+        Own::CloseApp { repository, work } => {
+            let (host, key) = (server.host.clone(), app_key(*repository, *work));
+            return slowly(move || {
+                host.apps.close(key);
+                Ok(())
+            })
+            .await;
+        }
+        Own::LetApp { repository, may } => {
+            return answer(crate::apps::let_use(&server.host, &by, *repository, *may));
         }
         Own::PutOnGithub { repository } => {
             let (host, repository) = (server.host.clone(), *repository);
@@ -494,6 +535,9 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         | Own::ChangeRemote { .. }
         | Own::LookAgain { .. }
         | Own::PutOnGithub { .. }
+        | Own::OpenApp { .. }
+        | Own::CloseApp { .. }
+        | Own::LetApp { .. }
         | Own::Github { .. }
         | Own::TryNotify
         | Own::There { .. }
@@ -501,6 +545,25 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
         | Own::GoBack { .. } => Ok(()),
         Own::LimitAddOn { name, cents } => store.limit_add_on(&by, &name, cents),
         Own::Answer { question, answer } => store.answer(&by, question, &answer),
+        Own::FindOutApp { repository } => store
+            .delegate(
+                None,
+                "Find out how it starts",
+                &crate::apps::find_out(),
+                true,
+                Some(repository),
+                None,
+                None,
+                None,
+            )
+            .map(drop),
+        Own::NotLikeThis { work, text, files } => store
+            .check_files(None, &files)
+            .and_then(|()| store.give_files(work, &files))
+            .and_then(|()| match store.change(work)?.held {
+                true => store.send_back_by(&by, work, &text),
+                false => store.tell_work(&by, work, &format!("The person: {text}")),
+            }),
         Own::CheckModel { id } => store.check_model_again(&by, id),
         Own::StopWork { id } => store.stop_work(&by, id),
         Own::AddConnector {
@@ -972,10 +1035,61 @@ async fn models(State(server): State<Server>, headers: HeaderMap, Path(id): Path
 #[folder = "client/dist"]
 struct Screens;
 
+/// DOORS are the ports where what was built is opened, on this same computer.
 const POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'self'; \
-    form-action 'self'; frame-src 'self'; frame-ancestors 'none'";
+    form-action 'self'; connect-src 'self' DOORS; frame-src 'self' DOORS; frame-ancestors 'none'";
 
-async fn screen(uri: axum::http::Uri) -> Response {
+fn app_key(repository: i64, work: Option<i64>) -> crate::apps::Key {
+    use crate::apps::Which;
+    (repository, work.map_or(Which::Mine, Which::Change))
+}
+
+#[derive(Deserialize)]
+struct Tried {
+    work: Option<i64>,
+}
+
+/// How an app stands that the person opens.
+async fn app(
+    State(server): State<Server>,
+    headers: HeaderMap,
+    Path(repository): Path<i64>,
+    axum::extract::Query(Tried { work }): axum::extract::Query<Tried>,
+) -> Response {
+    if let Err(refused) = server.own_page(&headers) {
+        return refused;
+    }
+    let host = server.host.clone();
+    let read = move || crate::apps::about(&host, app_key(repository, work));
+    match tokio::task::spawn_blocking(read).await {
+        Ok(Ok(about)) => Json(about).into_response(),
+        Ok(Err(error)) => answer(Err(error)),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// The addresses of those ports, as the browser that asks knows this computer.
+fn doors(server: &Server, headers: &HeaderMap) -> String {
+    let first = server.api.store().number("app.port").ok().flatten();
+    let first = first.unwrap_or_default();
+    let host = headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+        .and_then(|host| host.parse::<axum::http::uri::Authority>().ok());
+    let Some(host) = host else {
+        return String::new();
+    };
+    (first..first + i64::from(crate::apps::DOORS))
+        .map(|port| format!("{}:{port}", host.host()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+async fn screen(
+    State(server): State<Server>,
+    headers: HeaderMap,
+    uri: axum::http::Uri,
+) -> Response {
     let path = uri.path().trim_start_matches('/');
     let Some((name, file)) = Screens::get(path)
         .map(|file| (path, file))
@@ -993,7 +1107,10 @@ async fn screen(uri: axum::http::Uri) -> Response {
         [
             (header::CONTENT_TYPE, file.metadata.mimetype().to_owned()),
             (header::CACHE_CONTROL, keep.to_owned()),
-            (header::CONTENT_SECURITY_POLICY, POLICY.to_owned()),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                POLICY.replace("DOORS", &doors(&server, &headers)),
+            ),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
             // The frames of add-ons have no origin, and use the look and the helper. All of this is
             // public.

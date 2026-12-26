@@ -2,6 +2,7 @@
 // the rest. What it asks is asked here, in the add-on's name.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { type AddOn, addFile, askAs, onChange } from "./api";
+import { appAt } from "./App";
 import { worn } from "./themes";
 import { openInstead } from "./trail";
 
@@ -78,6 +79,10 @@ export function Frame({ addOn, file, title, path = "/", within, place, broke, fr
         chooser.click();
       }
       if (place === "chat" && /^\d+$/.test(data.openFile)) window.open(`/files/${data.openFile}`, "_blank", "noopener");
+      if (/^\d+$/.test(data.openApp?.repository)) {
+        const [work, thread] = [data.openApp.work, data.openApp.thread].map((id) => (/^\d+$/.test(id) ? String(id) : null));
+        location.hash = appAt(data.openApp.repository, work, thread);
+      }
       if (/^\d+$/.test(data.openArtifact)) window.open(`/artifacts/${data.openArtifact}`, "_blank", "noopener");
       if (!data.ask) return;
       const { query, variables } = data.ask;

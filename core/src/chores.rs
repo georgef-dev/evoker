@@ -22,6 +22,9 @@ pub fn start(host: Arc<Host>) {
                 .no_backup
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = why;
+            if let Err(error) = crate::apps::tidy(&host) {
+                eprintln!("evoker: clearing away after changes: {error}");
+            }
             if let Err(error) = crate::update::look_if_due(&host) {
                 eprintln!("evoker: {error}");
             }

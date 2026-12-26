@@ -210,7 +210,7 @@ impl Sandbox {
             reads: vec![self.ours.clone(), self.program.clone()],
             writes: vec![home.clone(), temporary.clone(), cache.clone()],
             socket: Some(self.ours.join("sock")),
-            network: self.runs.is_some(),
+            network: self.is_open(),
             listens: false,
         };
         if let Some(runs) = &self.runs {
@@ -220,6 +220,8 @@ impl Sandbox {
             }
             std::os::unix::fs::symlink(std::path::absolute(self.runtime_dir())?, at)?;
             reach.writes.push(self.runtime_dir());
+        }
+        if self.is_open() {
             reach.writes.push(self.workspace.clone());
         } else {
             reach.reads.push(self.workspace.clone());
@@ -227,7 +229,7 @@ impl Sandbox {
         reach.reads.extend(self.repository.clone());
         let program = asked.get_program().to_string_lossy().into_owned();
         std::os::unix::fs::symlink(std::path::absolute(&self.program)?, bin.join("evoker"))?;
-        for name in [program.as_str(), "node"] {
+        for name in std::iter::once(program.as_str()).chain(self.beside().iter().copied()) {
             let to = bin.join(name);
             if name.contains('/') || to.exists() {
                 continue;

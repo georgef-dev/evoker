@@ -25,6 +25,8 @@ const MAX_ANSWER: usize = 60_000;
 const GUIDE: &str = include_str!("../../docs/add-ons.md");
 /// How a formal model is made, and when.
 const MODELS: &str = include_str!("../../docs/models.md");
+/// How the person opens what is built.
+const APPS: &str = include_str!("../../docs/apps.md");
 /// Asked by the relay, and no tool.
 const LIST: &str = "tools/list";
 /// Asked after each step of an agent, and no tool.
@@ -168,9 +170,15 @@ fn list() -> Value {
             &["id"]
         ),
         tool(
+            "open_app",
+            "Starts what is built in the repository you work in, as the person would open it, and gives its address on this computer. In a review it has the change; otherwise it is what you submitted, or the newest version. It has a copy of the person's data.",
+            json!({}),
+            &[]
+        ),
+        tool(
             "guide",
-            "How to make an add-on, which gives Evoker itself something new: cards, pages, things it stores, abilities, schedules. With about: model, how to make a formal model of a rule, and when that is worth it. Read it before you plan or build one.",
-            json!({ "about": { "type": "string", "enum": ["add-on", "model"] } }),
+            "How to make an add-on, which gives Evoker itself something new: cards, pages, things it stores, abilities, schedules. With about: model, how to make a formal model of a rule, and when that is worth it. With about: app, how to write down how something starts, so that the person can open it with one press. Read it before you plan or build one.",
+            json!({ "about": { "type": "string", "enum": ["add-on", "model", "app"] } }),
             &[]
         ),
         tool(
@@ -615,7 +623,15 @@ impl Desk {
                 }
             }
             "guide" if text("about") == Some("model") => Ok(MODELS.into()),
+            "guide" if text("about") == Some("app") => Ok(APPS.into()),
             "guide" => Ok(GUIDE.into()),
+            "open_app" => {
+                let work = self.mine()?;
+                let repository = self
+                    .repository
+                    .ok_or_else(|| Error::Refused("you work in no repository".into()))?;
+                crate::apps::for_agent(&self.host, repository, work)
+            }
             "offer_add_on" => {
                 let given = call.with["repository"].as_i64();
                 // Work offers only what it may change.

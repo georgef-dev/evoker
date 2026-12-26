@@ -154,8 +154,10 @@ fn bring(name: &str, at: Option<PathBuf>) -> Option<Brought> {
 
 /// The sandbox of one turn.
 pub struct Sandbox {
-    /// None runs the program of an add-on: with no login, no network, and its folder read-only.
+    /// None is a program without a sign-in: that of an add-on, or an app.
     pub runs: Option<Runs>,
+    /// An app that is looked at. Unlike the program of an add-on, it has the network, and writes in its folder.
+    pub app: bool,
     /// Evoker's own program, as [`keep_program`] kept it.
     pub program: PathBuf,
     pub workspace: PathBuf,
@@ -170,6 +172,11 @@ pub struct Sandbox {
 }
 
 impl Sandbox {
+    /// Whether it has the network, and its folder is its own.
+    fn is_open(&self) -> bool {
+        self.runs.is_some() || self.app
+    }
+
     fn runtime_dir(&self) -> PathBuf {
         self.state.join(match &self.runs {
             // One with a token never finds the sign-in of this computer there.
@@ -241,7 +248,7 @@ impl Sandbox {
             "--new-session",
             "--clearenv",
         ]);
-        if self.runs.is_none() {
+        if !self.is_open() {
             wrapped.arg("--unshare-net");
         }
         for path in SYSTEM {
@@ -264,7 +271,7 @@ impl Sandbox {
         if let Some(repository) = &self.repository {
             mount("--ro-bind", repository, repository);
         }
-        let how = if self.runs.is_some() {
+        let how = if self.is_open() {
             "--bind"
         } else {
             "--ro-bind"
@@ -274,10 +281,7 @@ impl Sandbox {
         mount("--ro-bind", &self.program, Path::new(&evoker()));
         let program = command.get_program().to_string_lossy().into_owned();
         let mut names = vec![program.as_str()];
-        // Much of what agents and add-ons run is a script for it.
-        if program != "node" {
-            names.push("node");
-        }
+        names.extend(self.beside().iter().filter(|name| **name != program));
         for name in names.into_iter().filter(|name| !name.contains('/')) {
             let Some(Brought { shown, leads }) = bring(name, found(name)) else {
                 continue;
@@ -305,6 +309,16 @@ impl Sandbox {
         }
         wrapped.arg(command.get_program()).args(command.get_args());
         Ok(wrapped)
+    }
+
+    /// The programs it finds besides its own. Much of what agents and add-ons run is a script for node.
+    fn beside(&self) -> &'static [&'static str] {
+        match (self.app, &self.runs) {
+            (false, _) => &["node"],
+            (true, None) => &["node", "npm", "npx"],
+            // The only one whose sign-in an app may get.
+            (true, Some(_)) => &["node", "npm", "npx", "claude"],
+        }
     }
 
     fn environment(&self, command: &Command) -> Vec<(OsString, OsString)> {

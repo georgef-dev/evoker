@@ -227,6 +227,32 @@ fn write_out(from: &Path, commit: &str, to: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Makes a folder that something else writes to hold the files of a version. What is not in any version, such as
+/// data, stays. Git keeps what it knows of the folder outside of it, in `index`.
+pub fn lay_out(data: &Path, id: i64, commit: &str, folder: &Path, index: &Path) -> Result<()> {
+    crate::private::create_dir_all(folder)?;
+    let folder = std::path::absolute(folder)?;
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(path(data, id))
+        .arg("--git-dir=.")
+        .arg(format!("--work-tree={}", folder.display()))
+        .args(["-c", "core.hooksPath=/dev/null"])
+        .args(["read-tree", "--reset", "-u", commit])
+        .env("GIT_INDEX_FILE", std::path::absolute(index)?)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .stdin(Stdio::null())
+        .output()?;
+    if !output.status.success() {
+        return refused(format!(
+            "git: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(())
+}
+
 /// A copy to work in, of the newest version or of a line of work that is not in yet.
 pub fn clone(data: &Path, id: i64, line: Option<&str>, to: &Path) -> Result<()> {
     ensure(data, id)?;

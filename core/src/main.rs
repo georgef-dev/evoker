@@ -219,6 +219,12 @@ fn run(cli: Cli) -> Result<()> {
             evoker::landing::start(host.clone());
             evoker::checking::start(host.clone());
             evoker::owners::connect(&host);
+            if let Some(at) = listen
+                .rsplit_once(':')
+                .and_then(|(at, _)| at.trim_matches(['[', ']']).parse().ok())
+            {
+                let _ = host.apps.at.set(at);
+            }
             let router = evoker::web::router(host.clone(), false)?;
             let again = tokio::runtime::Runtime::new()?.block_on(async {
                 let listener = tokio::net::TcpListener::bind(&listen).await?;
@@ -240,6 +246,7 @@ fn run(cli: Cli) -> Result<()> {
                     _ = tokio::signal::ctrl_c() => Ok(false),
                 }
             })?;
+            host.apps.stop();
             engine.stop();
             if again {
                 evoker::update::become_new()?;

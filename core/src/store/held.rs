@@ -39,6 +39,21 @@ pub struct Held {
     pub round: i64,
 }
 
+/// A change as it stands, for who wants to try it.
+#[derive(Debug)]
+pub struct Change {
+    pub repository: i64,
+    pub title: String,
+    /// Where it is until it goes in.
+    pub line: Option<String>,
+    /// Whether it is still to go in, or its work goes on.
+    pub open: bool,
+    /// Whether it is done, and looked at.
+    pub held: bool,
+    /// Whether it waits for a word.
+    pub waits: bool,
+}
+
 /// One review of the round that runs.
 #[derive(Debug)]
 pub struct Review {
@@ -70,6 +85,42 @@ impl Store {
                 })
             })?
             .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn change(&self, work: i64) -> Result<Change> {
+        self.conn
+            .query_row(
+                &format!(
+                    "SELECT coalesce(repository, 0), title, line, state IN {OPEN}, state = 'HELD',
+                            state = 'HELD' AND stage IS 'HOLD' FROM work WHERE id = ?"
+                ),
+                [work],
+                |row| {
+                    Ok(Change {
+                        repository: row.get(0)?,
+                        title: row.get(1)?,
+                        line: row.get(2)?,
+                        open: row.get(3)?,
+                        held: row.get(4)?,
+                        waits: row.get(5)?,
+                    })
+                },
+            )
+            .optional()?
+            .ok_or_else(|| Error::Missing(format!("Work {work}")))
+    }
+
+    /// The change an agent looks at: the one its work reviews, or its own. None is the newest version.
+    pub fn looks_at(&self, work: i64) -> Result<Option<i64>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT coalesce(reviews, iif(line IS NULL, NULL, id)) FROM work WHERE id = ?",
+                [work],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten())
     }
 
     pub fn needs(&self, work: i64) -> Result<Needs> {

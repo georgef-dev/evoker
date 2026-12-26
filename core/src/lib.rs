@@ -2,12 +2,14 @@
 
 pub mod add_on;
 pub mod api;
+pub mod apps;
 pub mod attempt;
 pub mod backup;
 pub mod caller;
 pub mod checking;
 pub mod chores;
 pub mod connector;
+pub mod door;
 pub mod engine;
 pub mod error;
 pub mod get;
