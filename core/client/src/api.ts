@@ -157,7 +157,7 @@ export async function addFile(file: File, name: string): Promise<string> {
 }
 
 export interface Backup { id: string; at: number; why: "asked" | "file" | "time" | "update" | "addOn" | "goingBack"; bytes: number }
-export async function backups(): Promise<{ all: Backup[]; failed: string | null }> {
+export async function backups(): Promise<{ all: Backup[]; failed: string | null; room: number }> {
   const answer = await fetch("/backups", { headers });
   if (!answer.ok) throw new Error("That did not work");
   return answer.json();

@@ -203,3 +203,37 @@ fn backups_are_made_on_time() {
     backup::make_if_due(&host).unwrap();
     assert_eq!(made(), 1);
 }
+
+#[test]
+fn as_many_backups_stay_as_the_person_says() {
+    let data = tempfile::tempdir().unwrap();
+    let host = host(data.path());
+    let set = |name: &str, value: &str| host.api.store().change_setting(&ME, name, value);
+    let made = || backup::list(data.path()).unwrap().len();
+    set("backup.newest", "2").unwrap();
+    set("backup.weeks", "0").unwrap();
+    backup::make(data.path(), Why::Asked).unwrap();
+    for _ in 0..4 {
+        backup::make(data.path(), Why::AddOn).unwrap();
+    }
+    assert_eq!(made(), 3, "two of its own, and the person's");
+    set("backup.newest", "3").unwrap();
+    for _ in 0..4 {
+        backup::make(data.path(), Why::AddOn).unwrap();
+    }
+    assert_eq!(made(), 4);
+    assert!(set("backup.newest", "0").is_err());
+
+    // What Evoker still has takes no more room in a backup, and what only backups have counts once.
+    let files = data.path().join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let before = backup::room(data.path()).unwrap();
+    std::fs::write(files.join("large"), vec![1; 5_000_000]).unwrap();
+    for _ in 0..2 {
+        backup::make(data.path(), Why::Asked).unwrap();
+    }
+    assert!(backup::room(data.path()).unwrap() < before + 2_000_000);
+    std::fs::remove_file(files.join("large")).unwrap();
+    let after = backup::room(data.path()).unwrap();
+    assert!((before + 5_000_000..before + 7_000_000).contains(&after));
+}

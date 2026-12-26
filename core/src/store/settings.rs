@@ -8,7 +8,7 @@ use crate::caller::Caller;
 use crate::error::{Result, refused};
 
 /// The numbers: a name, the least and most, and what holds when nothing is set.
-const NUMBERS: [(&str, i64, i64, Option<i64>); 9] = [
+const NUMBERS: [(&str, i64, i64, Option<i64>); 12] = [
     // The most one piece of work may cost before it asks, in cents.
     ("limit.work", 1, 10_000_000, Some(2500)),
     // The most one answer in the chat may cost.
@@ -23,6 +23,11 @@ const NUMBERS: [(&str, i64, i64, Option<i64>); 9] = [
     ("backup.hours", 0, 30 * 24, Some(24)),
     // Whether to make one before an add-on is installed or switched on.
     ("backup.addOns", 0, 1, Some(1)),
+    // How many of those Evoker made stay, and for how many weeks one of each week.
+    ("backup.newest", 1, 1000, Some(10)),
+    ("backup.weeks", 0, 520, Some(5)),
+    // Whether the newest in a chat is at the top, with the place to write above it.
+    ("chat.newestFirst", 0, 1, Some(0)),
     // Whether to look for a newer version of Evoker each hour.
     ("update.look", 0, 1, Some(1)),
     // The agent that reviews every change nobody else has reviewed.
@@ -31,6 +36,12 @@ const NUMBERS: [(&str, i64, i64, Option<i64>); 9] = [
 /// What every agent is told.
 const NOTE: &str = "note";
 const MAX_NOTE: usize = 8000;
+
+/// What a number is when nobody has set it.
+pub(crate) fn at_first(name: &str) -> i64 {
+    let found = NUMBERS.iter().find(|(known, ..)| *known == name);
+    found.and_then(|(.., first)| *first).unwrap_or(0)
+}
 
 impl Store {
     pub fn setting(&self, name: &str) -> Result<Option<String>> {

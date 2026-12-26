@@ -29,7 +29,15 @@ header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: f
 
 .card-chat { padding: 0; overflow: hidden; }
 .chat { display: flex; flex-direction: column; height: 100%; }
-.chat-list { flex: 1; min-height: 0; padding: var(--space-4); overflow: auto; }
+.chat-view { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.chat-list { flex: 1; min-height: 0; padding: var(--space-4); overflow: auto; overflow-anchor: none; }
+.to-newest { position: absolute; bottom: var(--space-3); left: 50%; display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--raised); color: var(--ink); transform: translateX(-50%); cursor: pointer; }
+.to-newest .dot { position: absolute; top: 2px; right: 2px; }
+.chat.first .to-newest { top: var(--space-3); bottom: auto; }
+.chat.first > .chat-box { border-top: 0; border-bottom: 1px solid var(--line); }
+.chat.first > .going-files { border-top: 0; }
+.chat-list > div > :first-child { margin-top: 0; }
+.said + .going, .going + .earlier, .said + .earlier { margin-top: var(--space-5); }
 .said + .said, .going + .said, .going, .need-box { margin-top: var(--space-5); }
 .said .meta { margin-bottom: var(--space-1); }
 .said.mine { width: fit-content; max-width: 88%; margin-left: auto; padding: var(--space-3) var(--space-4); border-radius: var(--radius-l); background: var(--raised); }
@@ -188,3 +196,6 @@ body:has(.corner) main:not(.whole) { padding-bottom: 24rem; }
   .editing > header .button { padding-inline: 11px; }
   .editing > header .space { min-width: 0; }
 }
+
+/* Two buttons below one line go below each other where there is no room. */
+.item.tall > .item-end:has(> button + button), .item.tall > .item-end:has(> input[hidden]) { flex-wrap: wrap; }

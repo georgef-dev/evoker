@@ -190,6 +190,8 @@ function PagesGroup({ me }: { me: Me }) {
 }
 
 function Look({ me, renew }: Screen) {
+  const [said, keep] = useKeep();
+  const first = me.settings["chat.newestFirst"] === 1;
   const all: [string, string, string[]][] = [
     ["device", "Like this device", ["dark", "light"]],
     ...Object.entries(themes).map(([name, { title }]): [string, string, string[]] => [name, title, [name]]),
@@ -213,6 +215,13 @@ function Look({ me, renew }: Screen) {
           </label>
         ))}
       </fieldset>
+      <Row title="Newest message" about="In every chat. The place to write is beside it.">
+        <select aria-label="Where the newest message is" value={first ? "1" : "0"} onChange={(event) => void keep(own({ do: "set", name: "chat.newestFirst", value: event.currentTarget.value }).then(renew))}>
+          <option value="0">At the bottom</option>
+          <option value="1">At the top</option>
+        </select>
+      </Row>
+      <p class="said-line">{said}</p>
     </Group>
   );
 }

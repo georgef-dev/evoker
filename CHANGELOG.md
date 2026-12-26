@@ -9,6 +9,9 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 - **Say it anywhere.** What you say about an objective in the main chat is put into the chat of that objective, in your own words, and stays there. The main chat tells you where it went.
 - **Agents listen while they work.** Something you add reaches an agent between two steps. It goes on with what it has, and does not begin again.
 - **A project you can read on a phone.** Its page begins with the objectives, one line each, by a short name that the lead gives and you can change. The pictures of one feature are one line that unfolds. The repository, what everybody knows and the settings come last.
+- **The newest message at the top or at the bottom.** You choose under Settings, Look, for every chat. The place to write is beside it.
+- **A button to the newest message** floats over a chat when you read further back, with a dot when something new came. What you read stays where it is.
+- **How many backups stay is yours to set:** how many of the newest, and for how long one of each week. Settings also says how much room they all take.
 - **For add-ons:** a chat about anything they store, with `openThread`, and `tellWork` to tell an agent something while it works. Projects 0.7 uses both, and asks you for the right to have chats when you update it.
 
 ### Fixes

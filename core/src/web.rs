@@ -617,8 +617,12 @@ async fn backups(State(server): State<Server>, headers: HeaderMap) -> Response {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
-    match crate::backup::list(&server.host.data) {
-        Ok(all) => Json(json!({ "failed": failed, "all": all })).into_response(),
+    let data = &server.host.data;
+    let there = crate::backup::list(data).and_then(|all| Ok((all, crate::backup::room(data)?)));
+    match there {
+        Ok((all, room)) => {
+            Json(json!({ "failed": failed, "all": all, "room": room })).into_response()
+        }
         Err(error) => answer(Err(error)),
     }
 }

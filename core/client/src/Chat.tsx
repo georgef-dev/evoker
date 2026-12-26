@@ -49,27 +49,56 @@ export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: s
   const lines = [...messages.map((one) => ({ at: one.createdAt, key: one.id, show: <One of={one} thread={!!thread} /> })), ...between]
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const earlier = async () => {
-    const at = list.current!;
-    const below = at.scrollHeight - at.scrollTop;
+    low.current = false;
+    hold();
     const query = `messages(first: 60, after: ${next}) { ${MESSAGE} }`;
     const read = await ask<Said>(thread ? `{ thread(id: ${thread}) { ${query} } }` : `{ ${query} }`);
     const got = (thread ? read.thread!.messages : read.messages) as { nodes: Message[]; next: string | null };
     setOlder((before) => [...before, ...got.nodes]);
     setMore(got.next);
-    requestAnimationFrame(() => { at.scrollTop = at.scrollHeight - below; });
   };
+  // The person chooses at which end the newest is. The place to write is beside it.
+  const first = me.settings["chat.newestFirst"] === 1;
   const list = useRef<HTMLDivElement>(null);
-  const low = useRef(true);
-  // Whatever comes at the end is seen, also a question, unless the person reads further up.
+  const low = useRef(true); // Whether the newest is in sight.
+  const [away, setAway] = useState(false);
+  const [seen, setSeen] = useState<string>();
+  useEffect(() => {
+    if (!away) setSeen(last?.id);
+  }, [away, last?.id]);
+  // What is read further away stays where it is, whatever comes before or after it.
+  const held = useRef<{ said: Element; y: number } | null>(null);
+  const hold = () => {
+    const y = list.current!.getBoundingClientRect().top;
+    const said = [...list.current!.querySelectorAll(".said")].find((one) => one.getBoundingClientRect().bottom > y);
+    held.current = !said ? null : { said, y: said.getBoundingClientRect().top - y };
+  };
+  const look = () => {
+    const at = list.current!;
+    const far = first ? at.scrollTop : at.scrollHeight - at.scrollTop - at.clientHeight;
+    low.current = far < 40;
+    setAway(far > 200);
+    hold();
+  };
+  // Whatever comes at the end is seen, also a question, unless the person reads further away.
   useLayoutEffect(() => {
     const at = list.current!;
     const observer = new ResizeObserver(() => {
-      if (low.current) at.scrollTop = at.scrollHeight;
+      const one = held.current;
+      if (low.current) at.scrollTop = first ? 0 : at.scrollHeight;
+      else if (one?.said.isConnected) at.scrollTop += one.said.getBoundingClientRect().top - at.getBoundingClientRect().top - one.y;
+      look();
     });
+    low.current = true;
     observer.observe(at);
     observer.observe(at.firstElementChild!);
     return () => observer.disconnect();
-  }, []);
+  }, [first]);
+  const toNewest = () => {
+    const at = list.current!;
+    at.focus({ preventScroll: true });
+    at.scrollTo({ top: first ? 0 : at.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
   const agents = useAsk<{ agents: { nodes: { id: string }[] } }>("{ agents(first: 1) { nodes { id } } }");
   const draft = thread ? `draft/${thread}` : "draft";
   const [text, setText] = useState(() => sessionStorage.getItem(draft) ?? "");
@@ -93,42 +122,23 @@ export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: s
       setWhy("That was not sent. Try again.");
     });
   };
-  return (
-    <div class={over ? "chat over" : "chat"}
-      onDragOver={(event) => {
-        if (!event.dataTransfer?.types.includes("Files")) return;
-        event.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={(event) => event.currentTarget.contains(event.relatedTarget as Node | null) || setOver(false)}
-      onDrop={(event) => {
-        setOver(false);
-        if (!event.dataTransfer?.files.length) return;
-        event.preventDefault();
-        add(event.dataTransfer.files);
-      }}>
-      <div class="chat-list" ref={list} tabIndex={0} role="log" aria-label={about ? `Chat about ${about}` : "Chat"} onScroll={({ currentTarget: at }) => {
-        low.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40;
-      }}>
-        <div>
-        {agents?.agents.nodes.length === 0 ? (
-          <div class="need-box"><p>Nobody works for you yet. Add an agent, and then say what you want made.</p>
-            <div class="buttons"><a class="button solid" href="#/agents">Choose who works</a></div></div>
-        ) : data && !messages.length && !thread && <p class="lede">Say what you want made. An app, a change to something you have, or just a question.</p>}
-        {next && <p class="earlier"><button type="button" class="text-control" onClick={() => void earlier()}>Show earlier</button></p>}
-        {lines.map(({ key, show }) => <Fragment key={key}>{show}</Fragment>)}
-        {running.map((work) => (
-          <p key={work.id} class="meta going"><span class={work.state === "WORKING" ? "dot live" : "dot"} />
-            {state(work)}: {work.title} · {money(work.spentCents)}</p>
-        ))}
-        {me.waits && running.some(({ state }) => state === "WAITING") && (
-          <p class="meta going"><span class="dot need" />Work waits, as you set it: {me.waits === "day" ? <>{money(me.settings["limit.day"] as number)} in 24 hours is reached. <a href="#/settings">Change that</a></>
-            : <>what is left of your week is yours. <a href="#/agents">Change that</a></>}</p>
-        )}
-        {answering && <p class="meta going"><span class="dot live" />Answering…</p>}
-        <Questions thread={thread} />
-        </div>
-      </div>
+  const fresh = away && last?.id !== seen;
+  const earliest = next && <p key="earlier" class="earlier"><button type="button" class="text-control" onClick={() => void earlier()}>Show earlier</button></p>;
+  // What goes on now, beside the newest.
+  const now = [
+    ...running.map((work) => (
+      <p key={work.id} class="meta going"><span class={work.state === "WORKING" ? "dot live" : "dot"} />
+        {state(work)}: {work.title} · {money(work.spentCents)}</p>
+    )),
+    me.waits && running.some(({ state }) => state === "WAITING") && (
+      <p key="waits" class="meta going"><span class="dot need" />Work waits, as you set it: {me.waits === "day" ? <>{money(me.settings["limit.day"] as number)} in 24 hours is reached. <a href="#/settings">Change that</a></>
+        : <>what is left of your week is yours. <a href="#/agents">Change that</a></>}</p>
+    ),
+    answering && <p key="answering" class="meta going"><span class="dot live" />Answering…</p>,
+    <Questions key="questions" thread={thread} />,
+  ];
+  const write = (
+    <>
       {why && <p class="wrong" role="alert">{why}</p>}
       <Going files={files} drop={drop} />
       <form class="chat-box" onSubmit={(event) => {
@@ -156,6 +166,44 @@ export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: s
           }} />
         <button class="button solid" disabled={!ready}>Send</button>
       </form>
+    </>
+  );
+  return (
+    <div class={`chat${over ? " over" : ""}${first ? " first" : ""}`}
+      onDragOver={(event) => {
+        if (!event.dataTransfer?.types.includes("Files")) return;
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={(event) => event.currentTarget.contains(event.relatedTarget as Node | null) || setOver(false)}
+      onDrop={(event) => {
+        setOver(false);
+        if (!event.dataTransfer?.files.length) return;
+        event.preventDefault();
+        add(event.dataTransfer.files);
+      }}>
+      {first && write}
+      <div class="chat-view">
+        <div class="chat-list" ref={list} tabIndex={0} role="log" aria-label={about ? `Chat about ${about}` : "Chat"} onScroll={look}>
+          <div>
+          {agents?.agents.nodes.length === 0 ? (
+            <div class="need-box"><p>Nobody works for you yet. Add an agent, and then say what you want made.</p>
+              <div class="buttons"><a class="button solid" href="#/agents">Choose who works</a></div></div>
+          ) : data && !messages.length && !thread && <p class="lede">Say what you want made. An app, a change to something you have, or just a question.</p>}
+            {!first && earliest}
+            {first ? [...now].reverse() : null}
+            {(first ? [...lines].reverse() : lines).map(({ key, show }) => <Fragment key={key}>{show}</Fragment>)}
+            {first ? earliest : now}
+          </div>
+        </div>
+        {away && (
+          <button type="button" class="to-newest" aria-label={fresh ? "Something new. Go to the newest" : "Go to the newest"} title="Go to the newest" onClick={toNewest}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={first ? "M12 19V5m-6 6 6-6 6 6" : "M12 5v14m-6-6 6 6 6-6"} /></svg>
+            {fresh && <span class="dot live" />}
+          </button>
+        )}
+      </div>
+      {!first && write}
     </div>
   );
 }

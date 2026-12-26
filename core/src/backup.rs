@@ -4,16 +4,17 @@
 //! not copied, so a copy takes little room. It is on the same disk: a person can also download one.
 
 use std::io::{Read, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::caller::Caller;
 use crate::error::{Error, Result, refused};
 use crate::host::Host;
-use crate::store::{Store, person};
+use crate::store::{Store, at_first, person};
 
 const DATABASE: &str = "evoker.db";
 /// The folders that are part of a copy. The homes of agents are not: work begins anew after going
@@ -22,9 +23,6 @@ const FOLDERS: [&str; 3] = ["repositories", "artifacts", "files"];
 const ABOUT: &str = "about.json";
 /// There while a person goes back: where what was there before is meanwhile.
 const UNDER_WAY: &str = "going-back";
-/// How many of those Evoker made are kept, and for how many weeks one of each.
-const NEWEST: usize = 10;
-const WEEKS: i64 = 5;
 const DAY: i64 = 24 * 60 * 60;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -178,24 +176,79 @@ fn link(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Which of those Evoker made by itself are no longer needed.
-fn stale(all: &[Backup], now: i64) -> Vec<String> {
+/// Which of those Evoker made by itself are no longer needed, when so many of the newest stay, and one of
+/// each week for so many weeks.
+fn stale(all: &[Backup], now: i64, newest: usize, for_weeks: i64) -> Vec<String> {
     let mut weeks = std::collections::BTreeSet::new();
     all.iter()
         .filter(|one| !matches!(one.why, Why::Asked | Why::File))
         .enumerate()
         .filter(|(place, one)| {
             let week = one.at / (7 * DAY);
-            let first = weeks.insert(week) && now - one.at < WEEKS * 7 * DAY;
-            *place >= NEWEST && !first
+            let first = weeks.insert(week) && now - one.at < for_weeks * 7 * DAY;
+            *place >= newest && !first
         })
         .map(|(_, one)| one.id.clone())
         .collect()
 }
 
 fn prune(data: &Path) -> Result<()> {
-    for id in stale(&list(data)?, jiff::Timestamp::now().as_second()) {
+    // Read from the file itself, as before an update nothing else may open it yet. When that does not work,
+    // nothing is removed.
+    let conn = Connection::open(data.join(DATABASE))?;
+    conn.busy_timeout(Duration::from_secs(10))?;
+    let any = conn.table_exists(None, "settings")?;
+    let set = |name: &str| -> Result<i64> {
+        if !any {
+            return Ok(at_first(name));
+        }
+        let value: Option<String> = conn
+            .query_row("SELECT value FROM settings WHERE name = ?", [name], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        let value = value.and_then(|value| value.parse().ok());
+        Ok(value.unwrap_or_else(|| at_first(name)))
+    };
+    let newest = usize::try_from(set("backup.newest")?).unwrap_or(usize::MAX);
+    let weeks = set("backup.weeks")?;
+    let now = jiff::Timestamp::now().as_second();
+    for id in stale(&list(data)?, now, newest, weeks) {
         std::fs::remove_dir_all(folder(data).join(id))?;
+    }
+    Ok(())
+}
+
+/// The room that all of them take: what would be free without them. What they share with each other counts
+/// once, and what Evoker itself still has does not count.
+pub fn room(data: &Path) -> Result<u64> {
+    let folder = folder(data);
+    let mut found = std::collections::HashMap::new();
+    if folder.exists() {
+        links(&folder, &mut found)?;
+    }
+    Ok(found
+        .values()
+        .filter(|(here, all, _)| here >= all)
+        .map(|(.., bytes)| bytes)
+        .sum())
+}
+
+/// Each file by what it is on the disk: how many names it has in here, how many in all, and its size.
+fn links(
+    path: &Path,
+    found: &mut std::collections::HashMap<(u64, u64), (u64, u64, u64)>,
+) -> Result<()> {
+    for entry in std::fs::read_dir(path)? {
+        let entry = entry?;
+        // One may be removed or made while this looks.
+        let Ok(meta) = entry.metadata() else { continue };
+        if meta.is_dir() {
+            links(&entry.path(), found)?;
+        } else {
+            let one = found.entry((meta.dev(), meta.ino()));
+            one.or_insert((0, meta.nlink(), meta.len())).0 += 1;
+        }
     }
     Ok(())
 }
@@ -442,17 +495,18 @@ mod tests {
         };
         let mut all: Vec<Backup> = (0..60).map(|day| one(day, Why::Time)).collect();
         all.push(one(300, Why::Asked));
-        let stale = stale(&all, now);
-        let left: Vec<&str> = all
-            .iter()
-            .map(|one| one.id.as_str())
-            .filter(|id| !stale.iter().any(|gone| gone == id))
-            .collect();
-        assert_eq!(
-            left[..10],
-            ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
-        );
-        assert_eq!(left[10..], ["16", "23", "30", "300"]);
+        let left = |newest, weeks| {
+            let stale = stale(&all, now, newest, weeks);
+            let ids = all.iter().map(|one| one.id.clone());
+            ids.filter(|id| !stale.contains(id)).collect::<Vec<_>>()
+        };
+        let ten = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+        assert_eq!(left(10, 5)[..10], ten);
+        assert_eq!(left(10, 5)[10..], ["16", "23", "30", "300"]);
+        // What a person made stays, however little is kept.
+        assert_eq!(left(1, 0), ["0", "300"]);
+        assert_eq!(left(2, 2), ["0", "1", "2", "9", "300"]);
+        assert_eq!(left(100, 0).len(), all.len());
     }
 
     #[test]

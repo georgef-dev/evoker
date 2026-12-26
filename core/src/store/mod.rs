@@ -22,6 +22,7 @@ pub use held::{Held, Needs, SEND_AGAIN, own_line};
 pub use notify::{Note, Push};
 pub use remotes::Remote;
 pub use settings::Waits;
+pub(crate) use settings::at_first;
 pub use sign_in::{Passkey, Password};
 pub use threads::{Before, OpenThread};
 pub(crate) use work::person;
