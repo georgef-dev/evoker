@@ -81,6 +81,7 @@ export const fill = async (evoker) => {
   const g2 = await m.feature(o4, "Calendar for each month", await m.work(g, "Calendar for each month", "DONE", { cents: 95, answer: "Done.", hours: 2 }));
   const g3 = await m.feature(o4, "The page itself", await m.work(g, "The page itself", "WORKING", { cents: 30, hours: 0.2 }));
   const g4 = await m.feature(o4, "Print it on one sheet", null, { after: [g3] });
+  ids.steered = o4;
   await m.track(o4, await m.run(o4, "going", { ended: false, features: [g1, g2, g3, g4], leading: [await m.work(g, "Plan", "DONE", { cents: 40, hours: 4 })], understood: "One page, made for a phone in the garden.", hours: 4 }));
 
   // Everything that can need the person.
@@ -134,6 +135,25 @@ export const know = async (evoker, { finished, talk, sent }) => {
   return { picture, other };
 };
 
+// A chat about an objective, with something of each kind in it.
+export const speak = async (evoker, { steered, running }) => {
+  const m = maker(evoker);
+  const { send, database } = evoker;
+  const chat = (await send(`mutation { openThread(input: { about: { type: "projects_Objective", id: ${steered} }, title: "A page that shows what to sow this month", page: "/objective/${steered}",
+    before: [{ mine: true, text: "A page that shows what to sow this month", at: "${m.at(4.2)}" }] }) { id } }`)).openThread.id;
+  const say = (by, words, hours, { did = [], from = 0 } = {}) => database.prepare("INSERT INTO messages (by, text, thread, from_chat, did, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(by, words, chat, from, JSON.stringify(did), m.at(hours));
+  const works = database.prepare("SELECT id, title FROM work WHERE about = ? ORDER BY id").all(running);
+  database.prepare("UPDATE work SET thread = ? WHERE about = ?").run(chat, running);
+  const plan = works.find((w) => w.title === "Plan").id;
+  database.prepare("UPDATE work SET says = 1 WHERE id = ?").run(plan);
+  say(`work:${plan}`, "I split it in four: the plants, the calendar, the page and a sheet to print. The plants come first.", 3.9);
+  say("person:1", "Leave out what does not grow outside here", 3.2, { from: 1 });
+  say("lead", "Good, only what grows outside. The agent for the plants hears it now and goes on with what it has.", 3.1, { did: [{ text: "Told “List of plants”", open: null }, { text: "Noted under Decided", open: null }] });
+  const page = works.find((w) => w.title === "The page itself").id;
+  database.prepare("INSERT INTO questions (work, by, text, choices, thread, created_at) VALUES (?, 'agent:1', 'Should it begin with this month, or with today?', '[\"This month\",\"Today\"]', ?, ?)").run(page, chat, m.at(0.05));
+  return chat;
+};
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [folder = "pictures", only] = process.argv.slice(2);
   mkdirSync(folder, { recursive: true });
@@ -167,13 +187,17 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     looks("card-none", `${base}/`, undefined, 800);
     await take();
     const ids = await fill(evoker);
-    const { talk, sent, ...projects } = ids;
+    const { talk, sent, steered, ...projects } = ids;
     await know(evoker, ids);
+    await speak(evoker, ids);
     console.log(ids);
     if (process.env.KEEP) { await new Promise(() => {}); }
     looks("list", page("/"), undefined, 1300);
     looks("card", `${base}/`, undefined, 800);
     for (const [name, id] of Object.entries(projects)) looks(name, page(`/project/${id}`), undefined, 1500);
+    looks("objective", page(`/objective/${steered}`));
+    looks("objective-page", page(`/objective/${steered}`), (p) => p.run("document.querySelectorAll('.beside input')[1].click()"));
+    looks("objective-ended", page(`/objective/${talk}`), undefined, 1500);
     const unfoldAll = (p) => p.ask("document.querySelectorAll('details').forEach((d) => { d.open = true; })");
     looks("finished-open", page(`/project/${ids.finished}`), unfoldAll, 4200);
     looks("form-project", page("/new"), async (p) => { await p.fill("Name", "A bakery"); await p.fill("Under which owner", "a-company"); await unfoldAll(p); }, 1300);

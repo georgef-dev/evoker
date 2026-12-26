@@ -1,7 +1,7 @@
 {
   "name": "projects",
   "title": "Projects",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "api": 0,
   "stores": {
     "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!", "reviewer": "Agent", "unreviewed": "Boolean" },
@@ -93,7 +93,8 @@
   ],
   "pages": [
     { "path": "/", "title": "Projects", "page": "pages/projects.html" },
-    { "path": "/project", "title": "Project", "page": "pages/project.html" }
+    { "path": "/project", "title": "Project", "page": "pages/project.html" },
+    { "path": "/objective", "title": "Objective", "page": "pages/objective.html", "thread": "Objective" }
   ],
   "abilities": [
     {
@@ -139,16 +140,15 @@
       }
     },
     {
-      "name": "tellLead",
-      "does": "For the chat: passes what the person said about an objective of a project on to its lead, who goes on from there, also when it was met. Use it, and not start_work, for all that belongs to a project: a change, more of it, or a decision such as a look they approve. Give the person's own words, and the numbers of artifacts they mean. Find objectives with projects_objectives",
+      "name": "goOn",
+      "does": "For the chat about an objective: hands on what the person just said there, in their own words, so that the plan is made anew with it and new features start. Use it for a change, for more, and for what is not right",
       "input": {
-        "objective": "ID!",
-        "text": "String!"
+        "note": "String"
       }
     },
     {
       "name": "newObjective",
-      "does": "For the chat: gives a project something new to reach, with a lead of its own, when no objective it has fits. Use it, and not start_work, for all that belongs to a project. Give what the person wants in their own words. Find projects with projects_projects",
+      "does": "For the main chat: gives a project something new to reach, with a lead and a chat of its own, when no objective it has fits. What is about one it has goes there with pass_on. Use it, and not start_work, for all that belongs to a project. Give what the person wants in their own words. Find projects with projects_projects",
       "input": {
         "project": "ID!",
         "text": "String!"
@@ -176,6 +176,7 @@
     "wakesOn": ["row.changed", "work.done", "work.failed", "work.stopped", "repository.changed", "agent.changed"]
   },
   "wants": [
+    { "permission": "threads", "why": "So that each objective has a chat of its own, where you steer it and its lead answers" },
     { "permission": "work.start", "may": "CHANGE", "limitCents": 1000, "why": "To let the lead plan and agents do the features. You set the limit for each objective" },
     { "permission": "work.read", "why": "So that pictures made outside of a project, such as from the chat, can be the look you approved" },
     { "permission": "rules.set", "why": "To keep to how many things you let a project do at the same time" },

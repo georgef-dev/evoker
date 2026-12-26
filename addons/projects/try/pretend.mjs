@@ -1,11 +1,11 @@
 // Plays the agents for `evoker try`. What it does as a lead depends on words in the objective.
 import { readFileSync } from "node:fs";
-const { work, ask } = JSON.parse(readFileSync(0, "utf8"));
+const { work, thread, ask } = JSON.parse(readFileSync(0, "utf8"));
 const id = work?.id ?? work;
 const port = process.env.TRY_PORT ?? 8123;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const use = async (name, input) => {
-  const r = await fetch(`http://127.0.0.1:${port}/try/projects_${name}?work=${id}`, {
+  const r = await fetch(`http://127.0.0.1:${port}/try/projects_${name}?${thread ? `thread=${thread}` : work ? `work=${id}` : ""}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input),
   });
   const text = await r.text();
@@ -13,7 +13,17 @@ const use = async (name, input) => {
   return text;
 };
 const objective = /^The objective: (.*)$/m.exec(ask)?.[1] ?? "";
-if (ask.includes("You do one feature of a project.")) {
+if (thread) {
+  const last = ask.split("\n[").at(-1);
+  if (last.includes("add")) console.log(await use("goOn", {}));
+  else if (last.includes("from now on")) console.log(await use("decide", { text: "It is round", words: "round from now on" }));
+  else if (last.includes("made up")) console.log(await use("decide", { text: "It is square", words: "we want it square" }));
+  else if (last.includes("wrong place")) console.log(await use("newObjective", { project: 1, text: "x" }));
+  else console.log(/^How it stands: (.*)$/m.exec(ask)?.[1] ?? "I do not know.");
+} else if (!work) {
+  const made = /shed for project (\d+)/.exec(ask.split("\n[").at(-1))?.[1];
+  console.log(made ? await use("newObjective", { project: made, text: "A quick shed" }) : "Hello.");
+} else if (ask.includes("You do one feature of a project.")) {
   await wait(1500);
   if (/^The objective it serves: .*\bapp\b/m.test(ask)) {
     console.log(await use("made", { what: "Bad", url: "http://localhost:3000" }));

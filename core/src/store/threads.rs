@@ -260,14 +260,28 @@ impl Store {
                 tx.query_row("SELECT title FROM threads WHERE id = ?", [thread], |row| {
                     row.get(0)
                 })?;
-            did(tx, turn, &format!("Passed on to “{title}”"), Some(thread))?;
+            let open: String = tx.query_row(
+                "SELECT '/add-on/' || substr(by, 8) || page FROM threads WHERE id = ?",
+                [thread],
+                |row| row.get(0),
+            )?;
+            did(tx, turn, &format!("Passed on to “{title}”"), Some(&open))?;
             Ok(title)
         })
     }
 
+    /// The turn that answers in a thread now, or in the chat.
+    pub fn answering(&self, thread: Option<i64>) -> Result<Option<i64>> {
+        Ok(self.conn.query_row(
+            "SELECT max(id) FROM turns WHERE work IS NULL AND thread IS ? AND ended_at IS NULL",
+            [thread],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Notes what came of an answer in a chat, which the person sees under it.
-    pub fn did(&mut self, turn: i64, text: &str) -> Result<()> {
-        self.write(|tx| did(tx, turn, text, None))
+    pub fn did(&mut self, turn: i64, text: &str, open: Option<&str>) -> Result<()> {
+        self.write(|tx| did(tx, turn, text, open))
     }
 
     /// Tells whoever does some work something more. An agent at work hears it as soon as it can.
@@ -389,16 +403,7 @@ fn of_chat(tx: &Transaction, thread: Option<i64>, work: i64) -> Result<()> {
     refused(format!("work {work} does not belong to this chat"))
 }
 
-fn did(tx: &Transaction, turn: i64, text: &str, thread: Option<i64>) -> Result<()> {
-    let open: Option<String> = thread
-        .map(|id| {
-            tx.query_row(
-                "SELECT '/add-on/' || substr(by, 8) || page FROM threads WHERE id = ?",
-                [id],
-                |row| row.get(0),
-            )
-        })
-        .transpose()?;
+fn did(tx: &Transaction, turn: i64, text: &str, open: Option<&str>) -> Result<()> {
     tx.execute(
         "UPDATE turns SET did = json_insert(did, '$[#]', json(?)) WHERE id = ?",
         params![json!({ "text": text, "open": open }).to_string(), turn],

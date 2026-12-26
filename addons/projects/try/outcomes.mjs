@@ -162,7 +162,10 @@ const updating = (version, test) => async (n) => {
     await q.says("What it made");
     const said = await q.text();
     check("an old project shows its repository", said.includes("Only in Evoker, so it has no web address"), said);
-    check("the address in an old answer can be opened", (await q.ask("[...document.querySelectorAll('[data-key^=feature] a')].map((a) => a.href).join()")) === `https://example.com/${work[1]}`);
+    const inside = await b.open(`${base}/#/add-on/projects/objective/${o}`, { apart: false });
+    await inside.says("Run 1 went well");
+    check("the address in an old answer can be opened", (await inside.ask("[...document.querySelectorAll('[data-key^=feature] a')].map((a) => a.href).join()")) === `https://example.com/${work[1]}`);
+    await inside.close();
     if (pictures) await q.picture(`${pictures}/old-project-${version}.png`);
     await q.press("Go on");
     await until("the program works on the old things", async () => (await send(`{ projects_tracks(first: 5) { nodes { nextAt } } }`)).projects_tracks.nodes[0].nextAt);
@@ -626,6 +629,11 @@ outcomes: trying(async ({ b, base, send, database }) => {
   let links = await p.ask("[...document.querySelectorAll('a')].map((a) => a.href)");
   check("a repository without a web address says so, and has no link", (await p.text()).includes("Only in Evoker, so it has no web address") && !links.some((l) => l.includes("github")));
   check("the running app has a link, and what has no address says so", links.includes("https://example.com/app") && (await p.text()).includes("A command-line tool\nNo address"));
+  const about = await b.open(`${base}/#/add-on/projects/objective/${app.o}`);
+  await about.says("The running app");
+  links = await about.ask("[...document.querySelectorAll('a')].map((a) => a.href)");
+  await about.close();
+  await wait(500);
   check("an address on the agent's computer is no link", links.includes("https://example.com/report") && !links.some((l) => l.includes("localhost")), links.join());
   const tabs = (await b.addresses()).length;
   await p.click("[data-key=made] a");
@@ -731,7 +739,10 @@ settings: trying(async ({ b, base, send, project }) => {
   await p.press("Add");
   await until("two", async () => (await goals()).length === 2, 8000).catch(async (e) => { throw new Error(`${e.message}\n${await p.text()}`); });
   await p.until("document.querySelectorAll('[data-key=rest] [data-key^=objective-]').length === 2");
-  await p.ask(`document.querySelectorAll('[data-key="objective-${first.id}"], [data-key="set-${first.id}"]').forEach((d) => { d.open = true; })`);
+  // Each has a page of its own, with the chat about it.
+  await p.click(`[data-key=objective-${first.id}]`);
+  await p.until("Boolean(document.querySelector('[data-key=change]'))");
+  await p.ask("document.querySelector('[data-key=change]').open = true");
   await p.click(`#when-${first.id}`);
   await p.fill("When", "after");
   await p.press("Use this");
@@ -754,18 +765,18 @@ settings: trying(async ({ b, base, send, project }) => {
   await p.type(" and half typed");
   await send(`mutation { projects_putObjective(id: ${first.id}, input: { project: ${(await now()).id}, text: "quick look", limitCents: 300, removed: false, starts: "schedule", every: "week", time: "07:30", day: 3, zone: "UTC" }) { id } }`);
   await p.until(`document.querySelector("#limit-${first.id}").value === "3.00"`);
-  check("what somebody is typing stays, and what was open stays open", await p.ask(`document.querySelector("#text-${first.id}").value.includes("half typed") && document.activeElement.id === "text-${first.id}" && document.querySelector('[data-key="set-${first.id}"]').open`));
+  check("what somebody is typing stays, and what was open stays open", await p.ask(`document.querySelector("#text-${first.id}").value.includes("half typed") && document.activeElement.id === "text-${first.id}" && document.querySelector('[data-key=change]').open`));
   await p.fill("What should be reached", "quick look again");
   await until("the words are kept", async () => (await goals()).some((x) => x.text === "quick look again"));
 
   check("while paused, Start now cannot be pressed", await p.ask("[...document.querySelectorAll('button')].filter((x) => x.textContent === 'Start now').every((x) => x.disabled)"));
-  await p.press("Go on");
+  const { id: its, name, atOnce, repository } = await now();
+  await send(`mutation { projects_putProject(id: ${its}, input: { name: "${name}", lead: 1, atOnce: ${atOnce}, repository: ${repository.id}, paused: false, removed: false }) { id } }`);
   await p.press("Start now");
   await p.says("Nothing to do this time.");
-  check("Start now starts it, and its result is on top of what it made", (await p.ask("document.querySelector('[data-key=made] details').dataset.key")) === "latest");
+  check("Start now starts it, and how it went is there", (await p.ask("document.querySelector('[data-key=words]').textContent")).includes("How it went"));
 
   await until("both are done", async () => (await send("{ projects_tracks(first: 9) { nodes { run { state } } } }")).projects_tracks.nodes.every((t) => t.run?.state === "met"));
-  await p.until("!document.querySelector('[data-key=now]')");
   await wait(500); // So that the page stands still under the mouse.
   await p.click(`#remove-${first.id}`);
   await p.says("Remove this objective?");
@@ -781,6 +792,7 @@ settings: trying(async ({ b, base, send, project }) => {
   check("and the button opens the choice", await p.until("document.activeElement?.tagName === 'SELECT' && Boolean(document.activeElement.offsetParent)", 5000).catch(() => false));
   await p.press("Cancel");
 
+  await p.ask("document.querySelector('[data-key=settings]').open = true");
   await p.click("#change-where");
   await p.fill("Where the work goes", "");
   await p.press("Use this");
@@ -835,7 +847,8 @@ needs: trying(async ({ b, base, send, database }) => {
       const p = await b.open(`${base}/#/add-on/projects/project/${silent.p}`, { apart: true });
       await p.says("I had nothing to say.");
       await p.press("See what happened");
-      check("See what happened unfolds it", await p.ask(`document.querySelector('[data-key="objective-${silent.o}"]').open`));
+      await until("its page", () => p.run(`location.hash.endsWith("/objective/${silent.o}")`));
+      check("See what happened opens its page", true);
       await p.press("Start again");
       await until("a second time", async () => (await track(silent)).earlier.length === 1);
       check("failed work can be started again right there", true);
@@ -850,7 +863,7 @@ needs: trying(async ({ b, base, send, database }) => {
       d.close();
       const p = await b.open(`${base}/#/add-on/projects/project/${asks.p}`, { apart: true });
       await p.says("Red or blue?");
-      check("a question is shown first, and says where to answer", (await p.text()).includes("asks at the top of the screen"));
+      check("a question is shown first, and leads to the chat where it is asked", await p.ask("[...document.querySelectorAll('.need-box button')].some((x) => x.textContent === 'Answer it')"));
       check("there is at most one solid button", await p.ask("document.querySelectorAll('.button.solid').length <= 1"));
       const list = await b.open(`${base}/#/add-on/projects/`, { apart: true });
       await list.says("Asks you something");
@@ -908,18 +921,23 @@ knows: trying(async ({ b, base, folder, send, database }) => {
   await until("the mock is the look", async () => (await notes()).some((n) => n.text === "Like the mock" && n.pictures.length === 1 && n.pictures[0].id === String(mock)));
   check("a picture made outside of the project can be its look", true);
 
-  // Saying more about an objective that was met.
-  await unfold(`objective-${ids.talk}`);
-  await p.says("They are larger now, and still fit on a small phone.");
-  await p.press("Send");
-  await p.says("Say what you want first.");
-  await p.ask(`(() => { const t = document.querySelector("#more-${ids.talk}"); t.focus(); t.value = "And a dark one"; t.dispatchEvent(new Event("input", { bubbles: true })); t.blur(); })()`);
-  await wait(600);
-  check("what is typed stays when something else changes", await p.ask(`document.querySelector("#more-${ids.talk}").value`) === "And a dark one");
-  await p.press("Send");
-  await p.says("The lead gets it in a moment");
-  const added = (await send("{ projects_additions(first: 5) { nodes { text by objective { id } heard { id } } } }")).projects_additions.nodes[0];
-  check("what is said to the lead is kept, for that objective", added.text === "And a dark one" && added.by === "person" && added.objective.id === ids.talk && !added.heard && await p.ask(`document.querySelector("#more-${ids.talk}").value`) === "", JSON.stringify(added));
+  // Saying more about an objective that was met: in the chat beside its page.
+  await send(`mutation { openThread(input: { about: { type: "projects_Objective", id: ${ids.talk} }, title: "A chat for the family", page: "/objective/${ids.talk}", before: [] }) { id } }`);
+  await p.click(`[data-key=objective-${ids.talk}]`);
+  const box = "document.querySelector('.beside-chat textarea')";
+  const comes = (what) => until(what, () => p.run(what));
+  await comes(`Boolean(${box})`);
+  const type = (words) => p.run(`(() => { const t = ${box}; t.focus(); t.value = ${JSON.stringify(words)}; t.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await type("And a dark one");
+  await send(`mutation { projects_putObjective(id: ${ids.talk}, input: { project: ${ids.finished}, text: "A chat that works on every phone.", limitCents: 2600, removed: false, starts: "once" }) { id } }`);
+  await p.says("of $26.00 spent");
+  check("what is typed stays when something else changes", await p.run(`${box}.value`) === "And a dark one");
+  await p.run("document.querySelector('.beside-chat form button[type=submit], .beside-chat .chat-box button.solid').click()");
+  await comes("[...document.querySelectorAll('.beside-chat .said.mine')].some((x) => x.textContent.includes('And a dark one'))");
+  const heard = (await send(`{ threadAbout(about: { type: "projects_Objective", id: ${ids.talk} }) { messages(first: 5) { nodes { text by } } } }`)).threadAbout.messages.nodes.at(-1);
+  check("what is said to the lead is in the chat of that objective", heard.text === "And a dark one" && heard.by.startsWith("person:") && await p.run(`${box}.value`) === "", JSON.stringify(heard));
+  await p.click(".back");
+  await p.says("What everybody here knows");
 
   // Who checks.
   await unfold("settings");
@@ -966,11 +984,19 @@ installed: updating("1d465c7", async ({ b, base, data, old, fresh, send, evoker,
 
   const p = await b.open(`${base}/#/add-on/projects/project/${ids.finished}`);
   await p.says("What it made");
-  const all = await p.ask("document.body.textContent");
+  let all = await p.ask("document.body.textContent");
+  const links = await p.ask("[...document.querySelectorAll('a')].map((a) => a.href)");
+  const its = (await send("{ projects_objectives(first: 50) { nodes { id project { id } } } }")).projects_objectives.nodes.filter((o) => o.project.id === ids.finished);
+  for (const { id } of its) {
+    const q = await b.open(`${base}/#/add-on/projects/objective/${id}`);
+    await q.says("Settings");
+    all += await q.ask("document.body.textContent");
+    links.push(...await q.ask("[...document.querySelectorAll('a')].map((a) => a.href)"));
+    await q.close();
+  }
   const missing = ["Parley works.", "Send and receive messages", "Send pictures", "how-to-run.pdf", "A command to clean up old pictures", "The server was not there yet", "Two updates went in.", "Every Monday at 09:00", "Europe/Amsterdam",
     "$8.80 of $25.00 spent", "$9.60 spent", "A web app that everybody opens", "github.com/acme/parley", "Messages arrive at once", "Changes go there as pull requests", "After: Send and receive messages"].filter((x) => !all.includes(x));
   check("the finished project shows all it did: results, links, files, features, earlier times, money", !missing.length, missing.join(" | "));
-  const links = await p.ask("[...document.querySelectorAll('a')].map((a) => a.href)");
   check("with every link", ["https://parley.example.com/", "https://github.com/acme/parley/pull/3", "https://github.com/acme/parley/pull/4", "https://github.com/acme/parley"].every((x) => links.includes(x)), links.join());
   if (pictures) await p.picture(`${pictures}/updated.png`);
 

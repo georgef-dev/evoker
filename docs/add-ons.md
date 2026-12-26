@@ -54,6 +54,8 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
 - `replaces`: on a card, `"chat"`, `"work"` or `"repositories"`; on a page, `"home"`. It can then stand in
   for that screen of Evoker, once the person switches it on in Settings. It needs the permission
   `replace`. See [standing in for a screen](#standing-in-for-a-screen).
+- `thread`: on a page, the type of the things that have a chat beside it, such as `"Note"`. The path of the page
+  then ends with the id of the thing. It needs the permission `threads`. See [a chat beside your page](#a-chat-beside-your-page).
 - `abilities`: what the lead can do, as a tool called `notes_keep`. Agents doing work that your add-on
   started have them too. They need a program.
 - `wants`: what it needs beyond its own things, each with a reason the person reads. Ask for little.
@@ -62,6 +64,7 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
 | --- | --- |
 | `chat.read` | Read the chat |
 | `chat.speak` | Say something in the chat, with `say`. The lead does not answer it |
+| `threads` | Have chats of its own beside its pages, and read what is said there |
 | `work.start` | Start work, `may` `READ` or `CHANGE`. With `CHANGE` also make repositories |
 | `work.read` | See all work. What it started itself it always sees |
 | `replace` | Stand in for a screen of Evoker, once the person switches that on |
@@ -106,8 +109,14 @@ startWork(input: {
   about: { type: "notes_Note", id: 3 }
   once: "note-3"                  # the same name again starts nothing, and gives the same work
   continues: 12                   # earlier work of yours that this carries on, by the same agent
+  thread: 4                       # the thread of yours it belongs to
+  says: true                      # what it answers is said in that thread
 }): Work!
 stopWork(id: ID!): Work!
+tellWork(id: 7, text: "In minutes, not in hours"): Work!
+openThread(input: { about: { type: "notes_Note", id: 3 }, title: "Ferns", page: "/note/3",
+                    agent: 2, knows: "…" }): Thread!
+closeThread(id: ID!): Boolean!
 newRepository(name: "small-letters", about: "One line", owner: "a-company"): ID!   # the owner is optional
 putOnGithub(repository: 5, owner: "a-company", name: "trail-map"): Boolean!   # asks the person, who says yes or no
 setRule(about: { type: "notes_Note", id: 3 }, limitCents: 5000, atOnce: 2,
@@ -123,6 +132,9 @@ notify(title: "Rain at five", text: "Take a coat", open: "/today"): Boolean!
 - **Work** is `WAITING`, `WORKING`, `ASKING` (the person is asked something), `HELD` (done, but not in
   yet), `DONE`, `FAILED` or `STOPPED`. Its `answer` is the text the agent ended with. Finished work of an add-on is not told in the
   chat: show it on your page.
+- **To tell an agent something while it works**, use `tellWork`. It hears it between two steps, or at the latest
+  when it would end, and goes on with what it has. Work that is done takes nothing more: start new work with
+  `continues`.
 - **To have the same agent go on**, for a change to what it made or for more of it, start new work with
   `continues` and the id of the earlier one. The agent remembers what it did and has its folder at the same
   place, made anew from the newest version. It waits until the earlier work ended. When remembering would be
@@ -212,6 +224,28 @@ by relative addresses, and the two of Evoker's above. They give:
 - `evoker.path`: where the person is within the add-on.
 
 Text from people and agents goes in with `textContent`, never as HTML. An agent's text is Markdown.
+
+## A chat beside your page
+
+Something large, that the person steers for days, can have a chat of its own: a thread. Evoker shows it beside your
+page about that thing, or on a phone on a tab before it. Evoker draws the chat itself, so your page neither sees nor
+changes it there, and questions that need the person's yes are safe in it.
+
+```json
+"pages": [{ "path": "/note", "title": "Note", "page": "pages/note.html", "thread": "Note" }],
+"wants": [{ "permission": "threads", "why": "So that you can talk about each note" }]
+```
+
+1. Your program opens it with `openThread`, and from then on `/note/3` has a chat. Say in `knows` all that whoever
+   answers must know: how things stand, and what to do with what the person says. Call it again whenever that changes.
+2. The person writes there, and the agent you named answers, quickly. It can look things up, stop work of this thread
+   or tell its agents something, ask the person, and use your abilities. It builds nothing itself. For that, give it an
+   ability that starts work.
+3. Start work with `thread`, and the person sees there when it runs, ends or asks something. With `says` its answer is
+   said there too, as the lead's.
+
+What the person says about it in the main chat gets there as well, in their own words: Evoker's lead passes it on and
+says where it went. You do nothing for that.
 
 ## Standing in for a screen
 
@@ -421,9 +455,12 @@ It gets one of these:
 - In the same list, `{ "what": "time", "name": "every-morning", "at": "…" }` for a time set with `wakeAt`.
   Each is told once. For something that repeats, set the next one. After Evoker was off, a time that
   passed is told late, once. `{ "what": "time", "name": "installed" }` comes when it was just installed.
-- `{ "ability": "keep", "input": { "text": "Milk" }, "work": "7" }`: an agent uses an ability. What the
+- `{ "ability": "keep", "input": { "text": "Milk" }, "work": "7", "thread": null }`: an agent uses an ability. What the
   program prints is the answer the agent reads. `work` is the work the agent is doing, or null for the lead
-  in the chat. To refuse, write why to the error output and exit with 1.
+  in the chat. `thread` is `{ "id": "4", "about": { "type": "notes_Note", "id": "3" } }` when it is used in one of
+  your threads. To refuse, write why to the error output and exit with 1.
+- Used in a chat, an ability may print `{ "say": "…", "did": "Noted", "open": "/note/3" }` instead. The agent reads
+  `say`, and the person sees `did` under the answer, leading to your page at `open`. Leave out what you do not need.
 
 **When it exits with an error, it is told the same again,** up to three times. So look at how things are
 now and do all that is left to do, instead of counting on each event coming once. Give work a `once`.

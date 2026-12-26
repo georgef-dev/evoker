@@ -137,14 +137,53 @@ lead: async ({ project, objective, track, over, until, check, send, wait }) => {
   check("nothing is on the page twice", now.filter((n) => n.text.startsWith("Kept in one file") && !n.over).length === 1);
   check("those who work later are told only what holds", /Decided by the person\n- \[\d+\] It is green[^\n]*\n\n/.test(later.find((w) => w.title === "Repaint").ask));
 
-  const tell = async (input, work = "") => { const r = await fetch(`http://127.0.0.1:${8137 + Object.keys(parts).indexOf("lead")}/try/projects_tellLead${work}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }); return [r.status, await r.text()]; };
-  check("only the chat passes on what the person said", (await tell({ objective: o, text: "x" }, `?work=${plan.id}`))[0] === 422);
-  const [status, said] = await tell({ objective: o, text: "And a door" });
-  check("the chat can pass something on", status === 200 && /goes on/.test(said), said);
-  await until("it goes on", async () => (await track(o)).run.leading.length > 4);
-  const add = await fetch(`http://127.0.0.1:${8137 + Object.keys(parts).indexOf("lead")}/try/projects_newObjective`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: p, text: "A quick shed" }) }).then((r) => r.text());
-  const shed = /objective (\d+)/.exec(add)?.[1];
-  check("the chat can give a project something new to reach", (await over(shed)).run.state === "met", add);
+  const use = async (name, input, where = "") => { const r = await fetch(`http://127.0.0.1:${8137 + Object.keys(parts).indexOf("lead")}/try/projects_${name}${where}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }); return [r.status, await r.text()]; };
+  check("only the chat about an objective hands on what the person said", (await use("goOn", {}, `?work=${plan.id}`))[0] === 422 && (await use("goOn", {}))[0] === 422);
+},
+
+// The person steers in the chat about an objective, and in the main chat.
+chat: async ({ project, objective, over, until, check, send, track }) => {
+  const p = await project("A chat for each", 2);
+  const o = await objective(p, "Hut with 1 features\\n\\nMade of wood.", 500);
+  const chat = async (of) => (await send(`{ threadAbout(about: { type: "projects_Objective", id: "${of}" }) { id title page answering work(first: 50) { nodes { id title says } }
+    messages(first: 50) { nodes { by text fromChat did } } } }`)).threadAbout;
+  const say = (words, thread = null) => send(`mutation { say(text: "${words}", files: [], thread: ${thread}) }`, false);
+  const last = async (of) => { const it = await until("an answer", async () => { const c = await chat(of); return !c.answering && c; }); return it.messages.nodes[0]; };
+  await over(o);
+  const one = await chat(o);
+  check("an objective has a chat, on its page", one.title === "Hut with 1 features" && one.page === `/add-on/projects/objective/${o}`);
+  const said = one.messages.nodes.toReversed();
+  check("it begins with the objective, and what the lead says is there", said[0].text.includes("Made of wood.") && said[0].by.startsWith("person:") && said.slice(1).map((m) => m.text).join() === "Planned.,Checked.", JSON.stringify(said));
+  check("all its work belongs to it, and only the lead speaks", one.work.nodes.length === 3 && one.work.nodes.every((w) => w.says === !w.title.startsWith("Feature")));
+
+  await say("How is it going?", one.id);
+  check("the lead answers there, and knows how it stands", /^It is met/.test((await last(o)).text));
+  const before = (await track(o)).run.leading.length;
+  await say("Please add a door, 2 metres wide", one.id);
+  await until("the plan is made anew", async () => (await track(o)).run.leading.length > before);
+  const two = await over(o);
+  const work = (await send(`{ work(id: ${two.run.leading[before].id}) { ask continues { id } } }`)).work;
+  check("what is steered there goes to the lead that plans, word for word", work.ask.includes("The person now adds this") && work.ask.includes("Please add a door, 2 metres wide") && Boolean(work.continues));
+  check("and the person sees what came of it", (await chat(o)).messages.nodes.some((m) => m.did[0]?.text === "Planning it now"));
+  await say("It is round from now on", one.id);
+  await last(o);
+  const notes = async () => (await send("{ projects_notes(first: 50) { nodes { text words from } } }")).projects_notes.nodes;
+  check("what they decide there is noted, with where they said it", (await notes()).some((n) => n.text === "It is round" && /in the chat about/.test(n.from)), JSON.stringify(await notes()));
+  await say("This is made up", one.id);
+  check("what they never said is not", /did not say that/.test((await last(o)).text) && !(await notes()).some((n) => n.text === "It is square"));
+  await say("In the wrong place", one.id);
+  check("a new objective comes only from the main chat", /Only the main chat/.test((await last(o)).text));
+
+  await say(`I want a shed for project ${p}`);
+  const shed = await until("the shed", async () => (await send("{ projects_objectives(first: 9) { nodes { id text } } }")).projects_objectives.nodes.find((x) => x.text === "A quick shed"));
+  check("the main chat can give a project something new to reach", (await over(shed.id)).run.state === "met");
+  const its = (await chat(shed.id)).messages.nodes.at(-1);
+  check("whose chat begins with what the person said in the main chat", its.text === `I want a shed for project ${p}` && its.fromChat);
+  const main = await until("the main chat's answer", async () => (await send("{ messages(first: 5) { nodes { by text did } } }", false)).messages.nodes.find((m) => m.by === "lead"));
+  check("which leads there, and has nothing else", main.did[0]?.open === `/add-on/projects/objective/${shed.id}` && (await send("{ messages(first: 50) { nodes { by } } }", false)).messages.nodes.filter((m) => m.by !== "evoker").length === 2, JSON.stringify((await send("{ messages(first: 50) { nodes { by text } } }", false)).messages.nodes));
+
+  await send(`mutation { projects_putObjective(id: ${shed.id}, input: { project: ${p}, text: "A quick shed", limitCents: 1000, removed: true, starts: "once" }) { id } }`);
+  check("a removed objective has no chat any more", await until("it is closed", async () => !(await chat(shed.id))));
 },
 
 pause: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, worst, wait }) => {

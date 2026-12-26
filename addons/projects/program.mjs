@@ -8,7 +8,7 @@
 //   running work may still cost counts as spent. So together they stay within the limit.
 import { readFileSync } from "node:fs";
 import { all, ask, put, remove } from "./store.mjs";
-import { feature as featureAsk, plan as planAsk, review as reviewAsk, reviewers } from "./asks.mjs";
+import { feature as featureAsk, lead as leadAsk, plan as planAsk, review as reviewAsk, reviewers } from "./asks.mjs";
 import { next } from "./schedule.mjs";
 import { connect, forgetKey, makeRepository, unfinished } from "./places.mjs";
 
@@ -26,7 +26,7 @@ const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
 
 // ---- What there is
 
-let projects, objectives, tracks, starts, asks, notes, additions;
+let projects, objectives, tracks, starts, asks, notes, additions, threads;
 
 const load = () => {
   projects = all("projects_projects", "id name about atOnce paused removed unreviewed reviewer { id retired } lead { id retired } repository { id name } place { id owner name about state url problem triedAt }");
@@ -34,16 +34,51 @@ const load = () => {
   for (const o of objectives) o.project = projects.find((p) => p.id === o.project?.id) ?? null;
   starts = all("projects_starts", "id why key objective { id }").reverse();
   notes = all("projects_notes", "id kind text words from by at over project { id } pictures { id name }").reverse();
-  additions = all("projects_additions", "id text at by objective { id } heard { id answer }").reverse();
+  additions = all("projects_additions", "id text at by objective { id } heard { id answer endedAt }").reverse();
+  threads = all("threads", "id knows about { ... on projects_Objective { id } }");
   asks = all("projects_asks", "id repository { id url }");
-  tracks = all("projects_tracks", "id schedule nextAt objective { id } run { id } earlier { id key }");
+  tracks = all("projects_tracks", "id schedule nextAt objective { id } run { id } earlier { id key startedAt }");
   for (const t of tracks) if (t.run) t.run = ask(`query($id: ID!) { it: projects_run(id: $id) { ${RUN} } }`, { id: t.run.id }).it;
 };
 
 const trackOf = (objective) => tracks.find((t) => t.objective?.id === objective.id);
 // Its new repository is not there yet. Until it is, nothing starts, or the work would have nowhere to go.
 const waits = (project) => Boolean(project.place && !project.repository);
+const threadOf = (objective) => threads.find((t) => t.about?.id === objective.id);
 const live = (objective) => !objective.removed && objective.project && !objective.project.removed;
+
+// ---- The chat about an objective. Evoker shows it beside the page of the objective, and its lead answers there.
+
+const nameOf = (objective) => objective.text.split("\n")[0].slice(0, 80);
+const chatOf = (objective) => ask("query($id: ID!) { it: thread(id: $id) { messages(first: 40) { nodes { id by text fromChat } } } }", { id: threadOf(objective).id }).it.messages.nodes.reverse();
+const byPerson = (m) => m.by.startsWith("person:") || m.by.startsWith("program:");
+
+// What was said about it before it had one, or before Evoker had them.
+const earlierTalk = (objective) => {
+  const run = trackOf(objective)?.run;
+  const plain = [{ mine: true, text: objective.text, at: (trackOf(objective)?.earlier.at(-1) ?? run)?.startedAt ?? now() }];
+  if (run?.summary && run.endedAt) plain.push({ mine: false, text: run.summary, at: run.endedAt });
+  for (const a of said(objective)) {
+    plain.push({ mine: true, text: a.text, at: a.at });
+    if (a.heard?.answer) plain.push({ mine: false, text: a.heard.answer, at: a.heard.endedAt ?? a.at });
+  }
+  return plain.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-60);
+};
+
+// Opens it, or tells it how things stand now. With `fromChat`, it begins with what the person just said in the main chat.
+const openChat = (objective, fromChat = false) => {
+  const there = threadOf(objective);
+  const { project } = objective;
+  const run = trackOf(objective)?.run;
+  const knows = leadAsk({ project, objective, run, notes: notesOf(project), waits: waits(project), limit: run ? left(run, objective) : objective.limitCents });
+  if (there?.knows === knows) return;
+  const { it } = ask("mutation($input: OpenThread!) { it: openThread(input: $input) { id } }", { input: {
+    about: { type: "projects_Objective", id: objective.id }, title: nameOf(objective), page: `/objective/${objective.id}`,
+    agent: project.lead?.id ?? null, knows, ...(there ? {} : fromChat ? { fromChat } : { before: earlierTalk(objective) }),
+  } });
+  if (there) there.knows = knows; else threads.push({ id: it.id, knows, about: { id: objective.id } });
+};
+const tellChats = () => { for (const o of objectives.filter(live)) openChat(o); };
 
 // ---- One run: one time that an objective is worked on
 
@@ -80,7 +115,7 @@ const unheard = (objective) => said(objective).filter((a) => !a.heard);
 const startLead = (objective, run, limitCents) => {
   const { project } = objective;
   const first = run.leading.length === 0;
-  const about = { project, objective, run, limit: left(run, objective), notes: notesOf(project), said: said(objective) };
+  const about = { project, objective, run, limit: left(run, objective), notes: notesOf(project), said: said(objective), chat: chatOf(objective) };
   // One that comes back again and again is looked at with fresh eyes each time.
   const before = objective.starts === "once" ? trackOf(objective).earlier[0] : null;
   const lead = run.leading.at(-1) ??
@@ -96,6 +131,8 @@ const startLead = (objective, run, limitCents) => {
     agent: project.lead?.id ?? null,
     limitCents,
     continues: lead?.id ?? null,
+    thread: threadOf(objective).id,
+    says: true, // Its answer is the lead's in the chat about the objective.
     once: `run-${run.id}-lead-${run.leading.length + 1}`,
   });
   for (const a of unheard(objective)) put("Addition", a, { heard: work });
@@ -109,6 +146,7 @@ const startFeature = (objective, run, f, limitCents) => {
     may: objective.project.repository ? "CHANGE" : "READ",
     limitCents,
     continues: f.follows?.work?.id ?? null,
+    thread: threadOf(objective).id,
     once: `feature-${f.id}`,
   });
   put("Feature", f, { work });
@@ -226,6 +264,7 @@ const tidy = (objective) => {
     for (const r of [track.run, ...track.earlier]) if (r) removeRun(r.id);
   }
   for (const a of said(objective)) remove("Addition", a);
+  if (threadOf(objective)) ask("mutation($id: ID!) { closeThread(id: $id) }", { id: threadOf(objective).id });
   remove("Objective", objective);
   objectives = objectives.filter((o) => o !== objective);
   return true;
@@ -298,6 +337,7 @@ const tick = (wake) => {
     if (track.run?.state === "limit" && left(track.run, o) - kept(o) >= LEAST) put("Run", track.run, { state: "going", endedAt: null });
   }
 
+  tellChats(); // What starts belongs to the chat, so that has to be there first.
   for (const p of projects.filter((x) => !x.removed && !x.paused && !waits(x))) {
     let going = objectives.filter((o) => live(o) && o.project === p).map((o) => [o, trackOf(o).run]).filter(([, run]) => run);
     let free = Math.max(1, p.atOnce) - sum(going.map(([, run]) => active(run).length));
@@ -316,6 +356,8 @@ const tick = (wake) => {
       }
     }
   }
+
+  tellChats();
 
   for (const a of asks.filter((x) => x.told || !x.repository)) remove("Ask", a);
   asks = asks.filter((a) => !a.told && a.repository);
@@ -389,7 +431,12 @@ const whereSaid = (project, words) => {
   const its = objectives.filter((o) => o.project === project);
   const places = [[project.about, "in what the project is about"]];
   for (const o of its) {
-    const name = o.text.split("\n")[0].slice(0, 80);
+    const name = nameOf(o);
+    if (threadOf(o)) for (const m of chatOf(o).filter(byPerson)) {
+      places.push([m.text, `in the chat about “${name}”`]);
+      // An answer to a question comes with the question before it.
+      if (m.text.startsWith("> ")) places.push([m.text.split("\n\n").at(-1), `in the chat about “${name}”`]);
+    }
     places.push([o.text, `in the objective “${name}”`]);
     for (const a of said(o)) places.push([a.text, `later, about “${name}”`]);
     for (const w of trackOf(o)?.run ? works(trackOf(o).run) : []) {
@@ -418,28 +465,58 @@ const decide = (project, input) => {
   return `Noted as number ${n.id}. Everybody who begins something in this project from now on reads it.`;
 };
 
-const use = ({ ability, input, work }) => {
-  if (ability === "made") return handIn({ input, work });
-  if (ability === "tellLead") {
-    if (work) refuse("Only the chat can use this.");
-    const o = objectives.find((x) => x.id === String(input.objective));
-    if (!o || !live(o)) refuse("There is no such objective.");
-    if (!input.text.trim()) refuse("Say what the person said.");
-    additions.push(put("Addition", { objective: o, text: input.text.trim(), at: now(), by: "chat", heard: null }));
-    tick([]);
-    return `Told.${o.project.paused ? " The project is paused, so nothing starts before the person goes on with it." : " Its lead goes on from there."}`;
+const settle = (project, input) => {
+  const n = holds(project, ["open"]).find((x) => x.id === String(input.number));
+  if (!n) refuse(`Nothing that is still open has the number ${input.number}.`);
+  if (!input.why.trim()) refuse("Say why.");
+  put("Note", n, { over: `Settled: ${input.why.trim().slice(0, 400)}` });
+  return "Settled.";
+};
+
+// The person steers in the chat about an objective. What needs a plan goes to the lead that keeps the plan, in their words.
+const goOn = (o, input) => {
+  const words = [];
+  for (const m of chatOf(o).reverse()) {
+    if (byPerson(m)) words.unshift(m.text);
+    else if (m.by === "lead" && !m.fromChat) break;
   }
+  if (!words.length) refuse("The person said nothing new here.");
+  const text = [...words, input.note?.trim() && `(In the chat the lead adds: ${input.note.trim()})`].filter(Boolean).join("\n\n");
+  if (unheard(o).some((a) => a.text === text)) refuse("That is handed on already.");
+  additions.push(put("Addition", { objective: o, text, at: now(), by: "chat", heard: null }));
+  tick([]);
+  if (o.project.paused) return { say: "Kept. The project is paused, so nothing starts before the person goes on with it. Tell them.", did: "Kept for when the project goes on" };
+  if (trackOf(o)?.run?.state === "limit") return { say: "Kept, but the money of this objective is used up. It goes on when the person raises the limit, on the page beside this chat. Tell them.", did: "Kept until the limit is raised" };
+  return { say: "Handed on in their words. The plan is made anew with it, and what comes of it is said in this chat. Do not wait for it.", did: "Planning it now" };
+};
+
+const use = ({ ability, input, work, thread }) => {
+  if (ability === "made") return handIn({ input, work });
   if (ability === "newObjective") {
-    if (work) refuse("Only the chat can use this.");
+    if (work || thread) refuse("Only the main chat can use this.");
     const p = projects.find((x) => x.id === String(input.project) && !x.removed);
     if (!p) refuse("There is no such project.");
     if (!input.text.trim()) refuse("Say what should be reached.");
     const limitCents = 1000; // As the form for one has it. The person can change it there.
     const o = put("Objective", { project: p, text: input.text.trim(), limitCents, removed: false, starts: "once" });
     objectives.push(o);
+    openChat(o, true);
     tick([]);
-    return `Added as objective ${o.id}, with a limit of $${limitCents / 100}, which the person can change on the page of the project.${p.paused ? " The project is paused, so it starts when they go on with it." : ""}`;
+    return {
+      say: `Added as objective ${o.id}, with a limit of $${limitCents / 100}, which the person can change on its page. It has a chat of its own there, that begins with what they said here.${p.paused ? " The project is paused, so it starts when they go on with it." : ""}`,
+      did: `New objective “${nameOf(o)}”`, open: `/objective/${o.id}`,
+    };
   }
+  if (thread) {
+    const o = objectives.find((x) => x.id === thread.about.id);
+    if (!o || !live(o)) refuse("This objective is gone.");
+    if (ability === "goOn") return goOn(o, input);
+    if (ability === "decide") return { say: decide(o.project, input), did: "Noted under Decided" };
+    if (ability === "settle") return { say: settle(o.project, input), did: "Settled what was open" };
+    if (ability === "leaveOpen") return { say: `Noted as number ${note(o.project, { kind: "open", text: input.text, by: "lead" }).id}.`, did: "Noted under Still open" };
+    refuse("Not from this chat. Hand on what needs a plan with projects_goOn.");
+  }
+  if (ability === "goOn") refuse("Only the chat about an objective can use this.");
   if (ability === "leaveOpen") {
     const project = work && projectOf(work);
     if (!project) refuse("Only an agent of a project can use this.");
@@ -452,13 +529,7 @@ const use = ({ ability, input, work }) => {
   const { run } = track;
 
   if (ability === "decide") return decide(objective.project, input);
-  if (ability === "settle") {
-    const n = holds(objective.project, ["open"]).find((x) => x.id === String(input.number));
-    if (!n) refuse(`Nothing that is still open has the number ${input.number}.`);
-    if (!input.why.trim()) refuse("Say why.");
-    put("Note", n, { over: `Settled: ${input.why.trim().slice(0, 400)}` });
-    return "Settled.";
-  }
+  if (ability === "settle") return settle(objective.project, input);
   if (ability === "understood") {
     if (!input.text.trim()) refuse("Say what the objective means.");
     put("Run", run, { understood: input.text.trim() });
@@ -501,8 +572,11 @@ const use = ({ ability, input, work }) => {
 
 const told = JSON.parse(readFileSync(0, "utf8"));
 load();
-if (told.ability) console.log(use(told));
-else {
+if (told.ability) {
+  const said = use(told);
+  tellChats();
+  console.log(typeof said === "string" ? said : JSON.stringify(said));
+} else {
   tick(told.wake ?? []);
   outside();
 }

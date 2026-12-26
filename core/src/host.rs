@@ -420,10 +420,17 @@ impl Host {
             &add_on,
             &json!({ "ability": ability, "input": input, "work": work, "thread": thread }),
         )?;
-        Ok(serde_json::from_str(&said).unwrap_or(Used {
+        let mut used: Used = serde_json::from_str(&said).unwrap_or(Used {
             say: said,
             did: None,
-        }))
+            open: None,
+        });
+        // Never anywhere else than to its own pages.
+        used.open = used
+            .open
+            .filter(|page| page.starts_with('/'))
+            .map(|page| format!("/add-on/{}{page}", add_on.manifest.name));
+        Ok(used)
     }
 
     /// The abilities an agent has, as MCP tools.
@@ -562,6 +569,9 @@ pub struct Used {
     /// What the person sees under the answer in the chat, in a few words.
     #[serde(default)]
     pub did: Option<String>,
+    /// The page of the add-on where they see it.
+    #[serde(default)]
+    pub open: Option<String>,
 }
 
 /// A permission as a person reads it.

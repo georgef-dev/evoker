@@ -21,8 +21,8 @@ details[open] > summary .short { display: none !important; }
 form > .item:not([hidden]) ~ .item { border-top: 1px solid var(--line); }
 form > .panel-foot { border-top: 1px solid var(--line); }
 .group > [data-key] > .panel { margin-top: var(--space-3); }
-.item-more > .meta:not(:first-child) { margin-top: var(--space-5); }
-.item-more > .meta + .markdown { margin-top: var(--space-1); }
+:is(.item-more, .words) > .meta:not(:first-child) { margin-top: var(--space-5); }
+:is(.item-more, .words) > .meta + .markdown { margin-top: var(--space-1); }
 .group > .panel + .panel { margin-top: var(--space-4); }
 .group > .need-box + .need-box { margin-top: var(--space-4); }
 .said-line:not(.wrong, :has(.check, .wrong)) { height: 0; margin: 0 !important; overflow: hidden; }

@@ -682,6 +682,13 @@
   "fields": null
  },
  {
+  "kind": "SCALAR",
+  "name": "JSON",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": null
+ },
+ {
   "kind": "ENUM",
   "name": "May",
   "enumValues": [
@@ -775,6 +782,41 @@
      "ofType": {
       "kind": "SCALAR",
       "name": "Time",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "thread",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Thread",
+     "ofType": null
+    }
+   },
+   {
+    "name": "fromChat",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "did",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "JSON",
       "ofType": null
      }
     }
@@ -1200,6 +1242,96 @@
     }
    },
    {
+    "name": "openThread",
+    "args": [
+     {
+      "name": "input",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "INPUT_OBJECT",
+        "name": "OpenThread",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "OBJECT",
+      "name": "Thread",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "closeThread",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "tellWork",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     },
+     {
+      "name": "text",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "String",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "OBJECT",
+      "name": "Work",
+      "ofType": null
+     }
+    }
+   },
+   {
     "name": "say",
     "args": [
      {
@@ -1228,6 +1360,14 @@
          "ofType": null
         }
        }
+      }
+     },
+     {
+      "name": "thread",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
       }
      }
     ],
@@ -1268,6 +1408,90 @@
     }
    }
   ]
+ },
+ {
+  "kind": "INPUT_OBJECT",
+  "name": "OpenThread",
+  "enumValues": null,
+  "inputFields": [
+   {
+    "name": "about",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "INPUT_OBJECT",
+      "name": "ThingInput",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "title",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "page",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "agent",
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   },
+   {
+    "name": "knows",
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "fromChat",
+    "type": {
+     "kind": "SCALAR",
+     "name": "Boolean",
+     "ofType": null
+    }
+   },
+   {
+    "name": "before",
+    "type": {
+     "kind": "LIST",
+     "name": null,
+     "ofType": {
+      "kind": "NON_NULL",
+      "name": null,
+      "ofType": {
+       "kind": "INPUT_OBJECT",
+       "name": "SaidBefore",
+       "ofType": null
+      }
+     }
+    }
+   }
+  ],
+  "fields": null
  },
  {
   "kind": "OBJECT",
@@ -1818,6 +2042,54 @@
     }
    },
    {
+    "name": "thread",
+    "args": [
+     {
+      "name": "id",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "ID",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Thread",
+     "ofType": null
+    }
+   },
+   {
+    "name": "threads",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "ThreadPage",
+     "ofType": null
+    }
+   },
+   {
     "name": "work",
     "args": [
      {
@@ -1880,6 +2152,28 @@
        "ofType": null
       }
      }
+    }
+   },
+   {
+    "name": "threadAbout",
+    "args": [
+     {
+      "name": "about",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "INPUT_OBJECT",
+        "name": "ThingInput",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Thread",
+     "ofType": null
     }
    }
   ]
@@ -1991,6 +2285,24 @@
       "name": "Time",
       "ofType": null
      }
+    }
+   },
+   {
+    "name": "answeredAt",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Time",
+     "ofType": null
+    }
+   },
+   {
+    "name": "thread",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Thread",
+     "ofType": null
     }
    }
   ]
@@ -2197,6 +2509,50 @@
  },
  {
   "kind": "INPUT_OBJECT",
+  "name": "SaidBefore",
+  "enumValues": null,
+  "inputFields": [
+   {
+    "name": "mine",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "text",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "at",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Time",
+      "ofType": null
+     }
+    }
+   }
+  ],
+  "fields": null
+ },
+ {
+  "kind": "INPUT_OBJECT",
   "name": "StartWork",
   "enumValues": null,
   "inputFields": [
@@ -2279,6 +2635,22 @@
      "name": "ID",
      "ofType": null
     }
+   },
+   {
+    "name": "thread",
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   },
+   {
+    "name": "says",
+    "type": {
+     "kind": "SCALAR",
+     "name": "Boolean",
+     "ofType": null
+    }
    }
   ],
   "fields": null
@@ -2358,6 +2730,225 @@
    }
   ],
   "fields": null
+ },
+ {
+  "kind": "OBJECT",
+  "name": "Thread",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "title",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "about",
+    "args": [],
+    "type": {
+     "kind": "UNION",
+     "name": "Thing",
+     "ofType": null
+    }
+   },
+   {
+    "name": "page",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "agent",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Agent",
+     "ofType": null
+    }
+   },
+   {
+    "name": "knows",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "answering",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "messages",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "MessagePage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "work",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "WorkPage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "questions",
+    "args": [
+     {
+      "name": "first",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "after",
+      "type": {
+       "kind": "SCALAR",
+       "name": "ID",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "OBJECT",
+     "name": "QuestionPage",
+     "ofType": null
+    }
+   },
+   {
+    "name": "createdAt",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Time",
+      "ofType": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "kind": "OBJECT",
+  "name": "ThreadPage",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "nodes",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "LIST",
+      "name": null,
+      "ofType": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "OBJECT",
+        "name": "Thread"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "next",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
+   }
+  ]
  },
  {
   "kind": "SCALAR",
@@ -2681,6 +3272,28 @@
      "kind": "OBJECT",
      "name": "Work",
      "ofType": null
+    }
+   },
+   {
+    "name": "thread",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Thread",
+     "ofType": null
+    }
+   },
+   {
+    "name": "says",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
     }
    },
    {

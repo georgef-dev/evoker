@@ -11,6 +11,7 @@ contents of files go beside it: the API gives a private address to upload to or 
 | Thing | What it is |
 | --- | --- |
 | **Message** | Something said in the chat, by a person, the lead or a program |
+| **Thread** | A chat about one thing of an add-on, beside the page of that thing |
 | **Work** | Something being done: what was asked, its state, its limit, its cost. Work can have parts |
 | **Repository** | Something lasting that agents build or change: an app, a script, an add-on |
 | **Artifact** | Something a piece of work hands back: a report, a screenshot, a file |
@@ -63,6 +64,9 @@ type Mutation {
   say(text: String!): ID!
   startWork(input: StartWork!): Work!
   stopWork(id: ID!): Work!
+  tellWork(id: ID!, text: String!): Work!
+  openThread(input: OpenThread!): Thread!
+  closeThread(id: ID!): Boolean!
   newRepository(name: String!, about: String!): ID!
   setRule(about: ThingInput!, limitCents: Int, atOnce: Int): Boolean!
   wakeAt(name: String!, at: Time): Boolean!
@@ -159,6 +163,7 @@ reason you read when installing:
 | --- | --- |
 | `chat.read` | Read your chat |
 | `chat.speak` | Say things in the chat for you. What it says never counts as your yes |
+| `threads` | Have chats beside its pages, about its own things, where a lead answers you |
 | `work.read` | See all work, not only what it started |
 | `work.start` | Start work, reading or changing, up to a limit you accept |
 | `work.steer` | Stop work it did not start, or tell it something |

@@ -9,7 +9,8 @@ answer, or an add-on for Evoker. An add-on is only one of the things it can make
 ## You and the lead
 
 You talk to a lead in one chat. The lead does the work alone or hands parts to other agents, and
-chooses which agents and how many.
+chooses which agents and how many. Something an add-on looks after can have a chat of its own too, about
+only that. What you say about it in the one chat is passed on there, word for word.
 
 - You can steer as closely as you like: "use two agents", "show me before you go on". What you say
   goes before what the lead would choose.
@@ -111,7 +112,6 @@ It holds no code, so it can change how things look and nothing else.
 - **Ideas, Projects and Goals.** Evoker builds these as its first add-ons, without seeing the old
   code. We compare them with the old ones to learn how good Evoker is.
 - **Running the apps it builds.** Not yet.
-- **More than one chat.** Not yet.
 - **Stewards, charters, specs accepted by hand, and the older app.** Gone.
 
 ## How we build it

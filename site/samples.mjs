@@ -14,6 +14,7 @@ export const world = {
   Question: { 5: { work: 12, by: "Ada", text: "Is the bed dry or damp?", choices: ["Dry", "Damp"], needsYes: false, createdAt: day(11, "17:04") } },
   Proof: { 9: { work: 7, claim: "Wet paths are blue", how: "TESTS", held: true, evidence: "12 tests ran, and all passed.", createdAt: day(10, "08:18") } },
   FormalModel: { 2: { name: "Booking", rule: "One place is never given to two walkers", repository: 2, work: 7, inPlace: true, state: "HOLDS", states: 48210, seconds: 6, checkedAt: day(10, "08:17") } },
+  Thread: { 4: { title: "Ferns", page: "/add-on/notes/note/3", knows: "The note is about ferns for the shade.", answering: false, messages: [], work: [12], questions: [], createdAt: day(11, "17:00") } },
   Artifact: { 4: { work: 7, name: "map.png", bytes: 96110, createdAt: day(10, "08:18") } },
 };
 
@@ -27,14 +28,15 @@ export const asks = {
   Question: ["text choices needsYes answer\n    work { title }", "id text answer"],
   Proof: ["claim how held evidence\n    work { title }", "id claim held"],
   FormalModel: ["name rule state states\n    repository { name }", "id rule state"],
+  Thread: ["title page answering\n    messages(first: 20) {\n      nodes { by text }\n    }", "id title answering"],
   Artifact: ["name bytes createdAt\n    work { title }", "id name"],
 };
 
 /** What the reads give that are not of things. */
-export const others = { owners: [{ name: "ann", own: true }, { name: "a-company", own: false }] };
+export const others = { owners: [{ name: "ann", own: true }, { name: "a-company", own: false }], threadAbout: { id: "4", title: "Ferns" } };
 
 /** What the examples of changing give: the work as it then is, or a plain value. */
 export const results = {
-  startWork: { id: "15", state: "WAITING", limitCents: 2500 }, stopWork: { state: "STOPPED" }, release: { state: "DONE" }, sendBack: { state: "WAITING" },
+  startWork: { id: "15", state: "WAITING", limitCents: 2500 }, stopWork: { state: "STOPPED" }, release: { state: "DONE" }, sendBack: { state: "WAITING" }, openThread: { id: "4" }, closeThread: true, tellWork: { state: "WORKING" },
   newRepository: "3", putOnGithub: true, say: "32", setRule: true, wakeAt: true, notify: true,
 };

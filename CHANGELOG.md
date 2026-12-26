@@ -5,6 +5,11 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 
 ## Next
 
+- **Talk to the lead of an objective.** Each objective in Projects has a page of its own now, with a chat beside it. Ask how it goes, change your mind, or decide something, also while agents work. Under each answer you see what came of it.
+- **Say it anywhere.** What you say about an objective in the main chat is put into the chat of that objective, in your own words, and stays there. The main chat tells you where it went.
+- **Agents listen while they work.** Something you add reaches an agent between two steps. It goes on with what it has, and does not begin again.
+- **For add-ons:** a chat about anything they store, with `openThread`, and `tellWork` to tell an agent something while it works. Projects 0.7 uses both, and asks you for the right to have chats when you update it.
+
 ### Fixes
 
 - Your answer is always heard. When you answered before an agent had ended its turn, it could finish without it. What you answer to a question the lead asked in the chat reaches the lead as well.

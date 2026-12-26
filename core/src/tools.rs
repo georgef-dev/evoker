@@ -406,7 +406,7 @@ impl Desk {
                 )?;
                 store.give_files(id, &files)?;
                 if self.work.is_none() {
-                    store.did(self.turn, &format!("Started “{}”", needed("title")?))?;
+                    store.did(self.turn, &format!("Started “{}”", needed("title")?), None)?;
                 }
                 Ok(format!("Started as work {id}."))
             }
@@ -632,7 +632,10 @@ impl Desk {
                     .host
                     .use_ability(self.work, self.thread, other, &call.with)?;
                 if let Some(did) = used.did.filter(|_| self.work.is_none()) {
-                    self.host.api.store().did(self.turn, &did)?;
+                    self.host
+                        .api
+                        .store()
+                        .did(self.turn, &did, used.open.as_deref())?;
                 }
                 Ok(used.say)
             }

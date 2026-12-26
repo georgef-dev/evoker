@@ -118,8 +118,17 @@ async fn ability(
 ) -> Response {
     let id = |name: &str| query.get(name).and_then(|id| id.parse().ok());
     let (work, thread) = (id("work"), id("thread"));
-    let done =
-        tokio::task::spawn_blocking(move || host.use_ability(work, thread, &tool, &input)).await;
+    let done = tokio::task::spawn_blocking(move || {
+        let used = host.use_ability(work, thread, &tool, &input)?;
+        if let Some(did) = used.did.as_deref().filter(|_| work.is_none()) {
+            let mut store = host.api.store();
+            if let Some(turn) = store.answering(thread)? {
+                store.did(turn, did, used.open.as_deref())?;
+            }
+        }
+        Ok::<_, crate::error::Error>(used)
+    })
+    .await;
     match done {
         Ok(Ok(used)) => used.say.into_response(),
         Ok(Err(error)) => (

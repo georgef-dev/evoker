@@ -30,7 +30,7 @@ header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: f
 .card-chat { padding: 0; overflow: hidden; }
 .chat { display: flex; flex-direction: column; height: 100%; }
 .chat-list { flex: 1; min-height: 0; padding: var(--space-4); overflow: auto; }
-.said + .said, .going, .need-box { margin-top: var(--space-5); }
+.said + .said, .going + .said, .going, .need-box { margin-top: var(--space-5); }
 .said .meta { margin-bottom: var(--space-1); }
 .said.mine { width: fit-content; max-width: 88%; margin-left: auto; padding: var(--space-3) var(--space-4); border-radius: var(--radius-l); background: var(--raised); }
 .did { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
@@ -48,7 +48,8 @@ header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: f
   .beside.on-chat > .beside-page, .beside.on-page > .beside-chat { display: none; }
   .beside-page { flex: 1; min-height: 0; }
   .beside-chat { display: flex; flex: 1; flex-direction: column; margin: 0; border-width: 1px 0 0; border-radius: 0; }
-  .beside-title { display: block; flex: none; padding: var(--space-3) var(--space-4) 0; font-weight: 650; }
+  .beside-title { display: block; flex: none; padding: var(--space-2) var(--space-4) var(--space-3); border-bottom: 1px solid var(--line); }
+  .beside-title h1 { display: -webkit-box; overflow: hidden; margin: 0; font-size: var(--text-l); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .beside-chat > .chat { flex: 1; min-height: 0; height: auto; }
 }
 .plain { white-space: pre-wrap; }

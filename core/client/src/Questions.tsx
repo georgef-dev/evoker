@@ -17,8 +17,10 @@ interface Asking {
   find: () => void;
   /** Said by each that is on the page itself, and whether it is in sight there. */
   here: (id: string, sight: boolean | undefined) => void;
+  /** Said by a page with a chat beside it: a card in the corner would lie over where the person writes. */
+  quiet: (on: boolean) => void;
 }
-const Context = createContext<Asking>({ open: undefined, marked: 0, find: () => undefined, here: () => undefined });
+const Context = createContext<Asking>({ open: undefined, marked: 0, find: () => undefined, here: () => undefined, quiet: () => undefined });
 export const useAsking = () => useContext(Context);
 
 const LATER = "questions/later";
@@ -28,6 +30,7 @@ export function AskingAround({ at, children }: { at: string; children: Component
   const data = useAsk<{ questions: { nodes: Question[] } }>("{ questions(first: 50) { nodes { id text choices answer work { id } thread { id title page } } } }");
   const open = data?.questions.nodes.filter(({ answer }) => answer === null);
   const [later, setLater] = useState<string[]>(() => JSON.parse(localStorage.getItem(LATER) ?? "[]"));
+  const [isQuiet, quiet] = useState(false);
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const putOff = (ids: string[]) => {
     localStorage.setItem(LATER, JSON.stringify(ids));
@@ -43,15 +46,18 @@ export function AskingAround({ at, children }: { at: string; children: Component
     document.title = count ? `(${count}) Evoker` : "Evoker";
   }, [count]);
   const all = at === "#/questions";
-  const card = all ? undefined : open?.find(({ id }) => shown[id] === undefined && !later.includes(id));
+  const card = all || isQuiet ? undefined : open?.find(({ id }) => shown[id] === undefined && !later.includes(id));
   const marked = all || card || open?.every(({ id }) => shown[id]) ? 0 : count;
   const find = () => {
     const near = open?.find(({ id }) => shown[id] === false);
-    if (near) document.querySelector(`[data-question="${near.id}"]`)?.scrollIntoView({ block: "center" });
+    if (near) {
+      dispatchEvent(new Event("to-chat")); // On a phone, it may be on the other tab.
+      requestAnimationFrame(() => document.querySelector(`[data-question="${near.id}"]`)?.scrollIntoView({ block: "center" }));
+    } else if (isQuiet) location.hash = "#/questions";
     else putOff([]);
   };
   return (
-    <Context.Provider value={{ open, marked, find, here }}>
+    <Context.Provider value={{ open, marked, find, here, quiet }}>
       {children}
       <div aria-live="polite">
         {card && <Corner key={card.id} question={card} more={count - 1} later={() => putOff(open!.map(({ id }) => id))} />}

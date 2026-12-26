@@ -5,8 +5,9 @@ export const types = {
   Work: ["Something being done: what was asked, how it stands, what it may cost and did cost. Work can have parts.", "work.read"],
   Repository: ["Something lasting that agents build or change: an app, a script, an add-on.", "repositories.read"],
   Owner: ["Under whom a repository can be made on GitHub: the person’s own account, or an organisation.", "repositories.make"],
-  Message: ["Something said in the chat, by a person, the lead, an add-on or Evoker itself.", "chat.read"],
-  File: ["A file or picture somebody gave with a message.", "chat.read"],
+  Thread: ["A chat about one of your things. Evoker shows it beside the page of that thing, and a lead answers the person there.", "threads or chat.read"],
+  Message: ["Something said in the chat, by a person, the lead, an add-on or Evoker itself.", "chat.read, or threads for those in your own threads"],
+  File: ["A file or picture somebody gave with a message.", "chat.read, or threads for those in your own threads"],
   Agent: ["Somebody with a name who uses a model.", "agents.read"],
   Question: ["Something that waits for a person.", "work.read"],
   Proof: ["What is claimed about work, how it was checked, and whether it held. “Not checked” is a result too.", "work.read"],
@@ -14,6 +15,8 @@ export const types = {
   Artifact: ["A file that a piece of work hands back, such as a report or a screenshot.", "work.read"],
   Event: ["Something that happened.", null],
   StartWork: ["What startWork takes.", null],
+  OpenThread: ["What openThread takes.", null],
+  SaidBefore: ["Something that was said before there was a thread.", null],
   ThingInput: ["Points to one thing of any type, such as { type: \"notes_Note\", id: 3 }.", null],
   WorkState: ["How work stands.", null],
   May: ["What work may do.", null],
@@ -31,6 +34,7 @@ export const fields = {
     proof: "What was checked about it.", artifacts: "The files it handed back.", questions: "What it asked a person.",
     createdAt: "", startedAt: "", endedAt: "", link: "Its pull request, if it has one.",
     reviews: "The work this one reviews, if it is a review.", continues: "Earlier work this carries on, done by the same agent.",
+    thread: "The thread it belongs to.", says: "Whether its answer is said in that thread.",
     waitsFor: "While HELD: REVIEW, or RELEASE by the add-on whose rule holds it.",
   },
   Repository: {
@@ -39,7 +43,12 @@ export const fields = {
     problem: "Why it could not be reached, last time.", work: "All work in it.",
   },
   Owner: { name: "Its name on GitHub. Give this as “owner” to newRepository.", own: "Whether it is the person’s own account." },
-  Message: { id: "", by: "Who said it.", text: "In Markdown.", files: "What was given with it.", createdAt: "" },
+  Message: { id: "", by: "Who said it.", text: "In Markdown.", files: "What was given with it.", createdAt: "", thread: "The thread it is in. Empty for the main chat.", fromChat: "Whether it was said in the main chat, and passed on.", did: "What came of it, as a list of { text, open }, where open is a page." },
+  Thread: {
+    id: "", title: "What it is called.", about: "The thing it is about.", page: "Where the person sees it.", agent: "Who answers. Empty for whoever leads the main chat.",
+    knows: "What whoever answers is told, by you.", answering: "Whether the person said something that has no answer yet.", messages: "What was said in it.", work: "The work that belongs to it.",
+    questions: "What the person is asked in it.", createdAt: "",
+  },
   File: { id: "", message: "The message it came with.", name: "", bytes: "", createdAt: "" },
   Agent: {
     id: "", name: "", runtime: "The program that runs it: claude, codex or pi.", connector: "What offers its model.",
@@ -50,7 +59,7 @@ export const fields = {
   Question: {
     id: "", work: "The work that asks.", by: "Who asks.", text: "", choices: "Answers to pick from.",
     needsYes: "Whether something happens on a yes, such as installing. Only a person can give it, on Evoker’s own screens.",
-    answer: "Empty while it waits.", createdAt: "",
+    answer: "Empty while it waits.", createdAt: "", answeredAt: "When the person did.", thread: "The thread it is asked in.",
   },
   Proof: { id: "", work: "", claim: "What is said to be so.", how: "How it was checked.", held: "Whether it held. Empty when it was not checked.", evidence: "What was run or read, and what came out.", createdAt: "" },
   FormalModel: {
@@ -65,7 +74,14 @@ export const fields = {
     agent: "Who does it. Leave it out for whoever is free.", ask: "All the agent needs to know. It sees nothing else.",
     continues: "Earlier work of yours that this carries on. The same agent does it, and remembers, unless so much time went by that beginning anew is better.", may: "READ, or CHANGE, which needs a repository.", limitCents: "The most it may cost. The person’s own limit always holds.",
     repository: "What it is done in.", about: "One of your things, so that you find the work again and rules apply to it.",
+    thread: "The thread of yours it belongs to. The person sees it there, and can have it told something or stopped.", says: "Whether what it answers is said in that thread, as its lead.",
   },
+  OpenThread: {
+    about: "The thing of yours it is about. A thing has one thread, so doing this again changes that one.", title: "What it is called.", page: "The path of your page about it.", agent: "Who answers. Leave it out for whoever leads the main chat.",
+    knows: "All that whoever answers must know: how it stands, and which of your abilities to use for what. Give it again when it changes.", fromChat: "Whether it begins with what the person just said in the main chat. For an ability the lead uses there.",
+    before: "What was said about it before. Only a new thread takes it.",
+  },
+  SaidBefore: { mine: "Whether the person said it. Otherwise it is the lead’s.", text: "", at: "When." },
   ThingInput: { type: "The name of its type.", id: "" },
 };
 
@@ -81,12 +97,13 @@ export const values = {
 };
 
 export const reads = {
-  work: "allWork", repository: "repositories", message: "messages", file: "files",
+  work: "allWork", repository: "repositories", message: "messages", thread: "threads", file: "files",
   agent: "agents", question: "questions", proof: "allProof", artifact: "artifacts", formalModel: "formalModels",
 };
 
 /** Reads that are not of a thing by its id, nor of a page. */
 export const others = {
+  threadAbout: ["Thread", "Finds the thread about one of your things.", "Empty when it has none, or it was closed."],
   owners: ["Owner", "Lists under whom a repository can be made on GitHub: the person’s own account first, then their organisations.", "Empty when the person did not sign in to GitHub, which they do in Evoker’s Settings. An organisation can be missing when their sign-in may not list it."],
 };
 
@@ -132,11 +149,21 @@ export const changes = {
   sendBack: ["Sends held work back to its agent, with what to do.", "work.steer, or nothing for work you started", `mutation { sendBack(id: 7, why: "The title is gone") { state } }`],
   wakeAt: ["Wakes your program at a time. Set the next one for something that repeats, or leave the time out to forget it.", "nothing", `mutation { wakeAt(name: "every-morning", at: "2027-01-31T08:00:00Z") }`],
   say: ["Says something in the chat, in your add-on’s name.", "chat.speak", `mutation { say(text: "The fern wants water.") }`],
+  openThread: ["Opens a chat about one of your things, or changes what whoever answers there knows.", "threads", `mutation {
+  openThread(input: {
+    about: { type: "notes_Note", id: 3 }
+    title: "Ferns"
+    page: "/note/3"
+    knows: "The note is about ferns for the shade."
+  }) { id }
+}`],
+  closeThread: ["Closes a thread. What was said in it is kept, and opening it again brings it back.", "threads", `mutation { closeThread(id: 4) }`],
+  tellWork: ["Tells the agent of work something more. It hears it between two steps, or when it goes on, and keeps what it has done.", "work.steer, or nothing for work you started", `mutation { tellWork(id: 14, text: "In minutes, not in hours") { state } }`],
   notify: ["Tells the devices the person chose, while Evoker is not open in front of them. Gives false when none takes it.", "notify", `mutation { notify(title: "Rain at five", text: "Take a coat", open: "/today") }`],
 };
 
 export const permissions = {
-  "chat.read": "Read the chat", "chat.speak": "Say things in the chat", "work.read": "See all work. What you started you always see",
+  "chat.read": "Read the chat", "chat.speak": "Say things in the chat", threads: "Have chats beside its pages, where its lead answers", "work.read": "See all work. What you started you always see",
   "work.start": "Start work that may READ, or also CHANGE", "work.steer": "Stop work you did not start",
   "repositories.read": "See the repositories", "repositories.make": "Make new private repositories on the person’s GitHub, under the owner they chose",
   "agents.read": "See the agents, and choose who does your work",
@@ -145,7 +172,7 @@ export const permissions = {
 };
 
 export const events = {
-  "message.said": "Somebody said something in the chat.", "work.waiting": "Work was made, or waits again.", "work.started": "An agent began.",
+  "message.said": "Somebody said something in the chat, or in a thread.", "thread.changed": "A thread was opened, changed or closed.", "work.told": "Its agent is told something more.", "work.waiting": "Work was made, or waits again.", "work.started": "An agent began.",
   "work.asking": "It asks the person something.", "work.held": "Its change waits to go in.", "work.done": "It is done.", "work.failed": "It could not be done.",
   "work.stopped": "Somebody stopped it.", "question.asked": "Something waits for the person.", "question.answered": "The person answered.",
   "repository.changed": "Something new went in.", "model.checked": "A formal model was found, or its check began or ended.", "agent.changed": "An agent was added or changed.", "row.changed": "One of your own things changed.",
@@ -165,17 +192,20 @@ export const args = {
   release: { id: "The held work." },
   sendBack: { id: "The held work.", why: "What to do. The agent reads it." },
   wakeAt: { name: "Your name for it. The program gets it back.", at: "When. Leave it out to forget it." },
-  say: { text: "In Markdown.", files: "Only in place of the chat: files the person chose." },
+  say: { text: "In Markdown.", files: "Only in place of the chat: files the person chose.", thread: "Only on Evoker’s own screens: the thread the person speaks in." },
+  openThread: { input: "What it is about, and who answers." },
+  closeThread: { id: "One of yours." },
+  tellWork: { id: "Work that is not done.", text: "What to take in. It goes before what was asked, where the two differ." },
   notify: { title: "The first line.", text: "More, if there is more.", open: "The path of one of your pages." },
 };
 
 /** What comes back from the changes that do not give the work. */
 export const gives = {
   newRepository: ["Repository", "The id of the new repository."], say: ["Message", "The id of the message."],
-  putOnGithub: [null, "Always true: the person was asked. The repository has a url once they said yes."], setRule: [null, "Always true."], wakeAt: [null, "Always true."], notify: [null, "Whether a device takes it."],
+  putOnGithub: [null, "Always true: the person was asked. The repository has a url once they said yes."], setRule: [null, "Always true."], wakeAt: [null, "Always true."], closeThread: [null, "Always true."], notify: [null, "Whether a device takes it."],
 };
 
 export const scalars = {
   ID: "Text, such as \"12\". Numbers are taken too.", String: "Text.", Int: "A whole number. Money is a whole number of cents, in fields that end in Cents.",
-  Float: "A number.", Boolean: "true or false.", Time: "A moment, such as \"2027-01-31T08:00:00Z\".",
+  Float: "A number.", Boolean: "true or false.", JSON: "Any value, as JSON has it.", Time: "A moment, such as \"2027-01-31T08:00:00Z\".",
 };
