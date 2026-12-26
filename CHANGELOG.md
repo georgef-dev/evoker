@@ -3,7 +3,9 @@
 The website shows this at https://evoker.run/changelog.html, and each release has its own part of it. Write what a
 person notices, in plain words. What is under "Next" is shown nowhere until it gets a version and a date.
 
-## Next
+## 0.1.3 (2026-12-25)
+
+Projects that keep one lead and remember what you decided, more ways to sign in, and pages of your own.
 
 - **More ways to sign in.** Add a passkey, and your face, finger or security key signs you in. Or set a password. The link still works, and always lets you back in.
 - **Pages of your own.** Add as many blank pages as you like, each with its own name and cards. One menu has them and the pages of add-ons, in the order you choose. On a phone it opens from the name of the page.
