@@ -390,12 +390,18 @@ fn of_chat(tx: &Transaction, thread: Option<i64>, work: i64) -> Result<()> {
 }
 
 fn did(tx: &Transaction, turn: i64, text: &str, thread: Option<i64>) -> Result<()> {
+    let open: Option<String> = thread
+        .map(|id| {
+            tx.query_row(
+                "SELECT '/add-on/' || substr(by, 8) || page FROM threads WHERE id = ?",
+                [id],
+                |row| row.get(0),
+            )
+        })
+        .transpose()?;
     tx.execute(
         "UPDATE turns SET did = json_insert(did, '$[#]', json(?)) WHERE id = ?",
-        params![
-            json!({ "text": text, "thread": thread.map(|id| id.to_string()) }).to_string(),
-            turn
-        ],
+        params![json!({ "text": text, "open": open }).to_string(), turn],
     )?;
     Ok(())
 }

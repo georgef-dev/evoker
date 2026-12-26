@@ -8,7 +8,7 @@ import { Markdown } from "./Markdown";
 import { Do } from "./parts";
 import { Back } from "./trail";
 
-interface Question { id: string; text: string; choices: string[]; answer: string | null; work: { id: string } | null }
+interface Question { id: string; text: string; choices: string[]; answer: string | null; work: { id: string } | null; thread: { id: string; title: string; page: string } | null }
 interface Asking {
   open: Question[] | undefined;
   /** How many the mark at the top speaks of: none while they are in sight anyway. */
@@ -25,7 +25,7 @@ const LATER = "questions/later";
 
 /** Around every screen. Newest first, as a new question is the one that was not seen yet. */
 export function AskingAround({ at, children }: { at: string; children: ComponentChildren }) {
-  const data = useAsk<{ questions: { nodes: Question[] } }>("{ questions(first: 50) { nodes { id text choices answer work { id } } } }");
+  const data = useAsk<{ questions: { nodes: Question[] } }>("{ questions(first: 50) { nodes { id text choices answer work { id } thread { id title page } } } }");
   const open = data?.questions.nodes.filter(({ answer }) => answer === null);
   const [later, setLater] = useState<string[]>(() => JSON.parse(localStorage.getItem(LATER) ?? "[]"));
   const [shown, setShown] = useState<Record<string, boolean>>({});
@@ -70,7 +70,7 @@ function Corner({ question, more, later }: { question: Question; more: number; l
   return (
     <section class="corner" aria-label="A question for you" inert={still}>
       <div class="corner-head">
-        <span class="dot need" /><h2>{question.work ? `Work ${question.work.id} asks` : "A question for you"}</h2>
+        <span class="dot need" /><h2>{question.thread ? question.thread.title : question.work ? `Work ${question.work.id} asks` : "A question for you"}</h2>
         <button type="button" class="text-control" onClick={later}>Later</button>
       </div>
       <Answer question={question} />
@@ -79,16 +79,16 @@ function Corner({ question, more, later }: { question: Question; more: number; l
   );
 }
 
-/** All of them, as a part of a page. */
-export function Questions() {
+/** All of them, as a part of a page, or those of one thread. */
+export function Questions({ thread: only }: { thread?: string }) {
   const { open } = useAsking();
-  return <>{open?.map((question) => <Asked key={question.id} question={question} />)}</>;
+  return <>{open?.filter(({ thread }) => !only || thread?.id === only).map((question) => <Asked key={question.id} question={question} within={!!only} />)}</>;
 }
 
-function Asked({ question }: { question: Question }) {
+function Asked({ question, within }: { question: Question; within: boolean }) {
   const { here } = useAsking();
   const box = useRef<HTMLElement>(null);
-  const { id, work } = question;
+  const { id, work, thread } = question;
   useLayoutEffect(() => {
     here(id, false);
     const observer = new IntersectionObserver((seen) => {
@@ -103,7 +103,7 @@ function Asked({ question }: { question: Question }) {
   }, [id]);
   return (
     <section class="need-box" aria-label="A question for you" data-question={id} ref={box}>
-      {work && <p class="meta">Work {work.id} asks</p>}
+      {within ? <p class="meta">You are asked</p> : thread ? <p class="meta"><a href={`#${thread.page}`}>{thread.title}</a></p> : work && <p class="meta">Work {work.id} asks</p>}
       <Answer question={question} />
     </section>
   );

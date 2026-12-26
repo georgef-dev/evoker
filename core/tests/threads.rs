@@ -87,7 +87,7 @@ fn what_is_said_in_the_chat_about_a_thing_is_in_its_thread_word_for_word() {
     assert_eq!(chat.len(), 2);
     assert_eq!(
         chat[1]["did"],
-        json!([{ "text": "Passed on to “Note 1”", "thread": thread.to_string() }])
+        json!([{ "text": "Passed on to “Note 1”", "open": "/add-on/notes/note/1" }])
     );
 
     // The one who leads the thread hears their words, and answers there.

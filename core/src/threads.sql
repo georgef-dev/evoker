@@ -23,7 +23,7 @@ ALTER TABLE messages ADD COLUMN thread INTEGER REFERENCES threads(id);
 -- What the person said in the chat, passed on into a thread word for word. Its files are those of the first.
 ALTER TABLE messages ADD COLUMN copy_of INTEGER REFERENCES messages(id);
 ALTER TABLE messages ADD COLUMN from_chat INTEGER NOT NULL DEFAULT 0;
--- What came of what the person said: [{ text, thread }].
+-- What came of what the person said: [{ text, open }], where `open` is a page.
 ALTER TABLE messages ADD COLUMN did TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE turns ADD COLUMN thread INTEGER REFERENCES threads(id);
 ALTER TABLE turns ADD COLUMN did TEXT NOT NULL DEFAULT '[]';

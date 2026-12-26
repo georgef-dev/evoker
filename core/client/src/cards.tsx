@@ -1,146 +1,15 @@
 // The core's own cards.
 import type { ComponentChildren } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { type AddOn, ask, changed, type Me, own, useAsk } from "./api";
-import { Files, type Given, Going, Made, useFiles } from "./Files";
+import { Chat } from "./Chat";
+import { Files } from "./Files";
 import { Frame } from "./Frame";
 import { Instead, standsIn } from "./Instead";
 import { Markdown } from "./Markdown";
 import { Do, money, when } from "./parts";
-import { Questions } from "./Questions";
 import { Repositories } from "./Repositories";
-
-interface Work {
-  id: string; title: string; ask: string; state: string; spentCents: number; limitCents: number; createdAt: string;
-  answer: string | null; agent: { name: string } | null; repository: { id: string; name: string } | null; partOf: { id: string } | null;
-  waitsFor: string | null; link: string | null;
-}
-const WORK = "id title ask state spentCents limitCents createdAt answer agent { name } repository { id name } partOf { id } waitsFor link";
-/** How it stands, in words. */
-const state = (work: Work) => (work.waitsFor === "REVIEW" ? "Being reviewed" : work.waitsFor === "RELEASE" ? "Waits for a word" : states[work.state]);
-const OPEN = ["WAITING", "WORKING", "ASKING", "HELD"];
-const states: Record<string, string> = {
-  WAITING: "Waiting", WORKING: "Working", ASKING: "Asks you", HELD: "Going in", DONE: "Done", FAILED: "Failed", STOPPED: "Stopped",
-};
-
-interface Message { id: string; by: string; text: string; createdAt: string; files: { nodes: Given[] } }
-
-function Chat({ me }: { me: Me }) {
-  const data = useAsk<{ messages: { nodes: Message[] }; allWork: { nodes: Work[] } }>(
-    `{ messages(first: 60) { nodes { id by text createdAt files(first: 10) { nodes { id name } } } } allWork(first: 20) { nodes { ${WORK} } } }`);
-  const messages = [...(data?.messages.nodes ?? [])].reverse();
-  const last = messages.at(-1);
-  const waits = last?.by.startsWith("person:");
-  const running = data?.allWork.nodes.filter(({ state, partOf }) => OPEN.includes(state) && !partOf) ?? [];
-  const list = useRef<HTMLDivElement>(null);
-  const low = useRef(true);
-  // Whatever comes at the end is seen, also a question, unless the person reads further up.
-  useLayoutEffect(() => {
-    const at = list.current!;
-    const observer = new ResizeObserver(() => {
-      if (low.current) at.scrollTop = at.scrollHeight;
-    });
-    observer.observe(at);
-    observer.observe(at.firstElementChild!);
-    return () => observer.disconnect();
-  }, []);
-  const agents = useAsk<{ agents: { nodes: { id: string }[] } }>("{ agents(first: 1) { nodes { id } } }");
-  const [text, setText] = useState(() => sessionStorage.getItem("draft") ?? "");
-  const [why, setWhy] = useState("");
-  useEffect(() => sessionStorage.setItem("draft", text), [text]);
-  const { files, add, drop, put, busy } = useFiles();
-  const chooser = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-  const ready = !busy && files.every(({ why }) => !why) && (!!text.trim() || !!files.length);
-  const say = async () => {
-    if (!ready) return;
-    const said = text;
-    const sent = files;
-    setText("");
-    put([]);
-    setWhy("");
-    low.current = true;
-    await ask("mutation ($text: String!, $files: [ID!]!) { say(text: $text, files: $files) }", { text: said, files: sent.map(({ id }) => id) }).then(changed, () => {
-      setText(said);
-      put(sent);
-      setWhy("That was not sent. Try again.");
-    });
-  };
-  return (
-    <div class={over ? "chat over" : "chat"}
-      onDragOver={(event) => {
-        if (!event.dataTransfer?.types.includes("Files")) return;
-        event.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={(event) => event.currentTarget.contains(event.relatedTarget as Node | null) || setOver(false)}
-      onDrop={(event) => {
-        setOver(false);
-        if (!event.dataTransfer?.files.length) return;
-        event.preventDefault();
-        add(event.dataTransfer.files);
-      }}>
-      <div class="chat-list" ref={list} tabIndex={0} role="log" aria-label="Chat" onScroll={({ currentTarget: at }) => {
-        low.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40;
-      }}>
-        <div>
-        {agents?.agents.nodes.length === 0 ? (
-          <div class="need-box"><p>Nobody works for you yet. Add an agent, and then say what you want made.</p>
-            <div class="buttons"><a class="button solid" href="#/agents">Choose who works</a></div></div>
-        ) : data && !messages.length && <p class="lede">Say what you want made. An app, a change to something you have, or just a question.</p>}
-        {messages.map(({ id, by, text, createdAt, files }) => {
-          const mine = by.startsWith("person:");
-          return (
-            <article key={id} class={mine ? "said mine" : "said"}>
-              <p class="meta">{mine ? "You" : by.startsWith("work:") ? `Work ${by.slice(5)}` : by === "lead" ? "Lead" : by === "evoker" ? "Evoker" : by.replace("add-on:", "")} · {when(createdAt)}</p>
-              {mine ? text && <p class="plain">{text}</p> : <Markdown text={text} />}
-              <Files of={[...files.nodes].reverse()} from="files" />
-              {by.startsWith("work:") && <Made work={by.slice(5)} />}
-            </article>
-          );
-        })}
-        {running.map((work) => (
-          <p key={work.id} class="meta going"><span class={work.state === "WORKING" ? "dot live" : "dot"} />
-            {state(work)}: {work.title} · {money(work.spentCents)}</p>
-        ))}
-        {me.waits && running.some(({ state }) => state === "WAITING") && (
-          <p class="meta going"><span class="dot need" />Work waits, as you set it: {me.waits === "day" ? <>{money(me.settings["limit.day"] as number)} in 24 hours is reached. <a href="#/settings">Change that</a></>
-            : <>what is left of your week is yours. <a href="#/agents">Change that</a></>}</p>
-        )}
-        {waits && <p class="meta going"><span class="dot live" />Answering…</p>}
-        <Questions />
-        </div>
-      </div>
-      {why && <p class="wrong" role="alert">{why}</p>}
-      <Going files={files} drop={drop} />
-      <form class="chat-box" onSubmit={(event) => {
-        event.preventDefault();
-        void say();
-      }}>
-        <input ref={chooser} type="file" multiple hidden aria-label="Files to send" onChange={({ currentTarget: at }) => {
-          add([...at.files ?? []]);
-          at.value = "";
-        }} />
-        <button type="button" class="icon" aria-label="Add files or pictures" title="Add files or pictures" onClick={() => chooser.current!.click()}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5 12.4 19a4.8 4.8 0 0 1-6.8-6.8L13.4 4.4a3.2 3.2 0 0 1 4.5 4.5l-7.7 7.7a1.6 1.6 0 0 1-2.3-2.3l7-7" /></svg>
-        </button>
-        <textarea rows={1} value={text} placeholder="Say what you want" onPaste={(event) => {
-          if (!event.clipboardData?.files.length) return;
-          event.preventDefault();
-          add(event.clipboardData.files);
-        }} aria-label="Your message"
-          onInput={(event) => setText(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            // On a phone, Enter makes a new line.
-            if (event.key !== "Enter" || event.shiftKey || event.isComposing || matchMedia("(pointer: coarse)").matches) return;
-            event.preventDefault();
-            void say();
-          }} />
-        <button class="button solid" disabled={!ready}>Send</button>
-      </form>
-    </div>
-  );
-}
+import { OPEN, state, WORK, type Work } from "./work";
 
 function WorkCard() {
   const data = useAsk<{ allWork: { nodes: Work[] } }>(`{ allWork(first: 60) { nodes { ${WORK} } } }`);

@@ -4,6 +4,7 @@ import { listen, type Me, me as readMe, onChange, own, SignedOut } from "./api";
 import { Canvas } from "./Canvas";
 import { Agents } from "./Agents";
 import { Bar } from "./Bar";
+import { Beside } from "./Beside";
 import { Frame, pageOf } from "./Frame";
 import { type Stands, standsIn } from "./Instead";
 import { ModelsPage } from "./Models";
@@ -87,7 +88,8 @@ function Screen({ me, renew, there, at }: { me: Me; renew: () => Promise<void>; 
     return (
       <main class="whole">
         <Bar me={me} at={at} />
-        {page ? <Frame key={`${addOn.base}${path}`} addOn={addOn} file={page.page} title={page.title} path={path} within="page" from={cameFrom(me)} back={(to) => goBack(me, to)} />
+        {addOn && page?.thread ? <Beside key={`${addOn.base}${path}`} me={me} addOn={addOn} page={page} path={path!} from={cameFrom(me)} back={(to) => goBack(me, to)} />
+          : page ? <Frame key={`${addOn.base}${path}`} addOn={addOn} file={page.page} title={page.title} path={path} within="page" from={cameFrom(me)} back={(to) => goBack(me, to)} />
           : <p class="lede">There is nothing here. The add-on may be switched off.</p>}
       </main>
     );

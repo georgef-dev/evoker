@@ -33,6 +33,24 @@ header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: f
 .said + .said, .going, .need-box { margin-top: var(--space-5); }
 .said .meta { margin-bottom: var(--space-1); }
 .said.mine { width: fit-content; max-width: 88%; margin-left: auto; padding: var(--space-3) var(--space-4); border-radius: var(--radius-l); background: var(--raised); }
+.did { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.did > li::before { content: "→ "; color: var(--live); }
+.earlier { text-align: center; }
+/* The page of one thing, with the chat about it. */
+.beside { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); min-height: 0; }
+.beside.alone { grid-template-columns: minmax(0, 1fr); }
+.beside > .choice, .beside-title { display: none; }
+.beside-page { min-width: 0; }
+.beside-chat { min-width: 0; min-height: 0; margin: 0 var(--space-4) var(--space-4) 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--panel); }
+@media (max-width: 900px) {
+  .beside:not(.alone) { display: flex; flex-direction: column; }
+  .beside > .choice { display: flex; flex: none; width: auto; margin: 0 var(--space-3) var(--space-3); }
+  .beside.on-chat > .beside-page, .beside.on-page > .beside-chat { display: none; }
+  .beside-page { flex: 1; min-height: 0; }
+  .beside-chat { display: flex; flex: 1; flex-direction: column; margin: 0; border-width: 1px 0 0; border-radius: 0; }
+  .beside-title { display: block; flex: none; padding: var(--space-3) var(--space-4) 0; font-weight: 650; }
+  .beside-chat > .chat { flex: 1; min-height: 0; height: auto; }
+}
 .plain { white-space: pre-wrap; }
 .going + .going { margin-top: var(--space-2); }
 .chat-box { display: flex; align-items: flex-end; gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--line); }

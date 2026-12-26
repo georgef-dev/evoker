@@ -91,7 +91,7 @@ export interface AddOn {
   startsWork: boolean; dayCents: number | null; spentDayCents: number;
   keys: { name: string; title: string; site: string; help: string; given: boolean }[];
   cards: { name: string; title: string; page: string; size: [number, number] | null; replaces?: string }[];
-  pages: { path: string; title: string; page: string; replaces?: string }[];
+  pages: { path: string; title: string; page: string; replaces?: string; thread?: string }[];
 }
 interface Window { used: number; until: number }
 export interface Me {

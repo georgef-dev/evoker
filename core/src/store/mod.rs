@@ -140,7 +140,11 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
         "Thread" => (
             "threads",
             "json_object('title', title, 'about', json_object('type', about_type, 'id', about),
-              'page', '/add-on/' || substr(by, 8) || page, 'agent', agent, 'knows', knows, 'createdAt', created_at)",
+              'page', '/add-on/' || substr(by, 8) || page, 'agent', agent, 'knows', knows, 'createdAt', created_at,
+              'answering', json(iif(EXISTS (SELECT 1 FROM messages m WHERE m.thread = threads.id
+                    AND (m.by LIKE 'person:%' OR m.by LIKE 'program:%')
+                    AND m.id > max(begun, (SELECT coalesce(max(message), 0) FROM turns t
+                          WHERE t.thread = threads.id AND t.ended_at IS NOT NULL))), 'true', 'false')))",
         ),
         "Message" => (
             "messages",

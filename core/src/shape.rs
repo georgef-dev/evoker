@@ -237,6 +237,7 @@ pub fn core() -> Vec<Shape> {
                 ("page", kept("String!")),
                 ("agent", kept("Agent")),
                 ("knows", kept("String!")),
+                ("answering", kept("Boolean!")),
                 (
                     "messages",
                     Field::Leading {
