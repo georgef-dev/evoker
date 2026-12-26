@@ -894,6 +894,20 @@ knows: trying(async ({ b, base, folder, send, database }) => {
   await p.ask("[...document.querySelectorAll('[data-key=page-look] button')].find((x) => x.textContent.startsWith('chat-on-a-phone')).click()");
   check("and is opened from the page", await p.ask("went.join()") === String(ids.picture));
 
+  // A look that was made outside of the project.
+  const w = Number(d.prepare("INSERT INTO work (title, ask, state, may, by, repository, limit_cents, created_at) VALUES ('Mocks from the chat', 'x', 'DONE', 'READ', 'lead', 1, 10, '2026-12-20T09:00:00Z')").run().lastInsertRowid);
+  const mock = Number(d.prepare("INSERT INTO artifacts (work, name, bytes, created_at) VALUES (?, 'mock.png', 9, '2026-12-20T09:00:00Z')").run(w).lastInsertRowid);
+  for (const name of ["another-way.png", "another-way-on-a-phone.png"]) d.prepare("INSERT INTO artifacts (work, name, bytes, created_at) VALUES (?, ?, 9, '2026-12-20T09:00:00Z')").run(w, name);
+  await p.click("#add-note");
+  await p.fill("What it is", "look");
+  await p.fill("In your words", "Like the mock");
+  await p.press("Add");
+  await p.says("Choose at least one picture.");
+  await p.ask("[...document.querySelectorAll('.pictures .item')].find((x) => x.textContent.includes('mock.png')).querySelector('input').click()");
+  await p.press("Add");
+  await until("the mock is the look", async () => (await notes()).some((n) => n.text === "Like the mock" && n.pictures.length === 1 && n.pictures[0].id === String(mock)));
+  check("a picture made outside of the project can be its look", true);
+
   // Saying more about an objective that was met.
   await unfold(`objective-${ids.talk}`);
   await p.says("They are larger now, and still fit on a small phone.");
@@ -917,7 +931,7 @@ knows: trying(async ({ b, base, folder, send, database }) => {
   await until("sonnet checks", async () => { const x = await now(); return x.reviewer?.id === "2" && !x.unreviewed; });
   check("who checks can be chosen", true);
   await p.close();
-  await everyLook(b, url, "knows", async (q) => { await q.says("What everybody here knows"); await q.ask("document.querySelectorAll('[data-key^=page-], [data-key^=\"objective-\"]').forEach((x) => { x.open = true; })"); }, 3600);
+  await everyLook(b, url, "knows", async (q) => { await q.says("What everybody here knows"); await q.click("#add-note"); await q.fill("What it is", "look"); await q.ask("document.querySelectorAll('[data-key^=page-], [data-key^=\"objective-\"]').forEach((x) => { x.open = true; })"); }, 3600);
 }, true),
 
 // An older version, with things in it, and then this one over it, as the person gets it.

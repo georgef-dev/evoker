@@ -47,3 +47,9 @@ form > .panel-foot { border-top: 1px solid var(--line); }
 /* What a button said comes below its line, and takes no room before. */
 .item.wraps > .said-line { flex: 0 0 100%; padding: 0; }
 .item.wraps > .said-line:not(:has(.check, .wrong)) { display: none; }
+
+/* Pictures to choose from. */
+.pictures { max-height: 20rem; overflow: auto; border-top: 1px solid var(--line); }
+.pictures .item + .item { border-top: 1px solid var(--line); }
+.pictures label { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-3); align-items: center; }
+.pictures label .meta { grid-column: 2; }

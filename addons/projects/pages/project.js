@@ -419,14 +419,28 @@ const noteItem = (n, ...buttons) => make("div", { className: "item wraps", key: 
     n.words && n.words !== n.text ? make("p", { className: "meta" }, `You said “${n.words}”${n.from ? `, ${n.from}` : ""}`) : null,
     make("p", { className: "meta" }, facts(n.over || ({ person: "You wrote this", lead: "A lead wrote this", agent: "An agent wrote this" })[n.by], day(n.at)))),
   make("div", { className: "item-end" }, (n.pictures ?? []).map((a) => button(cut(a.name, 24), () => evoker.openArtifact(a.id), { ariaLabel: `Open ${a.name}` })), buttons), saying(`note-${n.id}`));
-const noteForm = (close) => {
-  const kind = select([["decided", "Decided"], ["open", "Still open"]]);
+// Pictures that work in its repository made, also work from before or from the chat.
+const picturesOf = async () => {
+  if (!project.repository) return [];
+  const { it } = await evoker.ask("query($id: ID!) { it: repository(id: $id) { work(first: 40) { nodes { title artifacts(first: 30) { nodes { id name } } } } } }", { id: project.repository.id });
+  return it.work.nodes.flatMap((w) => (w?.artifacts?.nodes ?? []).filter((a) => PICTURE.test(a.name)).map((a) => ({ ...a, from: w.title }))).slice(0, 60);
+};
+const noteForm = async (close) => {
+  const all = (await picturesOf()).filter((a) => !isLook(a.id));
+  const kind = select([["decided", "Decided"], ...(all.length ? [["look", "The look I approve"]] : []), ["open", "Still open"]]);
+  const chosen = new Set();
+  const pick = make("div", { className: "pictures", hidden: true }, all.map((a) => make("div", { className: "item wraps" },
+    make("label", { className: "item-words" }, make("input", { type: "checkbox", onchange: ({ target }) => (target.checked ? chosen.add(a.id) : chosen.delete(a.id)) }), make("span", {}, a.name), make("span", { className: "meta" }, a.from)),
+    make("div", { className: "item-end" }, button("Open", () => evoker.openArtifact(a.id), { ariaLabel: `Open ${a.name}` })))));
+  kind.onchange = () => { pick.hidden = kind.value !== "look"; };
   const text = make("textarea", { rows: 4, required: true });
-  return form([field("What it is", kind, "What is decided, agents keep to. What is still open, they know of."), field("In your words", text, "One on each line.", true)], async () => {
+  return form([field("What it is", kind, "What is decided, agents keep to. What is still open, they know of."), pick, field("In your words", text, "One on each line.", true)], async () => {
     const lines = text.value.split("\n").map((l) => l.replace(/^\s*[-*•]\s+/, "").trim()).filter(Boolean);
     if (!lines.length) throw new Error("Write at least one line.");
+    if (kind.value === "look" && !chosen.size) throw new Error("Choose at least one picture.");
+    if (kind.value === "look" && lines.length > 1) throw new Error("Say it on one line, for all the pictures you chose.");
     if (lines.some((l) => l.length > 400)) throw new Error("Keep each line under 400 letters, as every agent reads all of it.");
-    for (const line of lines) await putNote(null, { project: projectId, kind: kind.value, text: line, words: null, from: null, pictures: [], by: "person", at: new Date().toISOString(), over: null });
+    for (const line of lines) await putNote(null, { project: projectId, kind: kind.value, text: line, words: null, from: null, pictures: kind.value === "look" ? [...chosen] : [], by: "person", at: new Date().toISOString(), over: null });
     close();
   }, "Add", close, false);
 };

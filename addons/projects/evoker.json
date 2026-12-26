@@ -140,9 +140,17 @@
     },
     {
       "name": "tellLead",
-      "does": "For the chat: passes what the person said about an objective on to its lead, who goes on from there, also when it was met. For more of the same thing or a change to it. Give the person's own words. Find objectives with projects_objectives",
+      "does": "For the chat: passes what the person said about an objective of a project on to its lead, who goes on from there, also when it was met. Use it, and not start_work, for all that belongs to a project: a change, more of it, or a decision such as a look they approve. Give the person's own words, and the numbers of artifacts they mean. Find objectives with projects_objectives",
       "input": {
         "objective": "ID!",
+        "text": "String!"
+      }
+    },
+    {
+      "name": "newObjective",
+      "does": "For the chat: gives a project something new to reach, with a lead of its own, when no objective it has fits. Use it, and not start_work, for all that belongs to a project. Give what the person wants in their own words. Find projects with projects_projects",
+      "input": {
+        "project": "ID!",
         "text": "String!"
       }
     },
@@ -169,6 +177,7 @@
   },
   "wants": [
     { "permission": "work.start", "may": "CHANGE", "limitCents": 1000, "why": "To let the lead plan and agents do the features. You set the limit for each objective" },
+    { "permission": "work.read", "why": "So that pictures made outside of a project, such as from the chat, can be the look you approved" },
     { "permission": "rules.set", "why": "To keep to how many things you let a project do at the same time" },
     { "permission": "agents.read", "why": "So you can choose who leads a project" },
     { "permission": "repositories.read", "why": "So you can choose where a project's work goes, and start an objective when a repository changes" },

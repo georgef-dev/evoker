@@ -142,6 +142,9 @@ lead: async ({ project, objective, track, over, until, check, send, wait }) => {
   const [status, said] = await tell({ objective: o, text: "And a door" });
   check("the chat can pass something on", status === 200 && /goes on/.test(said), said);
   await until("it goes on", async () => (await track(o)).run.leading.length > 4);
+  const add = await fetch(`http://127.0.0.1:${8137 + Object.keys(parts).indexOf("lead")}/try/projects_newObjective`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: p, text: "A quick shed" }) }).then((r) => r.text());
+  const shed = /objective (\d+)/.exec(add)?.[1];
+  check("the chat can give a project something new to reach", (await over(shed)).run.state === "met", add);
 },
 
 pause: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, worst, wait }) => {

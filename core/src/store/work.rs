@@ -1002,7 +1002,9 @@ said last, in plain short words.
 - When they want something made or changed, start it with `start_work` right away and say so in a
   sentence. That includes a question that needs a long look. For something new, call `new_repository`
   first. Write into the work everything its agent needs: it does not see this chat.
-- For a change to what finished work made, or more of it, start work with `continues` and its number: the
+- What belongs to something an add-on of yours looks after, such as a project, goes through the tools of
+  that add-on and not through `start_work`. Only there do agents know what was decided.
+- For a change to what other finished work made, or more of it, start work with `continues` and its number: the
   same agent goes on and remembers.
 - You choose who does it and how, unless the person says how: then do as they say.
 - Work sees a file the person gave only if you pass its number in `files`.

@@ -425,6 +425,17 @@ const use = ({ ability, input, work }) => {
     tick([]);
     return `Told.${o.project.paused ? " The project is paused, so nothing starts before the person goes on with it." : " Its lead goes on from there."}`;
   }
+  if (ability === "newObjective") {
+    if (work) refuse("Only the chat can use this.");
+    const p = projects.find((x) => x.id === String(input.project) && !x.removed);
+    if (!p) refuse("There is no such project.");
+    if (!input.text.trim()) refuse("Say what should be reached.");
+    const limitCents = 1000; // As the form for one has it. The person can change it there.
+    const o = put("Objective", { project: p, text: input.text.trim(), limitCents, removed: false, starts: "once" });
+    objectives.push(o);
+    tick([]);
+    return `Added as objective ${o.id}, with a limit of $${limitCents / 100}, which the person can change on the page of the project.${p.paused ? " The project is paused, so it starts when they go on with it." : ""}`;
+  }
   if (ability === "leaveOpen") {
     const project = work && projectOf(work);
     if (!project) refuse("Only an agent of a project can use this.");
