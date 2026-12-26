@@ -152,7 +152,7 @@ rmSync(join(here, "public/api"), { recursive: true, force: true });
 // The docs: what is in the side bar, in this order.
 const DOCS = {
   "Get started": [["index", "Introduction"], ["install", "Install"], ["first-add-on", "Your first add-on"]],
-  "Guides": [["evoker-json", "evoker.json"], ["screens", "Cards and pages"], ["design", "Designing a page"], ["requests", "Making requests"], ["storing", "Storing data"], ["repositories", "Repositories"], ["programs", "Programs"], ["internet", "The internet"], ["permissions", "Permissions"]],
+  "Guides": [["evoker-json", "evoker.json"], ["screens", "Cards and pages"], ["design", "Designing a page"], ["requests", "Making requests"], ["storing", "Storing data"], ["repositories", "Repositories"], ["opening", "Opening what was built"], ["programs", "Programs"], ["internet", "The internet"], ["permissions", "Permissions"]],
   "API reference": [["reference", "Overview"], ["events", "Events"], ["scalars", "Scalars"], ["thing", "Thing"]],
 };
 const GROUPS = { queries: "Queries", mutations: "Mutations", subscriptions: "Subscriptions", objects: "Objects", inputs: "Inputs", enums: "Enums" };

@@ -133,7 +133,7 @@
       chosen = node;
       const box = around(node);
       const what = {
-        text: (node.innerText || node.getAttribute("aria-label") || node.alt || node.placeholder || "").trim().replace(/\s+/g, " ").slice(0, 160),
+        text: (node.innerText || node.getAttribute("aria-label") || node.labels?.[0]?.innerText || node.alt || node.placeholder || "").trim().replace(/\s+/g, " ").slice(0, 160),
         way: wayTo(node), path: `${location.pathname}${location.search}`.slice(0, 200), screen: `${innerWidth} by ${innerHeight}`,
       };
       tell({ evoker: "picked", what }, to);

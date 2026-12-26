@@ -5,6 +5,12 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 
 ## Next
 
+- **Open what was built.** One press on a project, an objective or a repository starts it and shows it, on a phone too. It rests a while after you leave, and keeps its data for the next time. An app never sees your sign-in to Evoker.
+- **Try a change before it goes in.** "Try it" opens a change that is done but not in yet, on a copy of your data. Then put it in, or say what should be different, and its agent goes on with it. A project can wait for you each time: the setting is "Before a change goes in". Your devices tell you when something waits.
+- **Point at what is wrong.** Press Point, then the thing you mean, and write a few words. The lead gets them with a picture and the place in the app.
+- **Reviewers use it too.** An agent that looks at a change can start it and use it, not only read it.
+- **An app can use your sign-in to Claude Code,** if you let it. It asks once for each app, and you can take it back under "What you've made".
+- **For add-ons and agents:** `openApp`, the tool `open_app`, and `evoker.run.json`, which says how a repository starts. Projects 0.8 uses them.
 - **Evoker updates itself, however it got there.** One you put on a computer by hand gets a new version with one press too, as one from the installer does. Only one that Nix or the system looks after is left to them, and then the button says so.
 
 ## 0.1.4 (2026-12-26)

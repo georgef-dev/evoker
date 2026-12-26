@@ -61,6 +61,13 @@ function Detail({ of: { id, name, about, url, sends, problem: why }, me }: { of:
           {ways.map(([way, words]) => <option key={way} value={way}>{words}</option>)}
         </select>
       )}
+      {me.appsMay[id] !== undefined && (
+        <select aria-label={`What ${name} may use when it is open`} value={me.appsMay[id] ? "yes" : "no"}
+          onChange={(event) => void act({ do: "letApp", repository, may: event.currentTarget.value === "yes" }).catch((error: Error) => alert(problem(error.message)))}>
+          <option value="yes">It may use your sign-in to Claude Code</option>
+          <option value="no">It opens without your sign-in to Claude Code</option>
+        </select>
+      )}
       <div class="buttons">
         <a class="button" href={appAt(id)}>Open it</a>
         <a class="button" href={`/repositories/${id}`} download={`${name}.zip`}>Download</a>

@@ -28,9 +28,9 @@ const inLine = (action) => { const mine = line.then(action); line = mine.catch((
 const REPOSITORY = "id name url sends problem";
 const OBJECTIVE = "id name text limitCents removed starts every time day zone project { id } after { id name text removed } repository { id name url sends problem }";
 const changeProject = (changes) => inLine(async () => {
-  const { it: p } = await evoker.ask("query($id: ID!) { it: projects_project(id: $id) { name about atOnce paused removed unreviewed reviewer { id } lead { id } repository { id } place { id } } }", { id: projectId });
+  const { it: p } = await evoker.ask("query($id: ID!) { it: projects_project(id: $id) { name about atOnce paused removed unreviewed showFirst reviewer { id } lead { id } repository { id } place { id } } }", { id: projectId });
   if (!p || p.removed) throw new Error("This project is gone.");
-  await putProject(projectId, { name: p.name, about: p.about, atOnce: p.atOnce, paused: p.paused, removed: false, unreviewed: p.unreviewed, reviewer: p.reviewer?.id ?? null, lead: p.lead?.id ?? null, repository: p.repository?.id ?? null, place: p.place?.id ?? null, ...changes });
+  await putProject(projectId, { name: p.name, about: p.about, atOnce: p.atOnce, paused: p.paused, removed: false, unreviewed: p.unreviewed, showFirst: p.showFirst, reviewer: p.reviewer?.id ?? null, lead: p.lead?.id ?? null, repository: p.repository?.id ?? null, place: p.place?.id ?? null, ...changes });
 });
 const changeObjective = (id, changes) => inLine(async () => {
   const { it: o } = await evoker.ask(`query($id: ID!) { it: projects_objective(id: $id) { ${OBJECTIVE} } }`, { id });
@@ -134,6 +134,9 @@ const needBox = (need) => {
     ...asking(run).flatMap((w) => (w.questions?.nodes ?? []).filter((q) => q.answer === null).map((q) => markdown(q.text))),
     onObjective ? make("p", { className: "meta" }, "Answer it in the chat. The work goes on by itself after that.")
       : make("div", { className: "buttons" }, button("Answer it", () => openObjective(o), { "data-main": "1" })));
+  if (need.kind === "Something for you to try") return box(...waiting(run).map((f) => make("div", { key: `try-${f.id}` }, make("p", {}, make("strong", {}, f.title), " is done, and waits for you."),
+    make("div", { className: "buttons" }, canTry ? button("Try it", () => tryIt(f), { "data-main": "1", id: `try-now-${f.id}` }) : null,
+      button("Put it in", doing(name, () => evoker.ask("mutation($id: ID!) { release(id: $id) { id } }", { id: f.work.id })), { ariaLabel: `Put in ${f.title}` })))));
   if (need.kind === "The money is used up") {
     const least = enough(o, run);
     const input = dollars(null, { ariaLabel: "New limit in dollars", placeholder: (o.limitCents / 100).toFixed(2), id: `raise-${o.id}` });
@@ -155,6 +158,10 @@ const needBox = (need) => {
   return box(make("p", {}, title, failed ? " failed." : " ended, but is not met."), make("p", {}, cut(failed ? run.problem : run.summary, 300) || "Nothing more is known."), paused,
     make("div", { className: "buttons" }, again(o.starts === "once" ? "Start again" : "Start now"), onObjective ? null : button("See what happened", () => openObjective(o))));
 };
+// Evoker opens what is built itself, since 0.1.5.
+const canTry = typeof evoker.openApp === "function";
+const tryIt = (f) => evoker.openApp({ repository: (f.work.repository ?? project.repository).id, work: f.work.id });
+const openIt = (thread) => evoker.openApp({ repository: project.repository.id, thread });
 const openObjective = (o) => evoker.open(`/objective/${o.id}`);
 
 // A new repository that is not there yet.
@@ -184,14 +191,15 @@ const featureItem = (run, f) => {
   const failed = (id) => { const x = run.features.find((y) => y.id === id); return x?.work ? ["FAILED", "STOPPED"].includes(x.work.state) : x?.after.some((a) => failed(a.id)); };
   const over = run.state !== "going";
   const [word, kind] = !w ? [over || f.after.some((a) => failed(a.id)) ? "Not done" : "Not started", ""] : {
-    WAITING: ["Waits for its turn", ""], HELD: [w.waitsFor === "REVIEW" ? "Being reviewed" : "Waits to go in", ""], WORKING: ["Working", "live"], ASKING: ["Asks you something", "need"],
+    WAITING: ["Waits for its turn", ""], HELD: w.waitsFor === "RELEASE" ? ["Waits for you to try it", "need"] : [w.waitsFor === "REVIEW" ? "Being reviewed" : "Waits to go in", ""], WORKING: ["Working", "live"], ASKING: ["Asks you something", "need"],
     DONE: ["Done", ""], FAILED: ["Failed", ""], STOPPED: ["Stopped", ""],
   }[w.state];
   const more = w?.state === "WORKING" ? [w.agent?.name, w.startedAt && `since ${day(w.startedAt)}`] : w && ended(w) ? [money(w.spentCents)] : [!w && f.after.length && `after ${f.after.map((a) => a.title).join(", ")}`];
   return unfold(`feature-${f.id}`, f.title, [dot(kind), w?.state === "FAILED" ? make("span", { className: "wrong" }, word) : word, ...more.filter(Boolean).map((x) => ` · ${x}`)],
     make("div", { className: "item-more" },
       w && f.after.length ? make("p", { className: "meta" }, `After: ${f.after.map((a) => a.title).join(", ")}`) : null,
-      markdown(w?.answer || f.task)));
+      markdown(w?.answer || f.task),
+      canTry && w?.state === "HELD" && w.may === "CHANGE" ? make("div", { className: "buttons" }, button("Try it", () => tryIt(f), { ariaLabel: `Try ${f.title}` })) : null));
 };
 const ENDED = { met: "Done", unmet: "Not met", limit: "The money was used up", failed: "Failed" };
 
@@ -302,7 +310,7 @@ const follow = () => {
 };
 const read = (id) => {
   projectId = id;
-  evoker.live(`query($id: ID!) { projects_project(id: $id) { id name about atOnce paused removed unreviewed reviewer { id } lead { id name } repository { ${REPOSITORY} } place { ${PLACE} } } }`, { id: projectId }, (data) => {
+  evoker.live(`query($id: ID!) { projects_project(id: $id) { id name about atOnce paused removed unreviewed showFirst reviewer { id } lead { id name } repository { ${REPOSITORY} } place { ${PLACE} } } }`, { id: projectId }, (data) => {
     wrong = null;
     project = data.projects_project?.removed ? null : data.projects_project;
     cost();

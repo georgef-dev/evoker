@@ -85,6 +85,8 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 const ended = (work) => ["DONE", "FAILED", "STOPPED"].includes(work.state);
 const works = (run) => (run ? [...run.leading, ...run.features.map((f) => f.work)].filter(Boolean) : []);
 const asking = (run) => works(run).filter((w) => w.state === "ASKING");
+// Changes that are done, and wait for the person to let them in.
+const waiting = (run) => (run?.features ?? []).filter((f) => f.work?.state === "HELD" && f.work.waitsFor === "RELEASE");
 const going = (run) => works(run).some((w) => !ended(w));
 const isDone = (f) => f.work?.state === "DONE";
 const spentOn = (run) => (run ? works(run).reduce((a, w) => a + w.spentCents, run.beforeCents) : 0);
@@ -98,6 +100,7 @@ const lostTrigger = (o) => (o.starts === "after" && (!o.after || o.after.removed
 const standing = (project, o, track) => {
   const run = track?.run;
   if (asking(run).length) return ["Asks you something", "need"];
+  if (waiting(run).length) return ["Something for you to try", "need"];
   if (run?.state === "limit") return ["The money is used up", "need"];
   if (run?.state === "unmet") return ["Ended, but not met", "need"];
   if (run?.state === "failed") return ["Failed", "need"];
@@ -247,7 +250,7 @@ const overview = (shown, failed) => {
   };
   liveList("projects_projects", "id name paused removed place { id state } repository { id name url problem }", 50, (x) => { projects = x; tell(); }, failed);
   liveList("projects_tracks", `id nextAt objective { id removed starts after { id removed } repository { id } project { id } }
-    run { id state problem summary startedAt endedAt beforeCents leading { id state spentCents } features { id title work { id state endedAt spentCents } } }
+    run { id state problem summary startedAt endedAt beforeCents leading { id state spentCents } features { id title work { id state endedAt spentCents waitsFor } } }
     earlier { id summary startedAt endedAt }`, 10, (x) => { tracks = x; tell(); }, failed);
 };
 

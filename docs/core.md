@@ -27,6 +27,7 @@ only that. What you say about it in the one chat is passed on there, word for wo
 | **Agents** | Somebody with a name who uses a model of a connector: its effort, and how many things it may do at once |
 | **Building** | Agents work in a sandbox, each on a copy of its own. What they make lives in a repository of its own |
 | **What you've made** | A plain list of your repositories. Bring in one you have on GitHub: changes go back as pull requests, right away, or not at all |
+| **Opening it** | What is in a repository starts with one press, in the sandbox, and rests when nobody looks. A change can be tried on a copy of the data before it goes in, and what is pointed at goes to the lead ([how a repository says how it starts](apps.md)) |
 | **Proof** | Checks, a review by another agent, and [formal models](models.md) that Evoker checks itself, each time one changes. Settings leads to a page with all of them and how each stands |
 | **Canvas** | Blank pages: the home, and those the person adds. Any card goes anywhere, at any size, arranged for each person and device. One menu has them and the pages of add-ons |
 | **Themes** | How everything looks. Pick one, or make your own |

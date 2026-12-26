@@ -1,10 +1,10 @@
 {
   "name": "projects",
   "title": "Projects",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "api": 0,
   "stores": {
-    "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!", "reviewer": "Agent", "unreviewed": "Boolean" },
+    "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!", "reviewer": "Agent", "unreviewed": "Boolean", "showFirst": "Boolean" },
     "Objective": {
       "project": "Project",
       "name": "String",

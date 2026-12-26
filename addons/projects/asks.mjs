@@ -121,7 +121,7 @@ The features so far, with what the agents who did them answered. Take that as th
 
 ${features(run) || "(none)"}
 
-Check in what there is whether the objective is really met. Where there are screens, run it, and look at each beside the pictures the person approved. If it is met, use the tool \`projects_finish\` with \`met\` true. If more is needed, define more features; for one that failed, define a better one. If it cannot be met, use \`projects_finish\` with \`met\` false and say why. If the person only asked something, answer it and use \`projects_finish\` again.
+Check in what there is whether the objective is really met. Where there are screens, start it with the tool \`open_app\`, and look at each beside the pictures the person approved. If it is met, use the tool \`projects_finish\` with \`met\` true. If more is needed, define more features; for one that failed, define a better one. If it cannot be met, use \`projects_finish\` with \`met\` false and say why. If the person only asked something, answer it and use \`projects_finish\` again.
 ${objective.name ? "" : "\nIt has no short name yet. Use `projects_understood` once more, with a `name` of two to five words that makes a good heading on a phone.\n"}
 Before you finish, read the page of the project once more against what there is now: what goes against something else on it, what is no longer so, what was settled. Put it right.
 
@@ -143,12 +143,15 @@ ${f.after.length ? `\nThese were done before it, by other agents. Their reports,
 Do only this feature, and do it yourself: hand out no parts of it. ${p.repository
     ? "Commit what you change and submit it. Others may work in the same repository at the same time, so fetch the newest version and fit your change to it just before you submit."
     : "You have no repository to change: your answer is the result, so put all of it there."}
-If you make a screen, use what the screens of this project share, and add to that instead of making it twice. Before you submit, run it with real words in it, take pictures on a computer and on a phone, and look at them beside the approved ones. Put right what differs, look again, and attach the last ones with \`attach\`.
+If you make a screen, use what the screens of this project share, and add to that instead of making it twice. Before you submit, run it with real words in it (once something is submitted, the tool \`open_app\` starts it), take pictures on a computer and on a phone, and look at them beside the approved ones. Put right what differs, look again, and attach the last ones with \`attach\`.
 If you had to choose something that is dear to undo, note it with \`projects_leaveOpen\`.
-If you made something the person can open or use, such as a running app or a published page, hand it in with the tool \`projects_made\`: what it is, and its address. Give only an address you opened yourself and that keeps working after you are done. Leave the address out if there is none. The repository and a pull request are shown to the person already.
+If you made something the person can open or use, such as a running app or a published page, hand it in with the tool \`projects_made\`: what it is, and its address. Give only an address you opened yourself and that keeps working after you are done. Leave the address out if there is none: the person opens what is in the repository from Evoker, with one press.
+For that, the repository has to say how it starts. If it is something that can be opened and nothing says so yet, or your change alters how it starts, write that into \`evoker.run.json\`: read the tool \`guide\` with about: app. The repository and a pull request are shown to the person already.
 End with what you did, what you checked, and what does not work, in plain words.`;
 
 // What the agent is told that looks at a change before it goes in.
-export const reviewers = ({ project: p, notes }) => `If the change makes or changes a screen, run it, take pictures of it on a computer and on a phone, and look at them${looks(notes).length ? " beside the approved pictures below" : " beside the other screens there are"}. Send it back for what the person would see at a glance: another layout, other colours or type, something missing, cut off or lying over something else, or a part made anew that the screens share. Say for each what is there, what should be, and where. Also send it back when it goes against what is decided.
+export const reviewers = ({ project: p, notes }) => `If the repository has something that can be opened, start it with the tool \`open_app\` and use what the change is about, as the person would. It has the change in it, and a copy of their data. If it does not start there, the person cannot open it either: send the change back with what the tool said.
+
+If the change makes or changes a screen, take pictures of it on a computer and on a phone, and look at them${looks(notes).length ? " beside the approved pictures below" : " beside the other screens there are"}. Send it back for what the person would see at a glance: another layout, other colours or type, something missing, cut off or lying over something else, or a part made anew that the screens share. Say for each what is there, what should be, and where. Also send it back when it goes against what is decided.
 
 ${page(p, notes)}`;

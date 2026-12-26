@@ -155,6 +155,7 @@ impl Store {
             if !old {
                 notes.extend(match event.what.as_str() {
                     "question.asked" => self.question_note(event.thing)?,
+                    "work.held" => self.change_note(event.thing)?,
                     "message.said" => self.message_note(event.thing)?,
                     _ => None,
                 });
@@ -210,6 +211,18 @@ impl Store {
             text: plain(&text),
             open,
             name: format!("question-{id}"),
+        }))
+    }
+
+    /// A change that waits for a word: the person tries it, and puts it in.
+    fn change_note(&self, id: i64) -> Result<Option<Note>> {
+        let change = self.change(id)?;
+        Ok(change.waits.then(|| Note {
+            kind: "needs",
+            title: format!("Try it: {}", change.title),
+            text: "It is done, and goes in when you say so.".into(),
+            open: format!("/app/{}/change/{id}", change.repository),
+            name: format!("change-{id}"),
         }))
     }
 

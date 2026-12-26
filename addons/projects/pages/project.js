@@ -143,6 +143,8 @@ const projectSettings = () => {
         [...(p.lead ? [] : [["", "Choose…"]]), ...usable.map((a) => [a.id, a.name])].map(([value, text]) => make("option", { value }, text))), "The lead works out the features and checks them."),
       setting("reviewer", "Who checks changes", make("select", { value: now("reviewer", p.unreviewed ? "none" : p.reviewer?.id ?? ""), onchange: ({ target }) => keep("reviewer", target.value, () => changeProject({ unreviewed: target.value === "none", reviewer: /^\d+$/.test(target.value) ? target.value : null })) },
         [["", "Whoever leads"], ["none", "Nobody"], ...agents.filter((a) => !a.retired || a.id === p.reviewer?.id).map((a) => [a.id, a.name])].map(([value, text]) => make("option", { value }, text))), "A second agent looks at each change before it goes in, and at screens beside the look you approved."),
+      project.repository && canTry ? setting("show-first", "Before a change goes in", make("select", { value: now("show-first", p.showFirst ? "wait" : "go"), onchange: ({ target }) => keep("show-first", target.value, () => changeProject({ showFirst: target.value === "wait" })) },
+        [["go", "Do not wait for me"], ["wait", "Let me try it first"]].map(([value, text]) => make("option", { value }, text))), "If it waits, you try each change on a copy of your data and then put it in, or say what should be different.") : null,
       atOnceItem(stepper("At the same time", atOnce, (n) => keep("at-once", n, () => changeProject({ atOnce: n })))), saying("at-once"),
       make("div", { className: "item", key: "where" }, make("div", { className: "item-words" }, make("p", {}, "Where the work goes"),
         make("p", { className: "meta" }, p.repository ? `To the repository ${p.repository.name}.` : p.place ? `To ${p.place.owner}/${p.place.name}, which is not there yet.` : "This project has no repository. Agents only give answers.")),
@@ -158,6 +160,9 @@ const whereLine = () => {
   return make("p", { className: "stands", key: "where-line" }, r.url ? Object.assign(link(r.url), { className: "goes" })
     : small("Only in Evoker", () => document.querySelector("[data-key=repository]").scrollIntoView({ block: "center" }), { ariaLabel: `The repository ${r.name} is only in Evoker` }));
 };
+
+// Whether some change of it is in, so that there is something to open.
+const built = (track) => [track.run, ...track.earlier].some((r) => r?.features.some((f) => isDone(f) && f.work.may === "CHANGE"));
 
 const back = () => make("button", { className: "back", type: "button", key: "back", onclick: () => evoker.back("/") }, evoker.from ?? "Projects");
 
@@ -175,6 +180,7 @@ function render() {
   show(...[
     back(),
     make("div", { className: "title", key: "title" }, make("h1", {}, project.name), make("div", { className: "buttons" },
+      canTry && project.repository && all.some(built) ? button("Open it", () => openIt(), { id: "open-it" }) : null,
       button(project.paused ? "Go on" : "Pause", doing("pause", () => changeProject({ paused: !project.paused })), { id: "pause" }))),
     make("p", { className: "meta stands", key: "stands" }, dot(kind), facts(word, spent !== null && `${money(spent)} spent`)),
     whereLine(),

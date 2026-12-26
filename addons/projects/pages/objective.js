@@ -1,6 +1,8 @@
 // The page of one objective. Evoker puts the chat about it beside this, or on a phone on a tab before it.
 const id = evoker.path.split("/")[2];
 
+let threads = []; // What is wrong with what is opened goes to the chat of this objective.
+liveList("threads", "id about { ... on projects_Objective { id } }", 100, (list) => { threads = list; });
 const section = (key, title, ...inside) => make("section", { className: "group", key }, make("h2", {}, title), make("div", { className: "panel" }, inside));
 const goBack = () => make("button", { className: "back", type: "button", key: "back", onclick: () => evoker.back(projectId ? `/project/${projectId}` : "/") }, evoker.from ?? project?.name ?? "Projects");
 
@@ -36,11 +38,13 @@ function render() {
   const { run, earlier } = track;
   const [word, kind] = standing(project, o, track);
   const active = isActive(o);
+  const thread = threads.find((t) => t.about?.id === o.id)?.id;
+  const opens = canTry && project.repository && [run, ...earlier].some((r) => r?.features.some((f) => isDone(f) && f.work.may === "CHANGE"));
   const again = active || (!run && o.starts === "once") ? null
     : button(run && o.starts === "once" ? "Start again" : "Start now", doing("start", () => start(o)), { id: "start", disabled: !mayStart(o) });
   show(...[
     goBack(),
-    make("div", { className: "title", key: "title" }, make("h1", {}, nameOf(o)), again ? make("div", { className: "buttons" }, again) : null),
+    make("div", { className: "title", key: "title" }, make("h1", {}, nameOf(o)), again || opens ? make("div", { className: "buttons" }, opens ? button("Open it", () => openIt(thread), { id: "open-it" }) : null, again) : null),
     make("p", { className: "meta stands", key: "stands" }, dot(kind), facts(word, progress([track]).words, spentWords(o, run), o.starts !== "once" && when(o), next(track))),
     make("div", { key: "said" }, saying("start")),
     problem,

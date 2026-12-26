@@ -98,6 +98,7 @@ export interface Me {
   /** What keeps new work from starting: what was spent in a day, or what is left of the account. */
   waits: "day" | "allowance" | null;
   settings: Record<string, number | string | null>;
+  appsMay: Record<string, boolean>;
   spent: { day: number; week: number };
   devices: { id: string; name: string | null; seenAt: number | null; here: boolean; kinds: string[] | null }[];
   /** What of an add-on stands in for screens of the core. */

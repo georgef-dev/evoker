@@ -32,7 +32,7 @@ const load = () => {
   // Objectives before projects. The other way around, one that is made with its project just now would seem to have
   // none, and would be tidied away.
   objectives = all("projects_objectives", "id name text limitCents removed starts every time day zone project { id } after { id } repository { id }").reverse();
-  projects = all("projects_projects", "id name about atOnce paused removed unreviewed reviewer { id retired } lead { id retired } repository { id name } place { id owner name about state url problem triedAt }");
+  projects = all("projects_projects", "id name about atOnce paused removed unreviewed showFirst reviewer { id retired } lead { id retired } repository { id name } place { id owner name about state url problem triedAt }");
   for (const o of objectives) o.project = projects.find((p) => p.id === o.project?.id) ?? null;
   starts = all("projects_starts", "id why key objective { id }").reverse();
   notes = all("projects_notes", "id kind text words from by at over project { id } pictures { id name }").reverse();
@@ -280,10 +280,11 @@ const tidy = (objective) => {
 };
 
 // Another agent looks at each change before it goes in: at whether it is right, and like what the person approved.
+// After that it waits for the person, if they want to try each one first.
 const setRule = (p) => {
   const reviewer = p.unreviewed ? null : [p.reviewer, p.lead].find((a) => a && !a.retired);
-  ask("mutation($about: ThingInput!, $atOnce: Int, $reviewers: [ID!], $lookAt: String) { setRule(about: $about, atOnce: $atOnce, reviewers: $reviewers, lookAt: $lookAt) }",
-    { about: { type: "projects_Project", id: p.id }, atOnce: Math.max(1, p.atOnce), reviewers: reviewer ? [reviewer.id] : [], lookAt: reviewers({ project: p, notes: notesOf(p) }) });
+  ask("mutation($about: ThingInput!, $atOnce: Int, $reviewers: [ID!], $lookAt: String, $hold: Boolean) { setRule(about: $about, atOnce: $atOnce, reviewers: $reviewers, lookAt: $lookAt, hold: $hold) }",
+    { about: { type: "projects_Project", id: p.id }, atOnce: Math.max(1, p.atOnce), reviewers: reviewer ? [reviewer.id] : [], lookAt: reviewers({ project: p, notes: notesOf(p) }), hold: Boolean(p.showFirst) });
 };
 
 const tick = (wake) => {

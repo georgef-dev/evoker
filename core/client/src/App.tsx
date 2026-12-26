@@ -189,7 +189,7 @@ function Waiting({ me, now, repository, work, wrong, reaches, open, look }: {
   if (now.wants && now.may === null && now.state !== "gone") {
     return (
       <div class="need-box">
-        <p>{now.name} wants to use your sign-in to Claude Code. What it asks counts against your plan.</p>
+        <p>{now.name} wants to use your sign-in to Claude Code. What it asks counts against your plan. You can change this later, under “What you’ve made”.</p>
         <div class="buttons"><Do solid what={() => letIt(true)}>Let it</Do><Do what={() => letIt(false)}>Open it without</Do></div>
       </div>
     );

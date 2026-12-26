@@ -950,6 +950,7 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "name": match by { Caller::Person(id) => store.person_name(id)?, _ => None },
             "theme": kept("theme")?.unwrap_or_else(|| "dark".into()),
             "settings": store.settings()?,
+            "appsMay": crate::apps::said(&store)?,
             "spent": { "day": store.spent_lately()?.0, "week": store.spent_lately()?.1 },
             "waits": store.waits()?.map(crate::store::Waits::name),
             "devices": store.devices(&by, secret(&headers).unwrap_or_default())?,

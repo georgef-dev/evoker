@@ -133,6 +133,15 @@ impl Store {
         Ok(all.into())
     }
 
+    /// The names and values of settings with names like this one.
+    pub fn settings_like(&self, name: &str) -> Result<Vec<(String, String)>> {
+        Ok(self
+            .conn
+            .prepare_cached("SELECT name, value FROM settings WHERE name LIKE ?")?
+            .query_map([name], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     /// What everything cost within the last 24 hours, and the last 7 days.
     pub fn spent_lately(&self) -> Result<(i64, i64)> {
         let since = |days: &str| -> Result<i64> {

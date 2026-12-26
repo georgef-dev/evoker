@@ -231,6 +231,36 @@ const own = (base) => async (query) => (await (await fetch(`${base}/graphql`, { 
 const openQuestions = async (base) => (await own(base)("{ questions(first: 50) { nodes { id text answer } } }")).questions.nodes.filter((q) => q.answer === null);
 
 const parts = {
+// With "Let me try it first", a change that is done waits for the person: the page says so, and lets them try it and put it in.
+waiting: trying(async ({ b, base, send, database }) => {
+  const project = (await send('mutation { it: projects_putProject(input: { name: "Shown first", lead: 1, atOnce: 1, repository: 1, paused: false, removed: false }) { id } }')).it.id;
+  const objective = (await send(`mutation { it: projects_putObjective(input: { project: ${project}, text: "A bell", limitCents: 500, removed: false, starts: "once" }) { id } }`)).it.id;
+  const d = database();
+  d.exec("PRAGMA busy_timeout = 5000");
+  const holds = () => d.prepare("SELECT hold FROM rules WHERE thing = ?").get(project)?.hold;
+  await until("it has its rule", async () => holds() !== undefined);
+  check("a change does not wait unless the person wants it", holds() === 0);
+  const p = await b.open(`${base}/#/add-on/projects/project/${project}`, { width: 390, height: 1800 });
+  await p.says("Settings");
+  await until("the setting", async () => (await p.field("Before a change goes in")) || p.ask("[...document.querySelectorAll('summary')].forEach((s) => s.click())").then(() => null));
+  await p.fill("Before a change goes in", "wait");
+  await until("the rule follows", async () => holds() === 1);
+  check("the setting has changes wait for the person", true);
+  const done = await until("a feature is done", async () => d.prepare("SELECT w.id, w.title FROM work w JOIN rows r ON r.type = 'projects_Feature' WHERE w.state = 'DONE' AND w.title LIKE '%Feature 1%' LIMIT 1").get());
+  d.prepare("UPDATE work SET state = 'HELD', stage = 'HOLD', ended_at = NULL WHERE id = ?").run(done.id);
+  await p.close();
+  const q = await b.open(`${base}/#/add-on/projects/project/${project}`, { width: 390, height: 1400 });
+  await q.says("is done, and waits for you.");
+  check("the project says that something is there to try", (await q.text()).includes("Something for you to try"));
+  if (pictures) await q.picture(`${pictures}/waiting.png`);
+  await q.press("Try it");
+  await until("the app page", async () => (await q.run("location.hash")).startsWith(`#/app/1/change/${done.id}`));
+  check("and Try it opens that change", true);
+  const r = await b.open(`${base}/#/add-on/projects/objective/${objective}`, { width: 1280 });
+  await r.press("Put it in");
+  await until("it goes in", async () => d.prepare("SELECT stage FROM work WHERE id = ?").get(done.id).stage !== "HOLD");
+  check("and Put it in lets it go in", true);
+}),
 // A repository that is only in Evoker, from the page of the project all the way onto GitHub, and what can go wrong.
 github: trying(async ({ b, base, send, repositories }) => {
   const repository = async (name) => (await send(`mutation { it: newRepository(name: "${name}", about: "x") }`)).it;

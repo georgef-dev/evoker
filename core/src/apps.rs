@@ -323,6 +323,16 @@ pub fn may(host: &Host, repository: i64) -> Result<Option<bool>> {
     Ok(kept.map(|kept| kept == "1"))
 }
 
+/// What they said for each repository whose app asked.
+pub fn said(store: &crate::store::Store) -> Result<Value> {
+    let mut all = serde_json::Map::new();
+    for (name, value) in store.settings_like(&format!("app.%.{CLAUDE}"))? {
+        let repository = name.split('.').nth(1).unwrap_or_default();
+        all.insert(repository.into(), (value == "1").into());
+    }
+    Ok(all.into())
+}
+
 pub fn let_use(host: &Host, by: &crate::caller::Caller, repository: i64, may: bool) -> Result<()> {
     host.api
         .store()

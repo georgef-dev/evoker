@@ -98,7 +98,8 @@ async fn pass(State(door): State<Door>, request: Request) -> Response {
     let signed_in = crate::web::secret(request.headers())
         .and_then(|secret| door.host.api.store().signed_in(secret).ok())
         .flatten();
-    if signed_in.is_none() {
+    // Where an add-on is only tried, whoever opens it is the person.
+    if signed_in.is_none() && !door.host.is_trying() {
         // Evoker's page asks this to find out whether the device reaches the port at all.
         return say(StatusCode::UNAUTHORIZED, "Sign in to Evoker first.");
     }
