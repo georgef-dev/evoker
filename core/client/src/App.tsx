@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { addFile, ask, changed, type Me, onChange, own } from "./api";
 import { Do } from "./parts";
-import { cameFrom, goBack } from "./trail";
+import { cameFrom, leave } from "./trail";
 
 interface Status {
   state: "preparing" | "up" | "broke" | "closed" | "unknown" | "gone";
@@ -44,10 +44,12 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
   const [text, setText] = useState("");
   const [done, setDone] = useState<string>();
   const [turn, setTurn] = useState(0);
+  // Where there is something to go to in the app. Nothing while a page of it cannot say.
+  const [moves, setMoves] = useState<{ back: boolean; forward: boolean }>();
   const frame = useRef<HTMLIFrameElement>(null);
   const asked = useRef(false);
   const door = now?.door ? `${location.protocol}//${location.hostname}:${now.door}` : undefined;
-  const back = () => goBack(me, "#/");
+  const close = () => leave("#/");
   const which = { repository, work };
 
   const look = () => read(repository, work).then((next) => {
@@ -97,6 +99,7 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
         setPointed({ text: word("text"), way: word("way"), path: word("path"), screen: word("screen") });
         setPicture(undefined);
       }
+      if (data.evoker === "moves") setMoves({ back: data.back === true, forward: data.forward === true });
       if (data.evoker === "picture") setPicture(data.picture instanceof Blob ? data.picture : null);
     };
     addEventListener("message", hear);
@@ -128,12 +131,15 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
   if (wrong && !now) return <main class="whole app"><p class="lede">{wrong}. <a href="#/">Home</a></p></main>;
   if (!now) return null;
   const up = now.state === "up" && door;
+  const move = (way: "back" | "forward") => (moves ? tell(way) : history[way]());
   return (
     <main class="whole app">
       <header class="app-bar">
-        <button type="button" class="icon" title="Back" aria-label={`Back to ${cameFrom(me) ?? "Evoker"}`} onClick={back}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.500 5.500 8 12l6.500 6.500" /></svg>
-        </button>
+        {up && reaches && (["back", "forward"] as const).map((way) => (
+          <button key={way} type="button" class="icon" title={way === "back" ? "Back in the app" : "Forward in the app"} aria-label={way === "back" ? "Back in the app" : "Forward in the app"} disabled={moves?.[way] === false} onClick={() => move(way)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={way === "back" ? "M14.500 5.500 8 12l6.500 6.500" : "M9.500 5.500 16 12l-6.500 6.500"} /></svg>
+          </button>
+        ))}
         <div class="app-name"><h1>{now.name}</h1>{work && <span class="meta">Trying: {now.work?.title}</span>}</div>
         {up && reaches && (saying ? <button type="button" class="button" onClick={stop}>Done</button> : (
           <>
@@ -143,11 +149,18 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
             <button type="button" class="button" onClick={() => point("point")}>Point</button>
           </>
         ))}
+        <button type="button" class="icon" title="Close" aria-label={`Close it, back to ${cameFrom(me) ?? "Evoker"}`} onClick={close}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6.500 6.500 11 11M17.500 6.500l-11 11" /></svg>
+        </button>
       </header>
       {now.newer && up && <div class="app-note"><span>There is a newer version.</span><button type="button" class="text-control" onClick={() => void open().then(() => setTurn((n) => n + 1))}>Open that one</button></div>}
       {done && <div class="app-note" role="status"><span>{done}</span><button type="button" class="text-control" onClick={() => setDone(undefined)}>Good</button></div>}
       {up && reaches ? <iframe key={`${door}${turn}`} ref={frame} class="app-frame" title={now.name} src={`${door}/.evoker/enter`} allow="clipboard-write; fullscreen; microphone; camera; geolocation; publickey-credentials-get; publickey-credentials-create"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads" onLoad={() => saying && tell("point")} />
+        sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads" onLoad={() => {
+          setMoves(undefined);
+          tell("where");
+          if (saying) tell("point");
+        }} />
         : <div class="app-wait"><Waiting me={me} now={now} {...which} wrong={wrong} reaches={up ? reaches : undefined} open={open} look={look} /></div>}
       {saying && (
         <form class="app-say" onSubmit={(event) => event.preventDefault()}>
@@ -162,7 +175,7 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
         <div class="app-end">
           {!now.work.waits && <p class="meta">It goes in by itself when its check is done.</p>}
           <button type="button" class="button" onClick={() => point("change")}>Not like this</button>
-          {now.work.waits && <Do solid what={() => ask(`mutation { release(id: ${work}) { id } }`).then(() => { changed(); back(); })}>Put it in</Do>}
+          {now.work.waits && <Do solid what={() => ask(`mutation { release(id: ${work}) { id } }`).then(() => { changed(); close(); })}>Put it in</Do>}
         </div>
       )}
     </main>

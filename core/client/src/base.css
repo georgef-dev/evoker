@@ -86,7 +86,7 @@ a:hover { text-decoration-color: currentColor; }
 /* The main thing to press. */
 .button.solid { border-color: var(--live); background: var(--live); color: var(--on-live); }
 .button.solid:hover { opacity: 0.88; }
-.button:disabled { opacity: 0.5; cursor: default; }
+:is(.button, .app-bar .icon):disabled { opacity: 0.5; cursor: default; }
 
 /* For screen readers only. */
 .sr-only {

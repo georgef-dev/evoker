@@ -32,6 +32,21 @@ export function goBack(me: Me, to: string) {
   history.back();
 }
 
+/** Closes a page with an app in it. The browser counts each page of the app as a step back, and this skips them. */
+export function leave(to: string) {
+  const before = from();
+  const { navigation } = window;
+  const entry = before && navigation?.entries()[(navigation.currentEntry?.index ?? 0) - 1];
+  if (before && entry?.url && new URL(entry.url).hash.slice(1) === before.at.slice(1)) {
+    landing = before.y;
+    navigation.traverseTo(entry.key);
+    return;
+  }
+  // A browser that cannot do that opens it in the place of the app.
+  history.replaceState({ from: null }, "", before ? before.at || "#/" : to);
+  dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
 /** Opens a page in the place of this one, which is not to be gone back to. */
 export function openInstead(to: string) {
   history.replaceState(history.state, "", to);
