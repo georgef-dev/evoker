@@ -147,7 +147,9 @@ impl Store {
                 .optional()?
                 .flatten();
             let before = before.map_or_else(String::new, |before| {
-                format!("\nThe review before sent it back for this. See first whether it is right now:\n{before}\n")
+                format!("\nThe review before sent it back for this. See first whether it is right now:\n{before}\n\n\
+                         If you did that review and remember it, look only at this and at what changed \
+                         since. Do not go over the rest again.\n")
             });
             let look_at: Option<String> = tx
                 .query_row(
@@ -173,17 +175,28 @@ impl Store {
                  What was asked:\n{ask}\n\nWhat its agent says it did:\n{answer}\n{before}"
             );
             for agent in by {
+                // The same reviewer goes on with what it has in mind of the round before.
+                let (last, home): (Option<i64>, Option<i64>) = tx
+                    .query_row(
+                        "SELECT id, coalesce(home, id) FROM work
+                          WHERE reviews = ? AND agent = ? ORDER BY id DESC LIMIT 1",
+                        [work, *agent],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .optional()?
+                    .unwrap_or_default();
                 tx.execute(
                     &format!(
                         "INSERT INTO work (title, ask, state, may, by, agent, repository, part_of,
-                                           limit_cents, created_at, about_type, about, line, reviews, rounds)
+                                           limit_cents, created_at, about_type, about, line, reviews, rounds,
+                                           continues, home)
                          SELECT ?2, ?3, 'WAITING', 'READ', by,
                                 (SELECT id FROM agents WHERE id = ?4 AND retired = 0),
                                 repository, id, max(1, limit_cents - spent_cents), {NOW},
-                                about_type, about, line, id, rounds
+                                about_type, about, line, id, rounds, ?5, ?6
                            FROM work WHERE id = ?1"
                     ),
-                    params![work, format!("Review: {title}"), text, agent],
+                    params![work, format!("Review: {title}"), text, agent, last, home],
                 )?;
                 let id = tx.last_insert_rowid();
                 record(tx, &Caller::Agent(Some(work)), "work.waiting", "Work", id)?;

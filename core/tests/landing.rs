@@ -215,7 +215,14 @@ async fn a_reviewed_change_goes_in_when_it_passes() {
         store.judge(turn.work.unwrap(), passes, findings).unwrap();
     };
     judge(&review, false, "It says wrong.");
-    here.end(&review, "Sent back");
+    let first = review.work;
+    let said = Outcome::Said("Sent back".into());
+    here.host
+        .api
+        .store()
+        .end(&review, Some("r1"), None, Some(9000), &said)
+        .unwrap();
+    here.along();
 
     let turn = here.turn();
     assert_eq!(turn.work, Some(work));
@@ -229,6 +236,17 @@ async fn a_reviewed_change_goes_in_when_it_passes() {
     here.write(&turn, "a.txt", "right").unwrap();
     here.end(&turn, "Done now");
     let review = here.turn();
+    // The same reviewer looks again, and remembers.
+    assert_eq!(
+        (review.home, review.session.as_deref()),
+        (first, Some("r1"))
+    );
+    assert!(review.prompt.contains("still counts"));
+    let folder = here.folder(&review);
+    assert_eq!(
+        std::fs::read_to_string(folder.join("a.txt")).unwrap(),
+        "right"
+    );
     assert!(
         review.prompt.contains("It says wrong."),
         "{}",

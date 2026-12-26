@@ -12,7 +12,7 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 - **Evoker updates itself.** It looks every hour for a new version and asks you. On your yes it checks what came, tries it on a copy of your data, makes a backup and starts again. Settings has a switch for it.
 - **A lead that stays.** In Projects each objective has one lead, from the first plan to the last check. Tell it what you want more or different, also after the objective was met, and the same one goes on and remembers.
 - **What everybody in a project knows.** A project has a page with what you decided, in your own words, the look you approved, and what is still open. Every agent reads it before it begins, and you can change it.
-- **A second pair of eyes.** In Projects another agent checks each change before it goes in, and looks at screens beside the pictures you approved. What the screens share is made first. Under Settings of a project you choose who checks, or nobody.
+- **A second pair of eyes.** In Projects another agent checks each change before it goes in, and looks at screens beside the pictures you approved. What the screens share is made first. Under Settings of a project you choose who checks, or nobody. When a change comes back, the same one looks again, and only at what is new.
 - **Agents open what others made.** Pictures and reports from earlier work can be opened, not just seen by name.
 - **Changes go back to who made it.** Ask in the chat for a change to finished work, and the same agent does it, with what it remembers.
 - **Add-ons in one line.** `evoker add who/what` gets one from GitHub, and `evoker add talk` one of Evoker's own. Or write it in Settings, Add-ons. You see what it asks for and where it comes from before you say yes.

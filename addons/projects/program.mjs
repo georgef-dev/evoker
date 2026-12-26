@@ -133,7 +133,11 @@ const step = (objective, run) => {
   const forFeatures = money - kept(objective);
   const [f] = ready(run);
   if (f && forFeatures >= LEAST) {
-    startFeature(objective, run, f, Math.min(MOST, Math.max(LEAST, Math.floor(forFeatures / pending(run).length))));
+    // Each gets its share. One that is alone may take up to twice that, so that it, with its checks, does not stop
+    // to ask for money that is there. What it leaves goes to the others.
+    const share = Math.floor(forFeatures / pending(run).length);
+    const alone = ready(run).length === 1 && !active(run).length;
+    startFeature(objective, run, f, Math.min(MOST, forFeatures, Math.max(LEAST, alone ? share * 2 : share)));
     return true;
   }
   if (active(run).length) return false;
