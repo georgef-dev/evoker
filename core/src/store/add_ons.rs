@@ -489,10 +489,14 @@ impl Store {
     }
 
     /// The add-ons whose abilities an agent has: all in the chat, and at work those of whoever
-    /// started it.
-    pub fn abilities_for(&self, work: Option<i64>) -> Result<Vec<Installed>> {
+    /// started it. In a thread, those of whoever opened it.
+    pub fn abilities_for(&self, work: Option<i64>, thread: Option<i64>) -> Result<Vec<Installed>> {
         let mut add_ons = self.add_ons()?;
         add_ons.retain(|add_on| add_on.on);
+        if let Some(thread) = thread {
+            let (by, ..) = self.thread(thread)?;
+            add_ons.retain(|add_on| by == format!("add-on:{}", add_on.manifest.name));
+        }
         if let Some(work) = work {
             let by: BTreeSet<String> = self
                 .conn

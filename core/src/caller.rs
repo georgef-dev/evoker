@@ -10,6 +10,8 @@ use crate::error::{Error, refused};
 pub enum Permission {
     ChatRead,
     ChatSpeak,
+    /// Have chats of its own beside its pages.
+    Threads,
     WorkRead,
     WorkStart,
     WorkSteer,
@@ -28,9 +30,10 @@ pub enum Permission {
     Stored(String),
 }
 
-const FIXED: [(&str, Permission); 12] = [
+const FIXED: [(&str, Permission); 13] = [
     ("chat.read", Permission::ChatRead),
     ("chat.speak", Permission::ChatSpeak),
+    ("threads", Permission::Threads),
     ("work.read", Permission::WorkRead),
     ("work.start", Permission::WorkStart),
     ("work.steer", Permission::WorkSteer),
@@ -43,7 +46,7 @@ const FIXED: [(&str, Permission); 12] = [
     ("replace", Permission::Replace),
 ];
 /// What no add-on may be called: the first words of the permissions, and of what the core keeps.
-pub const TAKEN: [&str; 11] = [
+pub const TAKEN: [&str; 12] = [
     "agents",
     "chat",
     "core",
@@ -53,6 +56,7 @@ pub const TAKEN: [&str; 11] = [
     "replace",
     "repositories",
     "rules",
+    "threads",
     "themes",
     "work",
 ];

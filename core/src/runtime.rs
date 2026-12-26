@@ -108,6 +108,9 @@ pub fn command(
                 // Nobody is there to answer a permission prompt; its classifier decides.
                 .args(["--permission-mode", "auto", "--allowedTools", "mcp__evoker"])
                 .args(["--add-dir", crate::sandbox::FILES])
+                // After each step it hears what it was told meanwhile. The others hear it with the
+                // next answer of a tool of Evoker's, or when their turn ends.
+                .args(["--settings", &hears(evoker)])
                 .args(["--strict-mcp-config", "--mcp-config", &tools.to_string()])
                 .args(["--model", &agent.model]);
             if let Some(effort) = &agent.effort {
@@ -163,6 +166,12 @@ pub fn command(
             command
         }
     }
+}
+
+fn hears(evoker: &str) -> String {
+    let quoted = format!("'{}' hears", evoker.replace('\'', "'\\''"));
+    let hook = json!([{ "hooks": [{ "type": "command", "command": quoted, "timeout": 10 }] }]);
+    json!({ "hooks": { "PostToolUse": hook } }).to_string()
 }
 
 /// Reads a turn's output, line by line.

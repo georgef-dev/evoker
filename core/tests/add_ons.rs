@@ -123,19 +123,24 @@ fn an_add_on_is_offered_installed_and_does_its_work() {
     );
     place.say_yes();
 
-    let tools = place.host.tools(None).unwrap();
+    let tools = place.host.tools(None, None).unwrap();
     assert_eq!(tools[0]["name"], "notes_keep");
     assert!(
         place
             .host
-            .use_ability(None, "notes_burn", &json!({}))
+            .use_ability(None, None, "notes_burn", &json!({}))
             .is_err()
     );
     let said = place
         .host
-        .use_ability(None, "notes_keep", &json!({ "text": "Why is it blue?" }))
+        .use_ability(
+            None,
+            None,
+            "notes_keep",
+            &json!({ "text": "Why is it blue?" }),
+        )
         .unwrap();
-    assert_eq!(said, "Kept.");
+    assert_eq!(said.say, "Kept.");
 
     let query = "{ notes_notes { nodes { text answer work { state by about { ... on notes_Note { text } } } } } }";
     let started = place.ask(query);
@@ -172,7 +177,7 @@ fn an_add_on_is_offered_installed_and_does_its_work() {
     place.until(query, "/notes_notes/nodes/0/work/state", &json!("WAITING"));
 
     place.host.switch(&PERSON, "notes", false).unwrap();
-    assert!(place.host.tools(None).unwrap().is_empty());
+    assert!(place.host.tools(None, None).unwrap().is_empty());
     assert!(!place.host.api.describe().contains("notes_Note"));
     place.host.switch(&PERSON, "notes", true).unwrap();
     assert_eq!(

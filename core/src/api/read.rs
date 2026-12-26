@@ -111,6 +111,26 @@ pub fn owner() -> Object {
         ))
 }
 
+/// The thread about a thing of an add-on, if it has one.
+pub fn thread_about(core: &Core) -> Field {
+    let core = core.clone();
+    Field::new("threadAbout", TypeRef::named("Thread"), move |ctx| {
+        let core = core.clone();
+        FieldFuture::new(async move {
+            let about = ctx.args.try_get("about")?.object()?;
+            let of = about.try_get("type")?.string()?.to_owned();
+            let thing = given(&about.try_get("id")?)?;
+            let id = core.store().thread_about(&of, thing)?;
+            let thread = match id {
+                Some(id) => load(&core, asking(&ctx)?, "Thread", id).map_err(GraphError::from),
+                None => Ok(None),
+            };
+            Ok(or_empty(&ctx, thread)?.map(FieldValue::owned_any))
+        })
+    })
+    .argument(InputValue::new("about", TypeRef::named_nn("ThingInput")))
+}
+
 /// Under whom a repository can be made on GitHub.
 pub fn owners(core: &Core) -> Field {
     let core = core.clone();

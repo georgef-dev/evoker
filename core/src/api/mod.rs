@@ -254,7 +254,11 @@ fn build(store: &Arc<Mutex<Store>>, reach: &Reach, add_ons: &[Manifest]) -> Resu
         .register(read::owner())
         .register(listen::event())
         .register(listen::subscription(&core))
-        .register(query.field(read::owners(&core)))
+        .register(
+            query
+                .field(read::owners(&core))
+                .field(read::thread_about(&core)),
+        )
         .register(write::core(mutation, &core))
         .finish()
         .map(|schema| (schema, core))

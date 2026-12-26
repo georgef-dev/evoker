@@ -134,6 +134,8 @@ pub fn core() -> Vec<Shape> {
                 ("link", kept("String")),
                 ("reviews", kept("Work")),
                 ("continues", kept("Work")),
+                ("thread", kept("Thread")),
+                ("says", kept("Boolean!")),
                 ("waitsFor", kept("String")),
             ],
         ),
@@ -184,6 +186,8 @@ pub fn core() -> Vec<Shape> {
                 ("needsYes", kept("Boolean!")),
                 ("answer", kept("String")),
                 ("createdAt", kept("Time!")),
+                ("answeredAt", kept("Time")),
+                ("thread", kept("Thread")),
             ],
         ),
         shape(
@@ -225,6 +229,39 @@ pub fn core() -> Vec<Shape> {
             ],
         ),
         shape(
+            "Thread",
+            Permission::ChatRead,
+            vec![
+                ("title", kept("String!")),
+                ("about", kept("Thing")),
+                ("page", kept("String!")),
+                ("agent", kept("Agent")),
+                ("knows", kept("String!")),
+                (
+                    "messages",
+                    Field::Leading {
+                        of: "Message",
+                        field: "thread",
+                    },
+                ),
+                (
+                    "work",
+                    Field::Leading {
+                        of: "Work",
+                        field: "thread",
+                    },
+                ),
+                (
+                    "questions",
+                    Field::Leading {
+                        of: "Question",
+                        field: "thread",
+                    },
+                ),
+                ("createdAt", kept("Time!")),
+            ],
+        ),
+        shape(
             "Message",
             Permission::ChatRead,
             vec![
@@ -238,6 +275,9 @@ pub fn core() -> Vec<Shape> {
                     },
                 ),
                 ("createdAt", kept("Time!")),
+                ("thread", kept("Thread")),
+                ("fromChat", kept("Boolean!")),
+                ("did", kept("JSON!")),
             ],
         ),
         shape(

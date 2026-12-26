@@ -108,17 +108,20 @@ pub fn run(folder: &Path, port: u16, agent: Option<String>, web: Option<String>)
     })
 }
 
-/// Uses an ability as an agent at work would, or the lead. `?work=` says which work.
+/// Uses an ability as an agent at work would, or the lead. `?work=` says which work, and `?thread=` in
+/// which thread it answers.
 async fn ability(
     State(host): State<Arc<Host>>,
     Named(tool): Named<String>,
     axum::extract::Query(query): axum::extract::Query<std::collections::HashMap<String, String>>,
     Json(input): Json<Value>,
 ) -> Response {
-    let work = query.get("work").and_then(|work| work.parse().ok());
-    let done = tokio::task::spawn_blocking(move || host.use_ability(work, &tool, &input)).await;
+    let id = |name: &str| query.get(name).and_then(|id| id.parse().ok());
+    let (work, thread) = (id("work"), id("thread"));
+    let done =
+        tokio::task::spawn_blocking(move || host.use_ability(work, thread, &tool, &input)).await;
     match done {
-        Ok(Ok(said)) => said.into_response(),
+        Ok(Ok(used)) => used.say.into_response(),
         Ok(Err(error)) => (
             axum::http::StatusCode::UNPROCESSABLE_ENTITY,
             error.to_string(),
@@ -147,6 +150,7 @@ fn pretend(host: &Arc<Host>, agent: Option<&str>) -> Result<()> {
                     command,
                     &json!({
                         "work": turn.work.map(|id| id.to_string()),
+                        "thread": turn.thread.map(|id| id.to_string()),
                         "ask": turn.prompt,
                         "agent": turn.agent.name,
                     }),

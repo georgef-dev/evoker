@@ -6,7 +6,7 @@
 use rusqlite::{OptionalExtension, Row as SqlRow, Transaction, params};
 
 use super::files::{Given, given};
-use super::{NOW, Store, Waits, check_text, record, title};
+use super::{NOW, Store, Waits, check_text, record, threads, title};
 use crate::caller::{Caller, Permission};
 use crate::error::{Error, Result, refused};
 
@@ -34,6 +34,8 @@ pub struct Due {
     pub agent: Agent,
     /// None answers in the chat.
     pub work: Option<i64>,
+    /// Or in this thread.
+    pub thread: Option<i64>,
 }
 
 #[derive(Debug)]
@@ -41,6 +43,8 @@ pub struct Turn {
     pub id: i64,
     pub agent: Agent,
     pub work: Option<i64>,
+    /// The thread an answer is for. Without work or thread, it is for the chat.
+    pub thread: Option<i64>,
     /// The first work of the line this carries on, whose folder it has.
     pub home: Option<i64>,
     /// The runtime's session to continue.
@@ -125,9 +129,10 @@ impl Store {
             .query_row(
                 &format!(
                     "SELECT {AGENT} FROM agents a WHERE {free}
-                       AND EXISTS (SELECT 1 FROM messages WHERE (by LIKE 'person:%' OR by LIKE 'program:%')
-                             AND id > (SELECT coalesce(max(message), 0) FROM turns WHERE work IS NULL))
-                       AND NOT EXISTS (SELECT 1 FROM turns WHERE work IS NULL AND ended_at IS NULL)
+                       AND EXISTS (SELECT 1 FROM messages WHERE thread IS NULL
+                             AND (by LIKE 'person:%' OR by LIKE 'program:%')
+                             AND id > (SELECT coalesce(max(message), 0) FROM turns WHERE work IS NULL AND thread IS NULL))
+                       AND NOT EXISTS (SELECT 1 FROM turns WHERE work IS NULL AND thread IS NULL AND ended_at IS NULL)
                      ORDER BY a.leads DESC, a.id LIMIT 1"
                 ),
                 [],
@@ -135,7 +140,35 @@ impl Store {
             )
             .optional()?;
         if let Some(agent) = chat {
-            return Ok(Some(Due { agent, work: None }));
+            return Ok(Some(Due {
+                agent,
+                work: None,
+                thread: None,
+            }));
+        }
+        let thread = self
+            .conn
+            .query_row(
+                &format!(
+                    "SELECT {AGENT}, h.id FROM threads h JOIN agents a ON {free} WHERE NOT h.closed
+                       AND EXISTS (SELECT 1 FROM messages WHERE thread = h.id
+                             AND (by LIKE 'person:%' OR by LIKE 'program:%')
+                             AND id > max(h.begun, (SELECT coalesce(max(message), 0) FROM turns WHERE thread = h.id)))
+                       AND NOT EXISTS (SELECT 1 FROM turns WHERE thread = h.id AND ended_at IS NULL)
+                       AND (SELECT count(*) FROM turns WHERE thread IS NOT NULL AND ended_at IS NULL) < {}
+                     ORDER BY h.id, a.id IS h.agent DESC, a.leads DESC, a.id LIMIT 1",
+                    threads::AT_ONCE
+                ),
+                [],
+                |row| Ok((agent(row)?, row.get(5)?)),
+            )
+            .optional()?;
+        if let Some((agent, thread)) = thread {
+            return Ok(Some(Due {
+                agent,
+                work: None,
+                thread: Some(thread),
+            }));
         }
         // The person's limits keep new turns from starting, and an answer in the chat never.
         if self.waits()? == Some(Waits::Day) {
@@ -173,6 +206,7 @@ impl Store {
                     Ok(Due {
                         agent: agent(row)?,
                         work: Some(row.get(5)?),
+                        thread: None,
                     })
                 },
             )
@@ -187,22 +221,32 @@ impl Store {
             .map(|note| format!("\nWhat the person wants you to keep to, always:\n{note}\n"))
             .unwrap_or_default();
         self.write(|tx| {
-            let Due { agent, work } = due;
+            let Due {
+                agent,
+                work,
+                thread,
+            } = due;
             let turn = match work {
                 None => {
                     let last: i64 =
-                        tx.query_row("SELECT max(id) FROM messages", [], |row| row.get(0))?;
+                        tx.query_row("SELECT max(id) FROM messages WHERE thread IS ?", [thread], |row| {
+                            row.get(0)
+                        })?;
                     tx.execute(
                         &format!(
-                            "INSERT INTO turns (agent, message, started_at) VALUES (?, ?, {NOW})"
+                            "INSERT INTO turns (agent, message, thread, started_at) VALUES (?, ?, ?, {NOW})"
                         ),
-                        [agent.id, last],
+                        params![agent.id, last, thread],
                     )?;
                     Turn {
                         id: tx.last_insert_rowid(),
-                        prompt: chat_prompt(tx, &note)?,
+                        prompt: match thread {
+                            None => chat_prompt(tx, &note)?,
+                            Some(thread) => threads::prompt(tx, thread, &note)?,
+                        },
                         agent,
                         work: None,
+                        thread,
                         home: None,
                         session: None,
                         // An answer costs little. This only stops one that runs away.
@@ -210,7 +254,7 @@ impl Store {
                         change: false,
                         repository: None,
                         line: None,
-                        files: given(tx, None)?,
+                        files: given(tx, None, thread)?,
                     }
                 }
                 Some(id) => {
@@ -237,6 +281,7 @@ impl Store {
                         params![id, agent.id, session],
                     )?;
                     let turn = tx.last_insert_rowid();
+                    threads::hear(tx, id, turn)?;
                     tx.execute(
                         &format!(
                             "UPDATE work SET state = 'WORKING', agent = ?, on_parts = 0,
@@ -249,6 +294,7 @@ impl Store {
                         id: turn,
                         agent,
                         work: Some(id),
+                        thread: None,
                         home,
                         session,
                         prompt,
@@ -256,7 +302,7 @@ impl Store {
                         change: may == "CHANGE",
                         repository,
                         line: super::held::line(tx, id)?,
-                        files: given(tx, Some(id))?,
+                        files: given(tx, Some(id), None)?,
                     }
                 }
             };
@@ -334,6 +380,10 @@ impl Store {
             if ended == 0 {
                 return Ok(());
             }
+            if !matches!(outcome, Outcome::Said(_)) {
+                // It may have been cut off before it took in what it was told.
+                tx.execute("UPDATE told SET heard = NULL WHERE heard = ?", [turn.id])?;
+            }
             if let Outcome::Limited(until) = outcome {
                 tx.execute(
                     "UPDATE agents SET paused_until = coalesce(?, unixepoch() + 900)
@@ -353,6 +403,10 @@ impl Store {
         self.write(|tx| {
             tx.execute(
                 "UPDATE turns SET message = NULL WHERE ended_at IS NULL AND work IS NULL",
+                [],
+            )?;
+            tx.execute(
+                "UPDATE told SET heard = NULL WHERE heard IN (SELECT id FROM turns WHERE ended_at IS NULL)",
                 [],
             )?;
             tx.execute(
@@ -457,16 +511,32 @@ impl Store {
         })
     }
 
+    /// Asks a person something in a thread. Their answer is said there.
+    pub fn question_in(&mut self, thread: i64, text: &str, choices: &[String]) -> Result<i64> {
+        check_text(text)?;
+        self.write(|tx| {
+            let id = add_question(tx, None, text, choices, None)?;
+            tx.execute("UPDATE questions SET thread = ? WHERE id = ?", [thread, id])?;
+            Ok(id)
+        })
+    }
+
     /// Answers a question. What a yes does happens here, so only a person may.
     pub fn answer(&mut self, by: &Caller, id: i64, answer: &str) -> Result<()> {
         person(by)?;
         check_text(answer)?;
         self.write(|tx| {
-            let (work, does, whose, text): (Option<i64>, Option<String>, String, String) = tx
+            let (work, does, whose, text, thread): (
+                Option<i64>,
+                Option<String>,
+                String,
+                String,
+                Option<i64>,
+            ) = tx
                 .query_row(
-                    "SELECT work, does, by, text FROM questions WHERE id = ? AND answer IS NULL",
+                    "SELECT work, does, by, text, thread FROM questions WHERE id = ? AND answer IS NULL",
                     [id],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )
                 .optional()?
                 .ok_or_else(|| Error::Missing(format!("open question {id}")))?;
@@ -479,7 +549,13 @@ impl Store {
                 // Asked in the chat, it is answered there: that is what the lead hears.
                 if does.is_none() && whose == Caller::Agent(None).key() {
                     let text = text.trim().replace('\n', "\n> ");
-                    message(tx, &by.key(), &format!("> {text}\n\n{answer}"))?;
+                    let said = threads::Said {
+                        by: &by.key(),
+                        text: &format!("> {text}\n\n{answer}"),
+                        thread,
+                        ..threads::Said::default()
+                    };
+                    threads::message(tx, by, &said)?;
                 }
                 return Ok(());
             };
@@ -691,12 +767,12 @@ fn exists(tx: &Transaction, table: &str, id: i64) -> Result<()> {
 }
 
 pub(super) fn message(tx: &Transaction, by: &str, text: &str) -> Result<()> {
-    tx.execute(
-        &format!("INSERT INTO messages (by, text, created_at) VALUES (?, ?, {NOW})"),
-        [by, text],
-    )?;
-    let id = tx.last_insert_rowid();
-    record(tx, &Caller::Agent(None), "message.said", "Message", id)
+    let said = threads::Said {
+        by,
+        text,
+        ..threads::Said::default()
+    };
+    threads::message(tx, &Caller::Agent(None), &said).map(drop)
 }
 
 pub(super) fn add_question(
@@ -709,10 +785,17 @@ pub(super) fn add_question(
     let by = Caller::Agent(work);
     tx.execute(
         &format!(
-            "INSERT INTO questions (work, by, text, choices, does, created_at)
-             VALUES (?, ?, ?, ?, ?, {NOW})"
+            "INSERT INTO questions (work, by, text, choices, does, thread, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, {NOW})"
         ),
-        params![work, by.key(), text, serde_json::to_string(choices)?, does],
+        params![
+            work,
+            by.key(),
+            text,
+            serde_json::to_string(choices)?,
+            does,
+            work.map_or(Ok(None), |work| threads::of_work(tx, work))?
+        ],
     )?;
     let id = tx.last_insert_rowid();
     record(tx, &by, "question.asked", "Question", id)?;
@@ -744,6 +827,19 @@ pub(super) fn stop(tx: &Transaction, by: &Caller, id: i64) -> Result<()> {
 }
 
 fn answered(tx: &Transaction, turn: &Turn, outcome: &Outcome) -> Result<()> {
+    let message = |tx: &Transaction, by: &str, text: &str| -> Result<()> {
+        let did: String = tx.query_row("SELECT did FROM turns WHERE id = ?", [turn.id], |row| {
+            row.get(0)
+        })?;
+        let said = threads::Said {
+            by,
+            text,
+            thread: turn.thread,
+            did: Some(did),
+            ..threads::Said::default()
+        };
+        threads::message(tx, &Caller::Agent(None), &said).map(drop)
+    };
     match outcome {
         Outcome::Said(text) => message(tx, "lead", text),
         // Somebody else answers, or the same one later.
@@ -855,7 +951,8 @@ fn settle(
             )?;
             if has(&format!(
                 "SELECT 1 FROM questions WHERE work = ? AND does IS NULL AND answered_at >= '{started}'"
-            ))? {
+            ))? || has("SELECT 1 FROM told WHERE work = ? AND heard IS NULL")?
+            {
                 return set("WAITING");
             }
             let news = format!(
@@ -932,6 +1029,20 @@ pub(super) fn tell(tx: &Transaction, work: i64, text: &str) -> Result<()> {
         [work],
         |row| row.get(0),
     )?;
+    let (thread, says): (Option<i64>, bool) = tx.query_row(
+        "SELECT thread, says FROM work WHERE id = ?",
+        [work],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    if whole && says && thread.is_some() {
+        let said = threads::Said {
+            by: &format!("work:{work}"),
+            text,
+            thread,
+            ..threads::Said::default()
+        };
+        return threads::message(tx, &Caller::Agent(Some(work)), &said).map(drop);
+    }
     if whole && !quiet {
         message(tx, &format!("work:{work}"), text)?;
     }
@@ -988,7 +1099,7 @@ fn work_prompt(
         };
         prompt +=
             &format!("{ABOUT_WORK}{note}\nYou do work {id}.{before} What is asked:\n\n{ask}\n");
-        let files = given(tx, Some(id))?;
+        let files = given(tx, Some(id), None)?;
         if !files.is_empty() {
             prompt += "\nThe person gave these files with it. Look at them:\n";
             for file in files {
@@ -1024,6 +1135,14 @@ fn work_prompt(
             prompt += &part?;
         }
     }
+    // An agent that begins anew hears all of it again.
+    let said = threads::told(tx, id, if goes_on { "AND heard IS NULL" } else { "" })?;
+    if !said.is_empty() {
+        prompt += &format!(
+            "\nWhat you are told since. It goes before what was asked where the two differ:\n\n{}\n",
+            said.join("\n\n")
+        );
+    }
     let back: Option<String> =
         tx.query_row("SELECT back FROM work WHERE id = ?", [id], |row| row.get(0))?;
     if let Some(back) = back {
@@ -1043,6 +1162,12 @@ said last, in plain short words.
   first. Write into the work everything its agent needs: it does not see this chat.
 - What belongs to something an add-on of yours looks after, such as a project, goes through the tools of
   that add-on and not through `start_work`. Only there do agents know what was decided.
+- Some things have a chat of their own, a thread, with a lead who knows them. They are listed below. When
+  what the person says steers one of them, pass it on with `pass_on`: a change, a wish, a decision, a look
+  they approve, an answer to something asked there. Evoker puts their own words there, and that lead acts on
+  them and answers there. Say here in a sentence where it went, and do not do it a second time yourself. If
+  it is about two of them, pass it to both. If you cannot tell which, ask. A question about how things stand
+  you can answer here.
 - For a change to what other finished work made, or more of it, start work with `continues` and its number: the
   same agent goes on and remembers.
 - You choose who does it and how, unless the person says how: then do as they say.
@@ -1082,25 +1207,25 @@ fn chat_prompt(tx: &Transaction, note: &str) -> Result<String> {
     prompt += &list(
         "SELECT id || ' ' || owner || '/' || name || ': ' || about FROM repositories ORDER BY id DESC LIMIT 40",
     )?;
+    prompt += "\n\nThreads:\n";
+    prompt += &list(
+        "SELECT id || ': ' || title || ' (' || about_type || ' ' || about || ')' FROM threads
+          WHERE NOT closed ORDER BY id DESC LIMIT 60",
+    )?;
     prompt += "\n\nWork, newest first:\n";
     prompt += &list(
         "SELECT id || ' ' || state || ': ' || title FROM work
-          WHERE part_of IS NULL ORDER BY id DESC LIMIT 20",
+          WHERE part_of IS NULL AND thread IS NULL ORDER BY id DESC LIMIT 20",
     )?;
     prompt += "\n\nThe chat, oldest first:\n";
     prompt += &list(
-        "SELECT text FROM (SELECT id, '[' || by || '] ' || substr(text, 1, 4000)
+        "SELECT text FROM (SELECT id, '[' || by || ', message ' || id || '] ' || substr(text, 1, 4000)
+                || iif(did = '[]', '', ' (you did: ' || (SELECT group_concat(value ->> 'text', '; ') FROM json_each(did)) || ')')
                 || coalesce((SELECT ' (with ' || group_concat('file ' || f.id, ', ') || ')'
                                FROM files f WHERE f.message = messages.id), '') AS text
-           FROM messages ORDER BY id DESC LIMIT 40) ORDER BY id",
+           FROM messages WHERE thread IS NULL ORDER BY id DESC LIMIT 40) ORDER BY id",
     )?;
-    let files = given(tx, None)?;
-    if !files.is_empty() {
-        prompt += "\n\nThe files they gave are here. Look at those that matter for your answer:\n";
-        for file in files {
-            prompt += &format!("- file {}: {}\n", file.id, file.path());
-        }
-    }
+    prompt += &super::files::listed(tx, None)?;
     Ok(prompt)
 }
 

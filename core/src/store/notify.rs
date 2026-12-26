@@ -194,35 +194,44 @@ impl Store {
     }
 
     fn question_note(&self, id: i64) -> Result<Option<Note>> {
-        let found: Option<(String, Option<String>)> = self
+        let found: Option<(String, Option<String>, String)> = self
             .conn
             .query_row(
-                "SELECT q.text, w.title FROM questions q LEFT JOIN work w ON w.id = q.work
+                "SELECT q.text, coalesce(h.title, w.title), coalesce('/add-on/' || substr(h.by, 8) || h.page, '/')
+                   FROM questions q LEFT JOIN work w ON w.id = q.work LEFT JOIN threads h ON h.id = q.thread
                   WHERE q.id = ? AND q.answer IS NULL",
                 [id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?;
-        Ok(found.map(|(text, title)| Note {
+        Ok(found.map(|(text, title, open)| Note {
             kind: "needs",
             title: title.unwrap_or_else(|| "Evoker asks you".into()),
             text: plain(&text),
-            open: "/".into(),
+            open,
             name: format!("question-{id}"),
         }))
     }
 
     fn message_note(&self, id: i64) -> Result<Option<Note>> {
-        let found: Option<(String, String)> = self
+        // What a thread began with, and what the lead passed on, the person knows.
+        let found: Option<(String, String, Option<String>, String)> = self
             .conn
-            .query_row("SELECT by, text FROM messages WHERE id = ?", [id], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
+            .query_row(
+                "SELECT m.by, m.text, h.title, coalesce('/add-on/' || substr(h.by, 8) || h.page, '/')
+                   FROM messages m LEFT JOIN threads h ON h.id = m.thread
+                  WHERE m.id = ? AND NOT m.from_chat AND m.id > coalesce(h.begun, 0)",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
             .optional()?;
-        let Some((by, text)) = found else {
+        let Some((by, text, thread, open)) = found else {
             return Ok(None);
         };
         let (kind, title) = match by.as_str() {
+            by if thread.is_some() && !by.starts_with("person:") => {
+                ("done", thread.unwrap_or_default())
+            }
             "lead" => ("done", "Your lead answered".to_owned()),
             "evoker" => ("stopped", "Evoker".into()),
             by => {
@@ -245,7 +254,7 @@ impl Store {
             kind,
             title,
             text: plain(&text),
-            open: "/".into(),
+            open,
             name: format!("message-{id}"),
         }))
     }

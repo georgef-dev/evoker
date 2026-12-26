@@ -174,6 +174,8 @@ fn an_agent_opens_what_earlier_work_attached() {
     std::fs::write(artifacts.join(id.to_string()), "png").unwrap();
     let api = Arc::new(Api::new(store, &[]).unwrap());
     let desk = Desk {
+        turn: 0,
+        thread: None,
         host: Arc::new(Host::new(api, data.path(), None).unwrap()),
         work: None,
         repository: None,

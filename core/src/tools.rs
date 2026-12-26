@@ -27,6 +27,8 @@ const GUIDE: &str = include_str!("../../docs/add-ons.md");
 const MODELS: &str = include_str!("../../docs/models.md");
 /// Asked by the relay, and no tool.
 const LIST: &str = "tools/list";
+/// Asked after each step of an agent, and no tool.
+const HEARS: &str = "tools/hears";
 
 #[derive(Serialize, Deserialize)]
 struct Call {
@@ -46,6 +48,9 @@ struct Answer {
 /// Whose tools these are.
 pub struct Desk {
     pub host: Arc<Host>,
+    pub turn: i64,
+    /// The thread it answers in. With neither thread nor work, it answers in the chat.
+    pub thread: Option<i64>,
     pub work: Option<i64>,
     pub repository: Option<i64>,
     pub change: bool,
@@ -91,6 +96,21 @@ fn list() -> Value {
             "stop_work",
             "Stops work and all its parts.",
             json!({ "id": { "type": "integer" } }),
+            &["id"]
+        ),
+        tool(
+            "pass_on",
+            "Puts what the person just said here into a thread, in their own words, where its lead acts on it and answers.",
+            json!({ "thread": { "type": "integer", "description": "The number of the thread" },
+                "messages": { "type": "array", "items": { "type": "integer" }, "description": "Which messages of the person. Leave it out for what they said last" },
+                "note": text("What the lead there needs besides, when their words do not make sense alone: what was spoken of here, or the numbers of files and artifacts") }),
+            &["thread"]
+        ),
+        tool(
+            "tell_work",
+            "Tells the agent of work that is not done something more. It gets what the person said last here, in their own words, and goes on with what it has.",
+            json!({ "id": { "type": "integer" },
+                "note": text("What their words leave out, for an agent that does not see this chat") }),
             &["id"]
         ),
         tool(
@@ -187,7 +207,7 @@ pub fn relay(socket: &Path) -> Result<()> {
                 Ok(json!({ "tools": all }))
             }
             Some("tools/call") => {
-                let answer = pass_on(socket, &asked["params"]).unwrap_or_else(|error| Answer {
+                let answer = relayed(socket, &asked["params"]).unwrap_or_else(|error| Answer {
                     text: error.to_string(),
                     failed: true,
                 });
@@ -208,7 +228,22 @@ pub fn relay(socket: &Path) -> Result<()> {
     Ok(())
 }
 
-fn pass_on(socket: &Path, params: &Value) -> Result<Answer> {
+/// What the agent was told since its last step, as a hook of Claude Code gives it. It never keeps the
+/// agent from going on.
+pub fn hears(socket: &Path) {
+    let told = send(socket, HEARS.into(), Value::Null, None);
+    if let Ok(Answer {
+        text,
+        failed: false,
+    }) = told
+        && !text.is_empty()
+    {
+        let more = json!({ "hookEventName": "PostToolUse", "additionalContext": text });
+        println!("{}", json!({ "hookSpecificOutput": more }));
+    }
+}
+
+fn relayed(socket: &Path, params: &Value) -> Result<Answer> {
     let tool = params["name"].as_str().unwrap_or_default().to_owned();
     let with = params["arguments"].clone();
     let file = match tool.as_str() {
@@ -267,10 +302,37 @@ fn bundle() -> Result<Vec<u8>> {
     git(&["bundle", "create", "-q", "-", "HEAD", "^origin/HEAD"])
 }
 
+/// What an answer in a thread is given with, besides what its add-on can do.
+const IN_THREAD: [&str; 6] = [
+    "query",
+    "stop_work",
+    "tell_work",
+    "ask",
+    "open_artifact",
+    LIST,
+];
+
 /// Answers one call from the sandbox.
 pub fn answer(desk: &Desk, mut stream: UnixStream) {
     let answer = take(&mut stream)
-        .and_then(|call| desk.call(&call))
+        .and_then(|call| {
+            // Between its steps is when an agent can take in something new.
+            let hears = |desk: &Desk| match desk.work {
+                Some(work) => desk.host.api.store().hears(work),
+                None => Ok(None),
+            };
+            if call.tool == HEARS {
+                return Ok(hears(desk)?.unwrap_or_default());
+            }
+            let said = desk.call(&call)?;
+            Ok(match call.tool.as_str() {
+                LIST => said,
+                _ => match hears(desk)? {
+                    Some(more) => format!("{said}\n\n{more}"),
+                    None => said,
+                },
+            })
+        })
         .map_or_else(
             |error| Answer {
                 text: error.to_string(),
@@ -313,6 +375,13 @@ impl Desk {
                 .decode(file)
                 .map_err(|_| Error::Refused("the file cannot be read".into()))
         };
+        let owned = call.tool.contains('_')
+            && !list()
+                .as_array()
+                .is_some_and(|all| all.iter().any(|tool| tool["name"] == call.tool.as_str()));
+        if self.thread.is_some() && !owned && !IN_THREAD.contains(&call.tool.as_str()) {
+            return refused("not from here");
+        }
         match call.tool.as_str() {
             "query" => self.query(needed("query")?),
             "start_work" => {
@@ -336,6 +405,9 @@ impl Desk {
                     call.with["continues"].as_i64(),
                 )?;
                 store.give_files(id, &files)?;
+                if self.work.is_none() {
+                    store.did(self.turn, &format!("Started “{}”", needed("title")?))?;
+                }
                 Ok(format!("Started as work {id}."))
             }
             "new_repository" => {
@@ -352,11 +424,49 @@ impl Desk {
             }
             "stop_work" => {
                 let id = call.with["id"].as_i64().unwrap_or_default();
+                if let Some(thread) = self.thread {
+                    self.host
+                        .api
+                        .store()
+                        .stop_in_thread(self.turn, thread, id)?;
+                    return Ok("Stopped.".into());
+                }
                 self.host
                     .api
                     .store()
                     .stop_work(&Caller::Agent(self.work), id)?;
                 Ok("Stopped.".into())
+            }
+            "pass_on" => {
+                if self.work.is_some() {
+                    return refused("only the lead in the chat passes on");
+                }
+                let messages: Vec<i64> = call.with["messages"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(serde_json::Value::as_i64)
+                    .collect();
+                let thread = call.with["thread"].as_i64().unwrap_or_default();
+                let title =
+                    self.host
+                        .api
+                        .store()
+                        .pass_on(self.turn, thread, &messages, text("note"))?;
+                Ok(format!(
+                    "It is in the thread “{title}” now, and its lead answers there. The person sees a link to it under your answer."
+                ))
+            }
+            "tell_work" => {
+                if self.work.is_some() {
+                    return refused("only a lead in a chat tells work");
+                }
+                let id = call.with["id"].as_i64().unwrap_or_default();
+                self.host
+                    .api
+                    .store()
+                    .tell_from_chat(self.turn, self.thread, id, text("note"))?;
+                Ok("Told. It hears it as soon as it can, and goes on with what it has.".into())
             }
             "ask" => {
                 let choices: Vec<String> = call.with["choices"]
@@ -365,10 +475,11 @@ impl Desk {
                     .flatten()
                     .filter_map(|choice| choice.as_str().map(Into::into))
                     .collect();
-                self.host
-                    .api
-                    .store()
-                    .question(self.work, needed("question")?, &choices)?;
+                let mut store = self.host.api.store();
+                match self.thread {
+                    Some(thread) => store.question_in(thread, needed("question")?, &choices)?,
+                    None => store.question(self.work, needed("question")?, &choices)?,
+                };
                 Ok("Asked. End your turn now.".into())
             }
             "submit" => {
@@ -463,8 +574,16 @@ impl Desk {
                 let mut all = list();
                 if let Value::Array(all) = &mut all {
                     let review = self.host.api.store().is_review(self.work)?;
-                    all.retain(|tool| review || tool["name"] != "judge");
-                    all.extend(self.host.tools(self.work)?);
+                    all.retain(|tool| {
+                        let name = tool["name"].as_str().unwrap_or_default();
+                        match name {
+                            "judge" => review,
+                            "pass_on" => self.work.is_none() && self.thread.is_none(),
+                            "tell_work" => self.work.is_none(),
+                            _ => self.thread.is_none() || IN_THREAD.contains(&name),
+                        }
+                    });
+                    all.extend(self.host.tools(self.work, self.thread)?);
                 }
                 Ok(all.to_string())
             }
@@ -508,7 +627,15 @@ impl Desk {
                     .ok_or_else(|| Error::Refused("say which repository it is in".into()))?;
                 self.host.offer(self.work, repository, self.line.as_deref())
             }
-            other => self.host.use_ability(self.work, other, &call.with),
+            other => {
+                let used = self
+                    .host
+                    .use_ability(self.work, self.thread, other, &call.with)?;
+                if let Some(did) = used.did.filter(|_| self.work.is_none()) {
+                    self.host.api.store().did(self.turn, &did)?;
+                }
+                Ok(used.say)
+            }
         }
     }
 

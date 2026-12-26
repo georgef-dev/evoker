@@ -388,8 +388,14 @@ impl Host {
     }
 
     /// Uses an ability for an agent, and gives what the program answers.
-    pub fn use_ability(&self, work: Option<i64>, tool: &str, input: &Value) -> Result<String> {
-        let add_ons = self.api.store().abilities_for(work)?;
+    pub fn use_ability(
+        &self,
+        work: Option<i64>,
+        thread: Option<i64>,
+        tool: &str,
+        input: &Value,
+    ) -> Result<Used> {
+        let add_ons = self.api.store().abilities_for(work, thread)?;
         let found = tool.split_once('_').and_then(|(add_on, ability)| {
             add_ons.into_iter().find(|one| {
                 one.manifest.name == add_on
@@ -403,16 +409,27 @@ impl Host {
         let _one = turn.lock().unwrap_or_else(PoisonError::into_inner);
         let ability = tool.split_once('_').map_or(tool, |(_, ability)| ability);
         let work = work.map(|work| work.to_string());
-        self.run(
+        let thread = thread
+            .map(|id| {
+                self.api.store().thread(id).map(|(_, of, about)| {
+                json!({ "id": id.to_string(), "about": { "type": of, "id": about.to_string() } })
+            })
+            })
+            .transpose()?;
+        let said = self.run(
             &add_on,
-            &json!({ "ability": ability, "input": input, "work": work }),
-        )
+            &json!({ "ability": ability, "input": input, "work": work, "thread": thread }),
+        )?;
+        Ok(serde_json::from_str(&said).unwrap_or(Used {
+            say: said,
+            did: None,
+        }))
     }
 
     /// The abilities an agent has, as MCP tools.
-    pub fn tools(&self, work: Option<i64>) -> Result<Vec<Value>> {
+    pub fn tools(&self, work: Option<i64>, thread: Option<i64>) -> Result<Vec<Value>> {
         let mut tools = Vec::new();
-        for add_on in self.api.store().abilities_for(work)? {
+        for add_on in self.api.store().abilities_for(work, thread)? {
             for ability in &add_on.manifest.abilities {
                 tools.push(json!({
                     "name": format!("{}_{}", add_on.manifest.name, ability.name),
@@ -536,11 +553,23 @@ fn quoted(text: &str) -> String {
     format!("(\"{text}\")")
 }
 
+/// What came of using an ability.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Used {
+    /// What the agent is told.
+    pub say: String,
+    /// What the person sees under the answer in the chat, in a few words.
+    #[serde(default)]
+    pub did: Option<String>,
+}
+
 /// A permission as a person reads it.
 pub fn in_words(want: &crate::add_on::Want) -> String {
     match want.permission.as_str() {
         "chat.read" => "read your chat".into(),
         "chat.speak" => "say things in the chat for you".into(),
+        "threads" => "have a chat beside its pages, where its lead answers you".into(),
         "work.read" => "see all work agents do".into(),
         "work.start" if want.may.as_deref() == Some("CHANGE") => "have agents build things".into(),
         "work.start" => "have agents look into things".into(),

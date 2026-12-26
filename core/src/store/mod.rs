@@ -10,6 +10,7 @@ mod notify;
 mod remotes;
 mod settings;
 mod sign_in;
+mod threads;
 mod work;
 
 use std::path::Path;
@@ -22,6 +23,7 @@ pub use notify::{Note, Push};
 pub use remotes::Remote;
 pub use settings::Waits;
 pub use sign_in::{Passkey, Password};
+pub use threads::{Before, OpenThread};
 pub(crate) use work::person;
 pub use work::{Agent, Due, Outcome, Turn};
 
@@ -39,7 +41,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 13] = [
+const MIGRATIONS: [&str; 14] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -53,6 +55,7 @@ const MIGRATIONS: [&str; 13] = [
     include_str!("../repositories.sql"),
     include_str!("../signing.sql"),
     include_str!("../going_on.sql"),
+    include_str!("../threads.sql"),
 ];
 
 pub struct Store {
@@ -74,6 +77,9 @@ pub struct StartWork {
     pub about: Option<(String, i64)>,
     /// Earlier work of the same caller that this carries on, by the same agent with what it has in mind.
     pub continues: Option<i64>,
+    /// The thread of the caller it belongs to, and whether its answer is said there.
+    pub thread: Option<i64>,
+    pub says: bool,
 }
 
 /// Where a core type is kept, and its row as JSON.
@@ -86,7 +92,7 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
                 ELSE json_object('type', about_type, 'id', about) END,
               'partOf', part_of, 'limitCents', limit_cents, 'spentCents', spent_cents,
               'answer', answer, 'createdAt', created_at, 'startedAt', started_at,
-              'endedAt', ended_at, 'link', link, 'reviews', reviews, 'continues', continues,
+              'endedAt', ended_at, 'link', link, 'reviews', reviews, 'continues', continues, 'thread', thread, 'says', json(iif(says, 'true', 'false')),
               'waitsFor', iif(state = 'HELD', CASE stage WHEN 'REVIEW' THEN 'REVIEW' WHEN 'HOLD' THEN 'RELEASE' END, NULL))",
         ),
         "Repository" => (
@@ -109,7 +115,7 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
             "questions",
             "json_object('work', work, 'by', by, 'text', text, 'choices', json(choices),
               'needsYes', json(iif(does IS NULL, 'false', 'true')), 'answer', answer,
-              'createdAt', created_at)",
+              'createdAt', created_at, 'answeredAt', answered_at, 'thread', thread)",
         ),
         "Proof" => (
             "proof",
@@ -131,9 +137,15 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
             "files",
             "json_object('message', message, 'name', name, 'bytes', bytes, 'createdAt', created_at)",
         ),
+        "Thread" => (
+            "threads",
+            "json_object('title', title, 'about', json_object('type', about_type, 'id', about),
+              'page', '/add-on/' || substr(by, 8) || page, 'agent', agent, 'knows', knows, 'createdAt', created_at)",
+        ),
         "Message" => (
             "messages",
-            "json_object('by', by, 'text', text, 'createdAt', created_at)",
+            "json_object('by', by, 'text', text, 'createdAt', created_at, 'thread', thread,
+              'fromChat', json(iif(from_chat, 'true', 'false')), 'did', json(did))",
         ),
         _ => return None,
     })
@@ -146,6 +158,7 @@ fn column(field: &str) -> Result<&'static str> {
         "repository" => Ok("repository"),
         "work" => Ok("work"),
         "message" => Ok("message"),
+        "thread" => Ok("thread"),
         _ => refused(format!("nothing is found by {field}")),
     }
 }
@@ -221,7 +234,19 @@ impl Store {
         limit.add(&mut sql, &mut bound);
         if let Some((field, to)) = leading {
             sql += &format!(" AND {} = ?", column(field)?);
+            let to = if field == "message" {
+                self.first_of(to)?
+            } else {
+                to
+            };
             bound.push(to.into());
+        } else if shape.add_on.is_none() {
+            // The chat is one, and each thread leads to what is said in it.
+            match shape.name.as_str() {
+                "Message" => sql += " AND thread IS NULL",
+                "Thread" => sql += " AND NOT closed",
+                _ => {}
+            }
         }
         if let Some(after) = after {
             sql += " AND id < ?";
@@ -291,23 +316,46 @@ impl Store {
     }
 
     pub fn say(&mut self, by: &Caller, text: &str) -> Result<i64> {
-        self.say_with(by, text, &[])
+        self.say_with(by, text, &[], None)
     }
 
-    /// Says something, with files that were kept for it.
-    pub fn say_with(&mut self, by: &Caller, text: &str, given: &[i64]) -> Result<i64> {
+    /// Whose files a message has: what was passed on has those of the first.
+    fn first_of(&self, message: i64) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT coalesce(max(copy_of), ?1) FROM messages WHERE id = ?1",
+            [message],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// Says something, with files that were kept for it, in the chat or in a thread.
+    pub fn say_with(
+        &mut self,
+        by: &Caller,
+        text: &str,
+        given: &[i64],
+        thread: Option<i64>,
+    ) -> Result<i64> {
+        // What an add-on says in a thread would be taken for the person's words.
+        if thread.is_some() {
+            work::person(by)?;
+        }
         by.check(&Permission::ChatSpeak)?;
         if given.is_empty() || !text.trim().is_empty() {
             check_text(text)?;
         }
         self.write(|tx| {
-            tx.execute(
-                &format!("INSERT INTO messages (by, text, created_at) VALUES (?, ?, {NOW})"),
-                params![by.key(), text],
-            )?;
-            let id = tx.last_insert_rowid();
+            if let Some(thread) = thread {
+                threads::check_open(tx, thread)?;
+            }
+            let said = threads::Said {
+                by: &by.key(),
+                text,
+                thread,
+                ..threads::Said::default()
+            };
+            let id = threads::message(tx, by, &said)?;
             files::attach(tx, by, id, given)?;
-            record(tx, by, "message.said", "Message", id)?;
             Ok(id)
         })
     }
@@ -365,11 +413,19 @@ impl Store {
         let limit = work.limit_cents.map_or(most, |limit| limit.min(most));
         self.write(|tx| {
             let before = work::Before::of(tx, by, work.continues)?;
+            if let Some(thread) = work.thread {
+                let own = tx
+                    .prepare("SELECT 1 FROM threads WHERE id = ? AND by = ? AND NOT closed")?
+                    .exists(params![thread, by.key()])?;
+                if !own {
+                    return Err(Error::Missing(format!("Thread {thread}")));
+                }
+            }
             tx.execute(
                 &format!(
                     "INSERT INTO work (once, title, ask, state, may, by, agent, repository, about_type, about,
-                                       limit_cents, continues, home, created_at)
-                     VALUES (?, ?, ?, 'WAITING', ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW})"
+                                       limit_cents, continues, home, thread, says, created_at)
+                     VALUES (?, ?, ?, 'WAITING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW})"
                 ),
                 params![
                     work.once,
@@ -383,7 +439,9 @@ impl Store {
                     work.about.as_ref().map(|(_, id)| id),
                     limit,
                     work.continues,
-                    before.home
+                    before.home,
+                    work.thread,
+                    work.says
                 ],
             )?;
             let id = tx.last_insert_rowid();
@@ -461,12 +519,39 @@ enum Sight {
     OfOwn(String),
     /// Only what its own work is on.
     Worked(String),
+    /// The chat, if it may, and its own threads.
+    Talk {
+        of: &'static str,
+        own: String,
+        chat: bool,
+    },
 }
 
 impl Sight {
     fn add(&self, sql: &mut String, bound: &mut Vec<Value>) {
         let (more, key) = match self {
             Sight::All => return,
+            Sight::Talk { of, own, chat } => {
+                let there = |thread: &str| {
+                    let main = if *chat {
+                        format!(" OR {thread} IS NULL")
+                    } else {
+                        String::new()
+                    };
+                    format!("({thread} IN (SELECT id FROM threads WHERE by = ?){main})")
+                };
+                *sql += &match *of {
+                    "Thread" => " AND by = ?".to_owned(),
+                    "File" => format!(
+                        " AND EXISTS (SELECT 1 FROM messages m
+                              WHERE coalesce(m.copy_of, m.id) = files.message AND {})",
+                        there("m.thread")
+                    ),
+                    _ => format!(" AND {}", there("messages.thread")),
+                };
+                bound.push(own.as_str().into());
+                return;
+            }
             Sight::Own(key) => (" AND by = ?", key),
             Sight::OfOwn(key) => (" AND work IN (SELECT id FROM work WHERE by = ?)", key),
             Sight::Worked(key) => (" AND id IN (SELECT repository FROM work WHERE by = ?)", key),
@@ -477,6 +562,20 @@ impl Sight {
 }
 
 fn sight(caller: &Caller, shape: &Shape) -> Result<Sight> {
+    if let (Caller::AddOn { .. }, None, "Thread" | "Message" | "File") =
+        (caller, &shape.add_on, shape.name.as_str())
+    {
+        let chat = caller.may(&Permission::ChatRead);
+        if chat || caller.may(&Permission::Threads) {
+            let of = match shape.name.as_str() {
+                "Thread" => "Thread",
+                "File" => "File",
+                _ => "Message",
+            };
+            let own = caller.key();
+            return Ok(Sight::Talk { of, own, chat });
+        }
+    }
     if caller.may(&shape.need) {
         return Ok(Sight::All);
     }

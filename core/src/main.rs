@@ -85,6 +85,9 @@ enum Command {
     Fetch { url: Option<String> },
     /// Pass a request to the API, from the program of an add-on.
     Ask { query: Option<String> },
+    /// What an agent is told while it works, for a hook of its runtime.
+    #[command(hide = true)]
+    Hears,
     /// An agent's tools, in its sandbox.
     #[command(hide = true)]
     Tools,
@@ -108,6 +111,11 @@ fn run(cli: Cli) -> Result<()> {
     if let Command::Tools = command {
         let socket = std::env::var_os(evoker::sandbox::SOCKET).unwrap_or_default();
         return evoker::tools::relay(&PathBuf::from(socket));
+    }
+    if let Command::Hears = command {
+        let socket = std::env::var_os(evoker::sandbox::SOCKET).unwrap_or_default();
+        evoker::tools::hears(&PathBuf::from(socket));
+        return Ok(());
     }
     if let Command::Fetch { url } = command {
         let socket = std::env::var_os(evoker::sandbox::SOCKET).unwrap_or_default();
@@ -156,6 +164,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Check
         | Command::Service { .. }
         | Command::Tools
+        | Command::Hears
         | Command::Ask { .. }
         | Command::Fetch { .. }
         | Command::Try { .. } => {}

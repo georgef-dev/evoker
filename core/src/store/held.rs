@@ -349,28 +349,35 @@ impl Store {
         check_text(why)?;
         self.write(|tx| {
             may_steer(tx, by, work)?;
-            let there = tx.execute(
-                "UPDATE work SET state = 'WAITING', stage = NULL, back = ? WHERE id = ? AND state = 'HELD'",
-                params![why, work],
-            )?;
-            if there == 0 {
-                return refused("only work that is held can be sent back");
-            }
-            let reviews: Vec<i64> = tx
-                .prepare(&format!("SELECT id FROM work WHERE reviews = ? AND state IN {OPEN}"))?
-                .query_map([work], |row| row.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
-            for review in reviews {
-                stop(tx, by, review)?;
-            }
-            // What was reviewed is not what comes.
-            tx.execute("UPDATE work SET rounds = rounds + 1 WHERE id = ?", [work])?;
-            record(tx, by, "work.waiting", "Work", work)
+            take_back(tx, by, work, Some(why))
         })
     }
 }
 
-fn may_steer(tx: &Transaction, by: &Caller, work: i64) -> Result<()> {
+/// Held work goes back to its agent.
+pub(super) fn take_back(tx: &Transaction, by: &Caller, work: i64, why: Option<&str>) -> Result<()> {
+    let there = tx.execute(
+        "UPDATE work SET state = 'WAITING', stage = NULL, back = ? WHERE id = ? AND state = 'HELD'",
+        params![why, work],
+    )?;
+    if there == 0 {
+        return refused("only work that is held can be sent back");
+    }
+    let reviews: Vec<i64> = tx
+        .prepare(&format!(
+            "SELECT id FROM work WHERE reviews = ? AND state IN {OPEN}"
+        ))?
+        .query_map([work], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for review in reviews {
+        stop(tx, by, review)?;
+    }
+    // What was reviewed is not what comes.
+    tx.execute("UPDATE work SET rounds = rounds + 1 WHERE id = ?", [work])?;
+    record(tx, by, "work.waiting", "Work", work)
+}
+
+pub(super) fn may_steer(tx: &Transaction, by: &Caller, work: i64) -> Result<()> {
     let whose: String = tx
         .query_row("SELECT by FROM work WHERE id = ?", [work], |row| row.get(0))
         .optional()?

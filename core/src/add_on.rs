@@ -84,6 +84,9 @@ pub struct Page {
     pub page: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
+    /// The type of the things that have a chat beside this page. The path ends with the thing's id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
 }
 
 /// Something the lead can do because the add-on is there.
@@ -173,6 +176,14 @@ impl Manifest {
                 return refused(format!("the path {:?} must begin with /", page.path));
             }
             check_file(&page.page)?;
+            if let Some(of) = &page.thread {
+                if !self.stores.contains_key(of) {
+                    return refused(format!("thread: {of:?} is not something it stores"));
+                }
+                if !self.wants.iter().any(|want| want.permission == "threads") {
+                    return refused("a page with thread needs the permission threads");
+                }
+            }
         }
         let mut places = BTreeSet::new();
         let cards = self.cards.iter().map(|card| (&card.replaces, true));

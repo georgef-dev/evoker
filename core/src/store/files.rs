@@ -138,21 +138,41 @@ pub(super) fn attach(tx: &Transaction, by: &Caller, message: i64, files: &[i64])
     Ok(())
 }
 
-/// What the agent of some work gets, or, without, the lead: all of the messages it reads.
-pub(super) fn given(tx: &Transaction, work: Option<i64>) -> Result<Vec<Given>> {
+/// What the agent of some work gets, or, without, whoever answers in the chat or a thread: all of the
+/// messages it reads.
+pub(super) fn given(
+    tx: &Transaction,
+    work: Option<i64>,
+    thread: Option<i64>,
+) -> Result<Vec<Given>> {
     let sql = match work {
         Some(_) => {
-            "SELECT id, name FROM files JOIN work_files ON file = id WHERE work = ?1 ORDER BY id"
+            "SELECT id, name FROM files JOIN work_files ON file = id WHERE work = ?1 AND ?2 IS NULL ORDER BY id"
         }
         None => {
             "SELECT id, name FROM files WHERE ?1 IS NULL AND message IN
-                 (SELECT id FROM messages ORDER BY id DESC LIMIT 40) ORDER BY id"
+                 (SELECT coalesce(copy_of, id) FROM messages WHERE thread IS ?2 ORDER BY id DESC LIMIT 40)
+              ORDER BY id"
         }
     };
     Ok(tx
         .prepare(sql)?
-        .query_map([work], |row| {
+        .query_map([work, thread], |row| {
             Ok(Given::new(row.get(0)?, &row.get::<_, String>(1)?))
         })?
         .collect::<rusqlite::Result<_>>()?)
+}
+
+/// The files of a chat, as whoever answers in it is told of them.
+pub(super) fn listed(tx: &Transaction, thread: Option<i64>) -> Result<String> {
+    let files = given(tx, None, thread)?;
+    if files.is_empty() {
+        return Ok(String::new());
+    }
+    let mut list =
+        "\n\nThe files they gave are here. Look at those that matter for your answer:\n".to_owned();
+    for file in files {
+        list += &format!("- file {}: {}\n", file.id, file.path());
+    }
+    Ok(list)
 }

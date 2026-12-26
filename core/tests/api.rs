@@ -511,9 +511,9 @@ fn files_go_with_a_message_and_on_to_work() {
     let file = store.add_file(&me, "../my plan (1).png", 3).unwrap();
     let work = |store: &mut Store| store.delegate(None, "x", "x", false, None, None, None, None);
     assert!(store.check_files(None, &[file]).is_err(), "it was not sent");
-    assert!(store.say_with(&me, " ", &[]).is_err());
-    store.say_with(&me, "", &[file]).unwrap();
-    assert!(store.say_with(&me, "again", &[file]).is_err());
+    assert!(store.say_with(&me, " ", &[], None).is_err());
+    store.say_with(&me, "", &[file], None).unwrap();
+    assert!(store.say_with(&me, "again", &[file], None).is_err());
 
     let due = store.due().unwrap().unwrap();
     let turn = store.begin(due).unwrap();

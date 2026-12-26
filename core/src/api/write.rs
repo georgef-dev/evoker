@@ -10,7 +10,7 @@ use super::{Asking, Core, Typed, given, number, own_name, root_name, type_ref};
 use crate::caller::Permission;
 use crate::error::{Error, Result, refused};
 use crate::shape::{self, Shape};
-use crate::store::{Needs, Row, Rule, StartWork};
+use crate::store::{Before, Needs, OpenThread, Row, Rule, StartWork};
 
 /// What `putIdea` takes. A link is given as an id.
 pub fn input(shape: &Shape) -> Result<InputObject> {
@@ -115,8 +115,26 @@ fn link(
     }
 }
 
-pub fn inputs() -> [InputObject; 2] {
+pub fn inputs() -> [InputObject; 4] {
     [
+        InputObject::new("OpenThread")
+            .field(InputValue::new("about", TypeRef::named_nn("ThingInput")))
+            .field(InputValue::new("title", TypeRef::named_nn(TypeRef::STRING)))
+            .field(InputValue::new("page", TypeRef::named_nn(TypeRef::STRING)))
+            .field(InputValue::new("agent", TypeRef::named(TypeRef::ID)))
+            .field(InputValue::new("knows", TypeRef::named(TypeRef::STRING)))
+            .field(InputValue::new(
+                "fromChat",
+                TypeRef::named(TypeRef::BOOLEAN),
+            ))
+            .field(InputValue::new(
+                "before",
+                TypeRef::named_nn_list("SaidBefore"),
+            )),
+        InputObject::new("SaidBefore")
+            .field(InputValue::new("mine", TypeRef::named_nn(TypeRef::BOOLEAN)))
+            .field(InputValue::new("text", TypeRef::named_nn(TypeRef::STRING)))
+            .field(InputValue::new("at", TypeRef::named_nn("Time"))),
         InputObject::new("ThingInput")
             .field(InputValue::new("type", TypeRef::named_nn(TypeRef::STRING)))
             .field(InputValue::new("id", TypeRef::named_nn(TypeRef::ID))),
@@ -129,14 +147,16 @@ pub fn inputs() -> [InputObject; 2] {
             .field(InputValue::new("limitCents", TypeRef::named(TypeRef::INT)))
             .field(InputValue::new("repository", TypeRef::named(TypeRef::ID)))
             .field(InputValue::new("about", TypeRef::named("ThingInput")))
-            .field(InputValue::new("continues", TypeRef::named(TypeRef::ID))),
+            .field(InputValue::new("continues", TypeRef::named(TypeRef::ID)))
+            .field(InputValue::new("thread", TypeRef::named(TypeRef::ID)))
+            .field(InputValue::new("says", TypeRef::named(TypeRef::BOOLEAN))),
     ]
 }
 
 /// The changes to the core's own things. Each checks its permission in the store.
 pub fn core(mutation: Object, core: &Core) -> Object {
     let (core_of_say, core_of_start) = (core.clone(), core.clone());
-    managing(mutation, core)
+    threads(managing(mutation, core), core)
         .field(
             Field::new("say", TypeRef::named_nn(TypeRef::ID), move |ctx| {
                 let core = core_of_say.clone();
@@ -153,7 +173,11 @@ pub fn core(mutation: Object, core: &Core) -> Object {
                     let caller = &asking(&ctx)?.caller;
                     caller.check(&Permission::ChatSpeak)?;
                     let by = ctx.data_opt::<Typed>().map_or(caller, |typed| &typed.0);
-                    let id = core.store().say_with(by, text, &files)?;
+                    let thread = match ctx.args.get("thread").filter(|v| !v.is_null()) {
+                        Some(id) => Some(given(&id)?),
+                        None => None,
+                    };
+                    let id = core.store().say_with(by, text, &files, thread)?;
                     Ok(Some(Value::from(id.to_string())))
                 })
             })
@@ -161,7 +185,8 @@ pub fn core(mutation: Object, core: &Core) -> Object {
             .argument(InputValue::new(
                 "files",
                 TypeRef::named_nn_list(TypeRef::ID),
-            )),
+            ))
+            .argument(InputValue::new("thread", TypeRef::named(TypeRef::ID))),
         )
         .field(
             Field::new("startWork", TypeRef::named_nn("Work"), move |ctx| {
@@ -218,12 +243,103 @@ pub fn core(mutation: Object, core: &Core) -> Object {
                         repository,
                         about,
                         continues,
+                        thread: match input.get("thread").filter(|v| !v.is_null()) {
+                            Some(id) => Some(given(&id)?),
+                            None => None,
+                        },
+                        says: match input.get("says").filter(|v| !v.is_null()) {
+                            Some(says) => says.boolean()?,
+                            None => false,
+                        },
                     };
                     let id = core.store().start_work(&asking.caller, &work)?;
                     Ok(load(&core, asking, "Work", id)?.map(FieldValue::owned_any))
                 })
             })
             .argument(InputValue::new("input", TypeRef::named_nn("StartWork"))),
+        )
+}
+
+/// Chats beside the pages of an add-on, and a word to an agent at work.
+fn threads(mutation: Object, core: &Core) -> Object {
+    let (of_open, of_close, of_tell) = (core.clone(), core.clone(), core.clone());
+    mutation
+        .field(
+            Field::new("openThread", TypeRef::named_nn("Thread"), move |ctx| {
+                let core = of_open.clone();
+                FieldFuture::new(async move {
+                    let asking = asking(&ctx)?;
+                    let input = ctx.args.try_get("input")?.object()?;
+                    let there = |name: &str| input.get(name).filter(|v| !v.is_null());
+                    let about = input.try_get("about")?.object()?;
+                    let of = about.try_get("type")?.string()?.to_owned();
+                    let thing = given(&about.try_get("id")?)?;
+                    if load(&core, asking, &of, thing)?.is_none() {
+                        return Err(Error::Missing(format!("{of} {thing}")).into());
+                    }
+                    let mut before = Vec::new();
+                    if let Some(all) = there("before") {
+                        for one in all.list()?.iter() {
+                            let one = one.object()?;
+                            before.push(Before {
+                                mine: one.try_get("mine")?.boolean()?,
+                                text: one.try_get("text")?.string()?.into(),
+                                at: one.try_get("at")?.string()?.into(),
+                            });
+                        }
+                    }
+                    let open = OpenThread {
+                        about: (of, thing),
+                        title: input.try_get("title")?.string()?.into(),
+                        page: input.try_get("page")?.string()?.into(),
+                        agent: match there("agent") {
+                            Some(id) => Some(given(&id)?),
+                            None => None,
+                        },
+                        knows: match there("knows") {
+                            Some(knows) => knows.string()?.into(),
+                            None => String::new(),
+                        },
+                        from_chat: match there("fromChat") {
+                            Some(from) => from.boolean()?,
+                            None => false,
+                        },
+                        before,
+                    };
+                    let id = core.store().open_thread(&asking.caller, &open)?;
+                    Ok(load(&core, asking, "Thread", id)?.map(FieldValue::owned_any))
+                })
+            })
+            .argument(InputValue::new("input", TypeRef::named_nn("OpenThread"))),
+        )
+        .field(
+            Field::new(
+                "closeThread",
+                TypeRef::named_nn(TypeRef::BOOLEAN),
+                move |ctx| {
+                    let core = of_close.clone();
+                    FieldFuture::new(async move {
+                        let id = given(&ctx.args.try_get("id")?)?;
+                        core.store().close_thread(&asking(&ctx)?.caller, id)?;
+                        Ok(Some(Value::from(true)))
+                    })
+                },
+            )
+            .argument(InputValue::new("id", TypeRef::named_nn(TypeRef::ID))),
+        )
+        .field(
+            Field::new("tellWork", TypeRef::named_nn("Work"), move |ctx| {
+                let core = of_tell.clone();
+                FieldFuture::new(async move {
+                    let asking = asking(&ctx)?;
+                    let id = given(&ctx.args.try_get("id")?)?;
+                    let text = ctx.args.try_get("text")?;
+                    core.store().tell_work(&asking.caller, id, text.string()?)?;
+                    Ok(load(&core, asking, "Work", id)?.map(FieldValue::owned_any))
+                })
+            })
+            .argument(InputValue::new("id", TypeRef::named_nn(TypeRef::ID)))
+            .argument(InputValue::new("text", TypeRef::named_nn(TypeRef::STRING))),
         )
 }
 

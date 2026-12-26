@@ -109,7 +109,9 @@ impl Engine {
             return Ok(Outcome::Broke(why));
         }
         let home = self.host.data.join("agents").join(match turn.work {
-            None => "chat".into(),
+            None => turn
+                .thread
+                .map_or_else(|| "chat".into(), |id| format!("thread-{id}")),
             Some(work) => format!("work-{}", turn.home.unwrap_or(work)),
         });
         let workspace = home.join("folder");
@@ -157,7 +159,9 @@ impl Engine {
         }
         let desk = Desk {
             host: self.host.clone(),
+            turn: turn.id,
             work: turn.work,
+            thread: turn.thread,
             repository: turn.repository,
             change: turn.change,
             line: turn.line.clone(),
