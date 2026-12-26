@@ -502,16 +502,17 @@ impl Desk {
                     let _lock = self.host.repository(repository);
                     crate::git::submit(&self.host.data, repository, self.line.as_deref(), &file()?)?
                 };
+                let missing = crate::apps::How::missing(&self.host.data, repository, &commit);
                 if self.line.is_some() {
                     return Ok(format!(
-                        "Submitted as {commit}. It goes in when your work is done and checked."
+                        "Submitted as {commit}. It goes in when your work is done and checked.{missing}"
                     ));
                 }
                 self.host
                     .api
                     .store()
                     .repository_changed(self.work, repository)?;
-                Ok(format!("Submitted as {commit}."))
+                Ok(format!("Submitted as {commit}.{missing}"))
             }
             "prove" => {
                 let how = needed("how")?;

@@ -390,3 +390,21 @@ fn pages_alone_are_shown_and_nothing_beside_them() {
     std::os::unix::fs::symlink(Path::new("/etc/hostname"), folder.join("link.html")).unwrap();
     assert_eq!(get("/link.html").0, 404);
 }
+
+#[test]
+fn who_submits_hears_when_the_person_cannot_open_it() {
+    let missing = |files: &[(&str, &str)]| {
+        let here = Here::new(files);
+        let commit = git::tip(here.data.path(), here.repository, git::MAIN).unwrap();
+        apps::How::missing(here.data.path(), here.repository, &commit)
+    };
+    assert!(missing(&[("server.js", "")]).contains("evoker.run.json"));
+    assert!(missing(&[("evoker.run.json", "{")]).contains("cannot open it"));
+    assert_eq!(missing(&[("evoker.run.json", RUN)]), "");
+    assert_eq!(missing(&[("index.html", "")]), "");
+    assert_eq!(
+        missing(&[("evoker.json", "{}")]),
+        "",
+        "an add-on is installed instead"
+    );
+}

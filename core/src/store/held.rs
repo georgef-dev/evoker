@@ -219,7 +219,10 @@ impl Store {
                  wrong: it does not do what was asked, it breaks something, or it is not safe. Leave \
                  out taste and small things: each round costs the person money.\n\n\
                  Your folder has the change. `git diff origin/main...HEAD` shows it. Run it, or its \
-                 tests, where that tells you something. You change nothing. The change is work \
+                 tests, where that tells you something. If it is something the person opens, such as an \
+                 app or a page, start it with the tool `open_app` and use what changed as they would: it \
+                 has the change, and a copy of their data. What does not start there, they cannot open: send that back. \
+                 You change nothing. The change is work \
                  {work}: `query` finds what it attached, and `open_artifact` opens it.\n\n\
                  {look_at}\
                  End with the tool `judge`. Then say in one or two sentences what you found.\n\n\

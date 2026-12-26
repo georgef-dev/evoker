@@ -150,8 +150,6 @@ For that, the repository has to say how it starts. If it is something that can b
 End with what you did, what you checked, and what does not work, in plain words.`;
 
 // What the agent is told that looks at a change before it goes in.
-export const reviewers = ({ project: p, notes }) => `If the repository has something that can be opened, start it with the tool \`open_app\` and use what the change is about, as the person would. It has the change in it, and a copy of their data. If it does not start there, the person cannot open it either: send the change back with what the tool said.
-
-If the change makes or changes a screen, take pictures of it on a computer and on a phone, and look at them${looks(notes).length ? " beside the approved pictures below" : " beside the other screens there are"}. Send it back for what the person would see at a glance: another layout, other colours or type, something missing, cut off or lying over something else, or a part made anew that the screens share. Say for each what is there, what should be, and where. Also send it back when it goes against what is decided.
+export const reviewers = ({ project: p, notes }) => `If the change makes or changes a screen, take pictures of it on a computer and on a phone, and look at them${looks(notes).length ? " beside the approved pictures below" : " beside the other screens there are"}. Send it back for what the person would see at a glance: another layout, other colours or type, something missing, cut off or lying over something else, or a part made anew that the screens share. Say for each what is there, what should be, and where. Also send it back when it goes against what is decided.
 
 ${page(p, notes)}`;

@@ -95,6 +95,23 @@ impl How {
     }
 
     /// What a version says about it, or what is plain from its files.
+    /// What whoever submits this should hear about it, if it cannot be opened as it is.
+    pub fn missing(data: &Path, repository: i64, commit: &str) -> String {
+        match How::of(data, repository, commit) {
+            Ok(Some(_)) => String::new(),
+            Err(error) => format!(" But the person cannot open it: {error}."),
+            // Add-ons are installed instead.
+            Ok(None) if crate::git::read(data, repository, commit, "evoker.json").is_ok() => {
+                String::new()
+            }
+            Ok(None) => format!(
+                " Nothing in it says how it starts. If it is something the person opens, such as an app or \
+                 a page, they cannot yet: write {FILE} as the guide with about: app says, and submit again. \
+                 If it is not, leave it."
+            ),
+        }
+    }
+
     pub fn of(data: &Path, repository: i64, commit: &str) -> Result<Option<How>> {
         let files = crate::git::list(data, repository, commit, "")?;
         let has = |name: &str| files.iter().any(|file| file == name);
