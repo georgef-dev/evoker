@@ -29,7 +29,7 @@ fn without_one(model: &Model) -> Vec<(String, Model)> {
 #[test]
 fn each_model_holds_and_needs_all_its_protections() {
     let models = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tla")).unwrap();
-    assert!(models.len() >= 5);
+    assert!(models.len() >= 6);
     for model in &models {
         let all = without_one(model);
         assert!(!all.is_empty(), "{} has no protection", model.name);
