@@ -78,7 +78,11 @@ pub fn run(folder: &Path, port: u16, agent: Option<String>, web: Option<String>)
     std::thread::spawn({
         let host = host.clone();
         move || loop {
-            if let Err(error) = host.look().and_then(|()| pretend(&host, agent.as_deref())) {
+            let done = host
+                .look()
+                .and_then(|()| pretend(&host, agent.as_deref()))
+                .and_then(|()| crate::landing::move_along(&host));
+            if let Err(error) = done {
                 eprintln!("evoker: {error}");
             }
             std::thread::sleep(Duration::from_millis(200));
@@ -153,7 +157,7 @@ fn pretend(host: &Arc<Host>, agent: Option<&str>) -> Result<()> {
             let mut store = host.api.store();
             let ended = store
                 .spent(turn.id, turn.work, COST)
-                .and_then(|_| store.end(&turn, None, None, &outcome));
+                .and_then(|_| store.end(&turn, None, None, None, &outcome));
             if let Err(error) = ended {
                 eprintln!("evoker: {error}");
             }

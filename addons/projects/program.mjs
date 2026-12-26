@@ -8,7 +8,7 @@
 //   running work may still cost counts as spent. So together they stay within the limit.
 import { readFileSync } from "node:fs";
 import { all, ask, put, remove } from "./store.mjs";
-import { feature as featureAsk, plan as planAsk, review as reviewAsk } from "./asks.mjs";
+import { feature as featureAsk, plan as planAsk, review as reviewAsk, reviewers } from "./asks.mjs";
 import { next } from "./schedule.mjs";
 import { connect, forgetKey, makeRepository, unfinished } from "./places.mjs";
 
@@ -18,7 +18,7 @@ const KEEP_RUNS = 10; // How many earlier runs of an objective are kept.
 
 const WORK = "id state answer limitCents spentCents";
 const RUN = `id state why key startedAt endedAt understood summary problem beforeCents objective { id }
-  leading { ${WORK} } features { id title task made objective { id } after { id title work { id state answer } } work { ${WORK} } }`;
+  leading { ${WORK} } features { id title task made objective { id } follows { id work { id } } after { id title work { id state answer } } work { ${WORK} } }`;
 
 const ended = (work) => ["DONE", "FAILED", "STOPPED"].includes(work.state);
 const now = () => new Date().toISOString();
@@ -26,13 +26,15 @@ const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
 
 // ---- What there is
 
-let projects, objectives, tracks, starts, asks;
+let projects, objectives, tracks, starts, asks, notes, additions;
 
 const load = () => {
-  projects = all("projects_projects", "id name about atOnce paused removed lead { id } repository { id name } place { id owner name about state url problem triedAt }");
+  projects = all("projects_projects", "id name about atOnce paused removed unreviewed reviewer { id retired } lead { id retired } repository { id name } place { id owner name about state url problem triedAt }");
   objectives = all("projects_objectives", "id text limitCents removed starts every time day zone project { id } after { id } repository { id }").reverse();
   for (const o of objectives) o.project = projects.find((p) => p.id === o.project?.id) ?? null;
   starts = all("projects_starts", "id why key objective { id }").reverse();
+  notes = all("projects_notes", "id kind text words from by at over project { id } pictures { id name }").reverse();
+  additions = all("projects_additions", "id text at by objective { id } heard { id answer }").reverse();
   asks = all("projects_asks", "id repository { id url }");
   tracks = all("projects_tracks", "id schedule nextAt objective { id } run { id } earlier { id key }");
   for (const t of tracks) if (t.run) t.run = ask(`query($id: ID!) { it: projects_run(id: $id) { ${RUN} } }`, { id: t.run.id }).it;
@@ -68,31 +70,45 @@ const start = (project, input) =>
     },
   }).it;
 
+const notesOf = (project) => notes.filter((n) => n.project?.id === project.id);
+const said = (objective) => additions.filter((a) => a.objective?.id === objective.id);
+const unheard = (objective) => said(objective).filter((a) => !a.heard);
+
+// An objective has one lead from its first plan to its last check. Evoker lets the same agent go on with what it
+// has in mind, unless that got so much, after a long time, that beginning anew is better. So it is told everything
+// that matters each time.
 const startLead = (objective, run, limitCents) => {
   const { project } = objective;
   const first = run.leading.length === 0;
-  const about = { project, objective, run, limit: left(run, objective) };
+  const about = { project, objective, run, limit: left(run, objective), notes: notesOf(project), said: said(objective) };
+  // One that comes back again and again is looked at with fresh eyes each time.
+  const before = objective.starts === "once" ? trackOf(objective).earlier[0] : null;
+  const lead = run.leading.at(-1) ??
+    (before && ask("query($id: ID!) { it: projects_run(id: $id) { leading { id } } }", { id: before.id }).it?.leading.at(-1));
   if (first) {
-    about.others = objectives.filter((o) => live(o) && o.project === project && o !== objective);
+    about.others = objectives.filter((o) => live(o) && o.project === project && o !== objective).map((o) => ({ ...o, run: trackOf(o)?.run }));
     about.earlier = trackOf(objective).earlier.slice(0, 3)
       .map((r) => ask("query($id: ID!) { it: projects_run(id: $id) { summary problem features { title } } }", { id: r.id }).it).filter(Boolean);
   }
   const work = start(project, {
-    title: `${first ? "Plan" : "Check"}: ${objective.text}`.slice(0, 80),
+    title: `${first ? "Plan" : unheard(objective).length ? "More" : "Check"}: ${objective.text}`.slice(0, 80),
     ask: first ? planAsk(about) : reviewAsk(about),
     agent: project.lead?.id ?? null,
     limitCents,
+    continues: lead?.id ?? null,
     once: `run-${run.id}-lead-${run.leading.length + 1}`,
   });
+  for (const a of unheard(objective)) put("Addition", a, { heard: work });
   put("Run", run, { leading: [...run.leading, work], problem: null });
 };
 
 const startFeature = (objective, run, f, limitCents) => {
   const work = start(objective.project, {
     title: f.title.slice(0, 80),
-    ask: featureAsk({ project: objective.project, objective, feature: f }),
+    ask: featureAsk({ project: objective.project, objective, feature: f, notes: notesOf(objective.project) }),
     may: objective.project.repository ? "CHANGE" : "READ",
     limitCents,
+    continues: f.follows?.work?.id ?? null,
     once: `feature-${f.id}`,
   });
   put("Feature", f, { work });
@@ -107,6 +123,11 @@ const step = (objective, run) => {
   if (!lead) {
     if (money < LEAST) return void end(run, "limit");
     startLead(objective, run, Math.min(MOST, money, Math.max(LEAST, Math.round(money * 0.3))));
+    return true;
+  }
+  if (unheard(objective).length) {
+    if (money < LEAST) return void end(run, "limit");
+    startLead(objective, run, Math.min(MOST, money));
     return true;
   }
   const forFeatures = money - kept(objective);
@@ -200,9 +221,17 @@ const tidy = (objective) => {
     remove("Track", track);
     for (const r of [track.run, ...track.earlier]) if (r) removeRun(r.id);
   }
+  for (const a of said(objective)) remove("Addition", a);
   remove("Objective", objective);
   objectives = objectives.filter((o) => o !== objective);
   return true;
+};
+
+// Another agent looks at each change before it goes in: at whether it is right, and like what the person approved.
+const setRule = (p) => {
+  const reviewer = p.unreviewed ? null : [p.reviewer, p.lead].find((a) => a && !a.retired);
+  ask("mutation($about: ThingInput!, $atOnce: Int, $reviewers: [ID!], $lookAt: String) { setRule(about: $about, atOnce: $atOnce, reviewers: $reviewers, lookAt: $lookAt) }",
+    { about: { type: "projects_Project", id: p.id }, atOnce: Math.max(1, p.atOnce), reviewers: reviewer ? [reviewer.id] : [], lookAt: reviewers({ project: p, notes: notesOf(p) }) });
 };
 
 const tick = (wake) => {
@@ -210,9 +239,9 @@ const tick = (wake) => {
 
   for (const o of objectives.filter((x) => !live(x))) if (!tidy(o)) alarms.push(Date.now() + 60000);
   for (const p of projects) {
-    if (!p.removed) ask("mutation($about: ThingInput!, $atOnce: Int) { setRule(about: $about, atOnce: $atOnce) }",
-      { about: { type: "projects_Project", id: p.id }, atOnce: Math.max(1, p.atOnce) });
+    if (!p.removed) setRule(p);
     else if (!objectives.some((o) => o.project === p)) {
+      for (const n of notesOf(p)) remove("Note", n);
       remove("Project", p);
       if (p.place) remove("Place", p.place);
     }
@@ -256,6 +285,10 @@ const tick = (wake) => {
       if (!paused && !(s.key && (track.run?.key === s.key || track.earlier.some((r) => r.key === s.key)))) begin(o, track, s.key ?? `start-${s.id}`, s.why);
       remove("Start", s);
     }
+
+    // The person added to it after it had ended: the same lead goes on.
+    if (track.run && !paused && !["going", "limit"].includes(track.run.state) && !busy(track) && unheard(o).length)
+      put("Run", track.run, { state: "going", endedAt: null, problem: null });
 
     // The limit was raised after the money ran out: go on where it stopped.
     if (track.run?.state === "limit" && left(track.run, o) - kept(o) >= LEAST) put("Run", track.run, { state: "going", endedAt: null });
@@ -330,13 +363,87 @@ const handIn = ({ input, work }) => {
   return "Kept. The person sees it on the page of the project.";
 };
 
+// ---- The page of a project: what everybody who works on it must know, and cannot find in what is built
+
+const MOST_NOTES = 60; // What holds at one time. All agents read all of it, each time.
+const holds = (project, kinds) => notesOf(project).filter((n) => !n.over && kinds.includes(n.kind));
+const note = (project, input) => {
+  const text = input.text.trim();
+  if (!text) refuse("Say it in a sentence.");
+  if (text.length > 400) refuse("That is too long for the page. Say it in one or two sentences.");
+  const same = notesOf(project).find((n) => !n.over && plainWords(n.text) === plainWords(text));
+  if (same) refuse(`That is on the page already, as number ${same.id}.`);
+  if (notesOf(project).filter((n) => !n.over).length >= MOST_NOTES) refuse("The page is full. Replace or settle something on it first.");
+  const n = put("Note", { project, words: null, from: null, pictures: [], at: now(), over: null, ...input, text });
+  notes.push(n);
+  return n;
+};
+
+// Only what the person said is decided. So their words are looked up, in all they said about this project.
+const plainWords = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const whereSaid = (project, words) => {
+  const its = objectives.filter((o) => o.project === project);
+  const places = [[project.about, "in what the project is about"]];
+  for (const o of its) {
+    const name = o.text.split("\n")[0].slice(0, 80);
+    places.push([o.text, `in the objective “${name}”`]);
+    for (const a of said(o)) places.push([a.text, `later, about “${name}”`]);
+    for (const w of trackOf(o)?.run ? works(trackOf(o).run) : []) {
+      const { it } = ask("query($id: ID!) { it: work(id: $id) { questions(first: 50) { nodes { text answer } } } }", { id: w.id });
+      for (const q of it?.questions?.nodes ?? []) if (q.answer) places.push([q.answer, `when asked: ${q.text.slice(0, 300)}`]);
+    }
+  }
+  const wanted = plainWords(words);
+  if (!wanted) return null;
+  // A word or two are everywhere. They count only as a whole answer.
+  const short = wanted.split(" ").length < 3;
+  return places.reverse().find(([text]) => (short ? plainWords(text) === wanted : ` ${plainWords(text)} `.includes(` ${wanted} `)))?.[1] ?? null;
+};
+
+const projectOf = (work) => objectives.find((o) => trackOf(o)?.run && works(trackOf(o).run).some((w) => w.id === String(work)))?.project;
+
+const decide = (project, input) => {
+  const from = whereSaid(project, input.words);
+  if (!from) refuse("The person did not say that in this project, word for word. Ask them with the tool ask, or note it with projects_leaveOpen.");
+  const old = input.replaces ? notesOf(project).find((n) => n.id === String(input.replaces) && !n.over) : null;
+  if (input.replaces && !old) refuse(`Nothing on the page that still holds has the number ${input.replaces}.`);
+  const pictures = (input.pictures ?? []).map((id) => ask("query($id: ID!) { it: artifact(id: $id) { id name } }", { id }).it ?? refuse(`There is no artifact ${id}.`));
+  const n = note(project, { kind: pictures.length ? "look" : "decided", text: input.text, words: input.words.trim(), from, pictures, by: "lead" });
+  if (old) put("Note", old, { over: `Replaced: ${n.text}` });
+  setRule(project);
+  return `Noted as number ${n.id}. Everybody who begins something in this project from now on reads it.`;
+};
+
 const use = ({ ability, input, work }) => {
   if (ability === "made") return handIn({ input, work });
+  if (ability === "tellLead") {
+    if (work) refuse("Only the chat can use this.");
+    const o = objectives.find((x) => x.id === String(input.objective));
+    if (!o || !live(o)) refuse("There is no such objective.");
+    if (!input.text.trim()) refuse("Say what the person said.");
+    additions.push(put("Addition", { objective: o, text: input.text.trim(), at: now(), by: "chat", heard: null }));
+    tick([]);
+    return `Told.${o.project.paused ? " The project is paused, so nothing starts before the person goes on with it." : " Its lead goes on from there."}`;
+  }
+  if (ability === "leaveOpen") {
+    const project = work && projectOf(work);
+    if (!project) refuse("Only an agent of a project can use this.");
+    const lead = tracks.some((t) => t.run?.leading.some((w) => w.id === String(work)));
+    return `Noted as number ${note(project, { kind: "open", text: input.text, by: lead ? "lead" : "agent" }).id}. The person and the lead see it.`;
+  }
   const track = work && tracks.find((t) => t.run?.state === "going" && t.run.leading.at(-1)?.id === String(work));
   const objective = track && objectives.find((o) => o.id === track.objective?.id);
   if (!objective || !live(objective)) refuse("Only the lead of a project can use this, while it plans or checks an objective.");
   const { run } = track;
 
+  if (ability === "decide") return decide(objective.project, input);
+  if (ability === "settle") {
+    const n = holds(objective.project, ["open"]).find((x) => x.id === String(input.number));
+    if (!n) refuse(`Nothing that is still open has the number ${input.number}.`);
+    if (!input.why.trim()) refuse("Say why.");
+    put("Note", n, { over: `Settled: ${input.why.trim().slice(0, 400)}` });
+    return "Settled.";
+  }
   if (ability === "understood") {
     if (!input.text.trim()) refuse("Say what the objective means.");
     put("Run", run, { understood: input.text.trim() });
@@ -353,12 +460,19 @@ const use = ({ ability, input, work }) => {
     const after = (input.after ?? []).map((name) => run.features.find((f) => same(f.title, name)) ??
       refuse(`There is no feature called "${name}". Define it first. There are: ${run.features.map((f) => f.title).join(", ") || "none"}.`));
     if (after.some((f) => dead(run, f))) refuse("It would wait for a feature that failed or cannot start. Define that one anew first.");
-    const f = put("Feature", { objective, title, task, after, work: null });
+    const follows = input.follows?.trim() ? run.features.find((f) => same(f.title, input.follows)) ?? refuse(`There is no feature called "${input.follows}".`) : null;
+    if (follows && follows.work?.state !== "DONE") refuse(`"${follows.title}" is not done, so nothing can follow it yet. Use after to wait for it.`);
+    const f = put("Feature", { objective, title, task, after, follows, work: null });
     put("Run", run, { features: [...run.features, f] });
     return `Defined "${title}". It starts when you have ended your turn${after.length ? " and what it waits for is done" : ""}.`;
   }
 
   if (ability === "finish") {
+    const more = unheard(objective);
+    if (more.length) {
+      for (const a of more) put("Addition", a, { heard: { id: String(work) } });
+      refuse(`Not yet. The person said something more while you worked:\n${more.map((a) => a.text).join("\n\n")}\nSee to that first.`);
+    }
     const open = pending(run);
     if (input.met && open.length) refuse(`These features are not done: ${open.map((f) => f.title).join(", ")}. End your turn to let them run, or finish with met false.`);
     if (!input.summary.trim()) refuse("Say how it went.");

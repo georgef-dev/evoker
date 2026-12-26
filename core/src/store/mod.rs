@@ -39,7 +39,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 12] = [
+const MIGRATIONS: [&str; 13] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -52,6 +52,7 @@ const MIGRATIONS: [&str; 12] = [
     include_str!("../formal.sql"),
     include_str!("../repositories.sql"),
     include_str!("../signing.sql"),
+    include_str!("../going_on.sql"),
 ];
 
 pub struct Store {
@@ -71,6 +72,8 @@ pub struct StartWork {
     pub agent: Option<i64>,
     pub repository: Option<i64>,
     pub about: Option<(String, i64)>,
+    /// Earlier work of the same caller that this carries on, by the same agent with what it has in mind.
+    pub continues: Option<i64>,
 }
 
 /// Where a core type is kept, and its row as JSON.
@@ -83,7 +86,7 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
                 ELSE json_object('type', about_type, 'id', about) END,
               'partOf', part_of, 'limitCents', limit_cents, 'spentCents', spent_cents,
               'answer', answer, 'createdAt', created_at, 'startedAt', started_at,
-              'endedAt', ended_at, 'link', link, 'reviews', reviews,
+              'endedAt', ended_at, 'link', link, 'reviews', reviews, 'continues', continues,
               'waitsFor', iif(state = 'HELD', CASE stage WHEN 'REVIEW' THEN 'REVIEW' WHEN 'HOLD' THEN 'RELEASE' END, NULL))",
         ),
         "Repository" => (
@@ -361,11 +364,12 @@ impl Store {
         let most = self.limit_cents()?;
         let limit = work.limit_cents.map_or(most, |limit| limit.min(most));
         self.write(|tx| {
+            let before = work::Before::of(tx, by, work.continues)?;
             tx.execute(
                 &format!(
                     "INSERT INTO work (once, title, ask, state, may, by, agent, repository, about_type, about,
-                                       limit_cents, created_at)
-                     VALUES (?, ?, ?, 'WAITING', ?, ?, ?, ?, ?, ?, ?, {NOW})"
+                                       limit_cents, continues, home, created_at)
+                     VALUES (?, ?, ?, 'WAITING', ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW})"
                 ),
                 params![
                     work.once,
@@ -373,11 +377,13 @@ impl Store {
                     work.ask,
                     work.may,
                     by.key(),
-                    work.agent,
+                    work.agent.or(before.agent),
                     work.repository,
                     work.about.as_ref().map(|(ty, _)| ty),
                     work.about.as_ref().map(|(_, id)| id),
-                    limit
+                    limit,
+                    work.continues,
+                    before.home
                 ],
             )?;
             let id = tx.last_insert_rowid();

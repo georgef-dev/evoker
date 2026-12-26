@@ -149,12 +149,26 @@ impl Store {
             let before = before.map_or_else(String::new, |before| {
                 format!("\nThe review before sent it back for this. See first whether it is right now:\n{before}\n")
             });
+            let look_at: Option<String> = tx
+                .query_row(
+                    "SELECT r.look_at FROM work w JOIN rules r ON r.type = w.about_type AND r.thing = w.about
+                      WHERE w.id = ?",
+                    [work],
+                    |row| row.get(0),
+                )
+                .optional()?
+                .flatten();
+            let look_at = look_at.map_or_else(String::new, |text| {
+                format!("What to look at as well:\n{text}\n\n")
+            });
             let text = format!(
                 "Review a change that another agent made, before it goes in. Look for what is really \
                  wrong: it does not do what was asked, it breaks something, or it is not safe. Leave \
                  out taste and small things: each round costs the person money.\n\n\
                  Your folder has the change. `git diff origin/main...HEAD` shows it. Run it, or its \
-                 tests, where that tells you something. You change nothing.\n\n\
+                 tests, where that tells you something. You change nothing. The change is work \
+                 {work}: `query` finds what it attached, and `open_artifact` opens it.\n\n\
+                 {look_at}\
                  End with the tool `judge`. Then say in one or two sentences what you found.\n\n\
                  What was asked:\n{ask}\n\nWhat its agent says it did:\n{answer}\n{before}"
             );

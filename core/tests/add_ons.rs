@@ -147,7 +147,7 @@ fn an_add_on_is_offered_installed_and_does_its_work() {
         let due = store.due().unwrap().unwrap();
         let turn = store.begin(due).unwrap();
         store
-            .end(&turn, None, None, &Outcome::Said("The light".into()))
+            .end(&turn, None, None, None, &Outcome::Said("The light".into()))
             .unwrap();
     }
     // Its end wakes the program, which keeps the answer. The chat is not told.

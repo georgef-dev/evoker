@@ -52,6 +52,9 @@ const form = (fields, save, saveWord, cancel, isPanel = true) => {
 const putProject = (id, input) => evoker.ask("mutation($id: ID, $input: projects_ProjectInput!) { it: projects_putProject(id: $id, input: $input) { id } }", { id, input }).then((d) => d.it.id);
 const putObjective = (id, input) => evoker.ask("mutation($id: ID, $input: projects_ObjectiveInput!) { it: projects_putObjective(id: $id, input: $input) { id } }", { id, input }).then((d) => d.it.id);
 
+const putNote = (id, input) => evoker.ask("mutation($id: ID, $input: projects_NoteInput!) { it: projects_putNote(id: $id, input: $input) { id } }", { id, input }).then((d) => d.it.id);
+const putAddition = (input) => evoker.ask("mutation($input: projects_AdditionInput!) { it: projects_putAddition(input: $input) { id } }", { input });
+
 const PLACE = "id owner name about state url problem triedAt";
 const putPlace = (id, input) => evoker.ask("mutation($id: ID, $input: projects_PlaceInput!) { it: projects_putPlace(id: $id, input: $input) { id } }", { id, input }).then((d) => d.it.id);
 

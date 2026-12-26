@@ -4,7 +4,7 @@
 
 use std::io::{BufRead, Read, Write};
 use std::os::unix::net::UnixStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
@@ -51,6 +51,8 @@ pub struct Desk {
     pub change: bool,
     /// The branch it is on. None is the newest version.
     pub line: Option<String>,
+    /// The folder of files its sandbox can read.
+    pub files: PathBuf,
 }
 
 fn list() -> Value {
@@ -75,7 +77,8 @@ fn list() -> Value {
                 "repository": { "type": "integer", "description": "The id of the repository it is on" },
                 "agent": text("The name of who does it. Leave it out for whoever is free"),
                 "limit_cents": { "type": "integer", "description": "The most it may cost. Leave it out for all there is" },
-                "files": { "type": "array", "items": { "type": "integer" }, "description": "The numbers of files the person gave that it needs" } }),
+                "files": { "type": "array", "items": { "type": "integer" }, "description": "The numbers of files the person gave that it needs" },
+                "continues": { "type": "integer", "description": "The number of earlier work that was started from here, when this carries it on: a change to what it made, or more of it. The same agent does it, and remembers. Still write all it needs" } }),
             &["title", "ask", "change"]
         ),
         tool(
@@ -137,6 +140,12 @@ fn list() -> Value {
             "Keeps a file for the person: a report, a screenshot, something you built.",
             json!({ "path": text("The file in your folder") }),
             &["path"]
+        ),
+        tool(
+            "open_artifact",
+            "Puts a file that earlier work attached into your sandbox and says where, so that you can read it or look at it. `query` finds them: { artifacts(first: 20) { nodes { id name work { id title } } } }",
+            json!({ "id": { "type": "integer" } }),
+            &["id"]
         ),
         tool(
             "guide",
@@ -324,6 +333,7 @@ impl Desk {
                     call.with["repository"].as_i64(),
                     text("agent"),
                     call.with["limit_cents"].as_i64(),
+                    call.with["continues"].as_i64(),
                 )?;
                 store.give_files(id, &files)?;
                 Ok(format!("Started as work {id}."))
@@ -432,6 +442,22 @@ impl Desk {
                 crate::private::create_dir_all(&dir)?;
                 crate::private::write(&dir.join(id.to_string()), content)?;
                 Ok(format!("Kept as artifact {id}."))
+            }
+            "open_artifact" => {
+                let id = call.with["id"].as_i64().unwrap_or_default();
+                let one = self.host.api.store().artifact(id)?;
+                let to = self.files.join(&one.name);
+                let kept = self.host.data.join("artifacts").join(id.to_string());
+                if !to.exists() && std::fs::hard_link(kept, &to).is_err() {
+                    return refused("that file is gone");
+                }
+                // Only the sandbox of Linux has a place of its own for them.
+                let at = if cfg!(target_os = "macos") {
+                    std::path::absolute(to)?.to_string_lossy().into_owned()
+                } else {
+                    one.path()
+                };
+                Ok(format!("It is at {at}"))
             }
             LIST => {
                 let mut all = list();

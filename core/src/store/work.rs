@@ -12,6 +12,11 @@ use crate::error::{Error, Result, refused};
 
 /// After this many turns in a row that broke, work has failed.
 const MAX_BROKE: i64 = 3;
+/// What an agent has in mind is read again for a tenth or less while its service still holds it,
+/// which is an hour. After that all of it is paid for anew, so only a little is worth it.
+const HELD_MINUTES: i64 = 55;
+const MOST_HELD: i64 = 300_000;
+const MOST_ANEW: i64 = 100_000;
 pub(super) const OPEN: &str = "('WAITING', 'WORKING', 'ASKING', 'HELD')";
 
 #[derive(Debug, Clone)]
@@ -36,6 +41,8 @@ pub struct Turn {
     pub id: i64,
     pub agent: Agent,
     pub work: Option<i64>,
+    /// The first work of the line this carries on, whose folder it has.
+    pub home: Option<i64>,
     /// The runtime's session to continue.
     pub session: Option<String>,
     pub prompt: String,
@@ -151,6 +158,8 @@ impl Store {
                                AND t.work IS NOT NULL AND t.ended_at IS NULL) < a.at_once
                         AND NOT (w.on_parts AND EXISTS (SELECT 1 FROM work p
                                WHERE p.part_of = w.id AND p.state IN {OPEN}))
+                        AND NOT EXISTS (SELECT 1 FROM work e WHERE coalesce(e.home, e.id) = w.home
+                               AND e.id < w.id AND e.state IN {OPEN})
                         AND NOT EXISTS (SELECT 1 FROM rules r
                               WHERE r.type = w.about_type AND r.thing = w.about
                                 AND r.at_once <= (SELECT count(*) FROM turns t JOIN work o ON o.id = t.work
@@ -192,6 +201,7 @@ impl Store {
                         prompt: chat_prompt(tx, &note)?,
                         agent,
                         work: None,
+                        home: None,
                         session: None,
                         // An answer costs little. This only stops one that runs away.
                         left_cents: limit,
@@ -202,14 +212,20 @@ impl Store {
                     }
                 }
                 Some(id) => {
-                    let (ask, may, session, repository, on_parts): (String, String, _, _, bool) =
+                    let (ask, may, session, repository, on_parts, home): (String, String, _, _, bool, _) =
                         tx.query_row(
-                            "SELECT ask, may, session, repository, on_parts FROM work WHERE id = ?",
+                            "SELECT ask, may, session, repository, on_parts, home FROM work WHERE id = ?",
                             [id],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
                         )?;
                     let session: Option<String> = session;
-                    let prompt = work_prompt(tx, id, &ask, &note, session.is_some(), on_parts)?;
+                    let goes_on = session.is_some();
+                    let session = match session {
+                        None => in_mind(tx, id, agent.id)?,
+                        session => session,
+                    };
+                    let remembers = session.is_some();
+                    let prompt = work_prompt(tx, id, &ask, &note, goes_on, remembers, on_parts)?;
                     tx.execute("UPDATE work SET back = NULL WHERE id = ?", [id])?;
                     tx.execute(
                         &format!(
@@ -231,6 +247,7 @@ impl Store {
                         id: turn,
                         agent,
                         work: Some(id),
+                        home,
                         session,
                         prompt,
                         left_cents: left(tx, id)?,
@@ -295,15 +312,22 @@ impl Store {
         turn: &Turn,
         session: Option<&str>,
         session_cents: Option<i64>,
+        context: Option<i64>,
         outcome: &Outcome,
     ) -> Result<()> {
         self.write(|tx| {
             let ended = tx.execute(
                 &format!(
                     "UPDATE turns SET ended_at = {NOW}, how = ?, session = coalesce(?, session),
-                            session_cents = ? WHERE id = ? AND ended_at IS NULL"
+                            session_cents = ?, context = ? WHERE id = ? AND ended_at IS NULL"
                 ),
-                params![format!("{outcome:?}"), session, session_cents, turn.id],
+                params![
+                    format!("{outcome:?}"),
+                    session,
+                    session_cents,
+                    context,
+                    turn.id
+                ],
             )?;
             if ended == 0 {
                 return Ok(());
@@ -354,6 +378,7 @@ impl Store {
         repository: Option<i64>,
         agent: Option<&str>,
         limit_cents: Option<i64>,
+        continues: Option<i64>,
     ) -> Result<i64> {
         check_text(ask)?;
         let most = self.limit_cents()?;
@@ -390,23 +415,26 @@ impl Store {
                 })
                 .transpose()?;
             let by = Caller::Agent(from);
+            let before = Before::of(tx, &by, continues)?;
             tx.execute(
                 &format!(
                     "INSERT INTO work (title, ask, state, may, by, agent, repository, part_of,
-                                       limit_cents, created_at, about_type, about)
+                                       limit_cents, created_at, about_type, about, continues, home)
                      VALUES (?1, ?2, 'WAITING', ?3, ?4, ?5, ?6, ?7, ?8, {NOW},
                              (SELECT about_type FROM work WHERE id = ?7),
-                             (SELECT about FROM work WHERE id = ?7))"
+                             (SELECT about FROM work WHERE id = ?7), ?9, ?10)"
                 ),
                 params![
                     title(Some(name), ask),
                     ask,
                     if change { "CHANGE" } else { "READ" },
                     by.key(),
-                    agent,
+                    agent.or(before.agent),
                     repository,
                     from,
-                    limit
+                    limit,
+                    continues,
+                    before.home
                 ],
             )?;
             let id = tx.last_insert_rowid();
@@ -555,6 +583,59 @@ fn left(tx: &Transaction, work: i64) -> Result<i64> {
         |row| row.get(0),
     )?;
     Ok(own.min(left_by_rule(tx, work)?.unwrap_or(own)))
+}
+
+/// What work gets of the work it carries on.
+#[derive(Default)]
+pub(super) struct Before {
+    pub agent: Option<i64>,
+    pub home: Option<i64>,
+}
+
+impl Before {
+    /// Only whoever started work can have it carried on: what its agent has in mind is theirs.
+    pub fn of(tx: &Transaction, by: &Caller, continues: Option<i64>) -> Result<Before> {
+        let Some(id) = continues else {
+            return Ok(Before::default());
+        };
+        let (whose, review, agent, home): (String, bool, Option<i64>, i64) = tx
+            .query_row(
+                "SELECT by, reviews IS NOT NULL, (SELECT id FROM agents WHERE id = agent AND retired = 0),
+                        coalesce(home, id) FROM work WHERE id = ?",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()?
+            .ok_or_else(|| Error::Missing(format!("Work {id}")))?;
+        if whose != by.key() || review {
+            return refused(format!("work {id} was not started from here"));
+        }
+        Ok(Before {
+            agent,
+            home: Some(home),
+        })
+    }
+}
+
+/// The session in which the agent of new work still has in mind what that work carries on.
+fn in_mind(tx: &Transaction, work: i64, agent: i64) -> Result<Option<String>> {
+    Ok(tx
+        .query_row(
+            &format!(
+                "SELECT e.session FROM work w JOIN work e ON e.id = (SELECT max(id) FROM work
+                         WHERE coalesce(home, id) = w.home AND id < w.id)
+                   JOIN turns t ON t.id = (SELECT max(id) FROM turns WHERE work = e.id)
+                  WHERE w.id = ?1 AND w.broke = 0 AND e.state = 'DONE' AND e.agent = ?2
+                    AND t.session = e.session
+                    AND coalesce(t.context, iif({held}, 0, {MOST_ANEW} + 1)) <= iif({held}, {MOST_HELD}, {MOST_ANEW})",
+                held = format_args!(
+                    "t.ended_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-{HELD_MINUTES} minutes')"
+                )
+            ),
+            [work, agent],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 /// What the rules leave for all work about the same thing.
@@ -826,6 +907,8 @@ is your answer, in plain words, for the person who asked.
 - To change a repository, commit in your folder and call `submit`. Only what is submitted is kept.
 - Do it alone unless parts help. Give parts to others with `start_work`, then end your turn: you go on
   when all have ended, with their answers. A part sees only what you write in it.
+- What earlier work attached, such as pictures and reports, you can open with `open_artifact`. Look at
+  the pictures you were told of before you make a screen, and at your own screens before you hand them in.
 - Keep to the size of what was asked. A small change gets one quick look at whether it works, not a
   test suite.
 - Decide yourself what can be decided. Use `ask` only for what is truly the person's to choose, then
@@ -844,11 +927,28 @@ fn work_prompt(
     ask: &str,
     note: &str,
     goes_on: bool,
+    remembers: bool,
     on_parts: bool,
 ) -> Result<String> {
     let mut prompt = String::new();
     if !goes_on {
-        prompt += &format!("{ABOUT_WORK}{note}\nYou do work {id}. What is asked:\n\n{ask}\n");
+        let before: Option<i64> =
+            tx.query_row("SELECT continues FROM work WHERE id = ?", [id], |row| {
+                row.get(0)
+            })?;
+        let before = match before {
+            None => String::new(),
+            Some(before) if remembers => format!(
+                " It carries on work {before}, and what you know from there still counts. Your folder \
+                 was made anew from the newest version: what you did not submit is gone."
+            ),
+            Some(before) => format!(
+                " It carries on work {before}, which you do not remember. Read what was asked and \
+                 answered there: {{ work(id: {before}) {{ ask answer }} }}."
+            ),
+        };
+        prompt +=
+            &format!("{ABOUT_WORK}{note}\nYou do work {id}.{before} What is asked:\n\n{ask}\n");
         let files = given(tx, Some(id))?;
         if !files.is_empty() {
             prompt += "\nThe person gave these files with it. Look at them:\n";
@@ -902,6 +1002,8 @@ said last, in plain short words.
 - When they want something made or changed, start it with `start_work` right away and say so in a
   sentence. That includes a question that needs a long look. For something new, call `new_repository`
   first. Write into the work everything its agent needs: it does not see this chat.
+- For a change to what finished work made, or more of it, start work with `continues` and its number: the
+  same agent goes on and remembers.
 - You choose who does it and how, unless the person says how: then do as they say.
 - Work sees a file the person gave only if you pass its number in `files`.
 - Read with `query` before you say how things stand. Never guess.
@@ -1003,10 +1105,7 @@ impl Store {
                     params![to.id, to.runtime.to_string(), id],
                 )?;
                 // What it had in mind stays with the other program. Its folder and its work stay.
-                tx.execute(
-                    &format!("UPDATE work SET session = NULL WHERE agent = ? AND state IN {OPEN}"),
-                    [id],
-                )?;
+                tx.execute("UPDATE work SET session = NULL WHERE agent = ?", [id])?;
             }
             if model.trim().is_empty() {
                 return refused("say which model it is");

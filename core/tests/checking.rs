@@ -77,7 +77,16 @@ async fn models_in_place_are_checked_once_and_again_when_they_change() {
     let host = Host::new(api.clone(), data.path(), None).unwrap();
     let work = api
         .store()
-        .delegate(None, "Doors", "Do it", true, Some(id), Some("maker"), None)
+        .delegate(
+            None,
+            "Doors",
+            "Do it",
+            true,
+            Some(id),
+            Some("maker"),
+            None,
+            None,
+        )
         .unwrap();
 
     // While an agent makes it, the person sees that it does not hold, and later that it does.

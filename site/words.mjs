@@ -30,7 +30,7 @@ export const fields = {
     spentCents: "What it cost so far.", answer: "What the agent said at the end, in Markdown.",
     proof: "What was checked about it.", artifacts: "The files it handed back.", questions: "What it asked a person.",
     createdAt: "", startedAt: "", endedAt: "", link: "Its pull request, if it has one.",
-    reviews: "The work this one reviews, if it is a review.",
+    reviews: "The work this one reviews, if it is a review.", continues: "Earlier work this carries on, done by the same agent.",
     waitsFor: "While HELD: REVIEW, or RELEASE by the add-on whose rule holds it.",
   },
   Repository: {
@@ -63,7 +63,7 @@ export const fields = {
   StartWork: {
     title: "A few plain words for the person’s list.", once: "A name for it. The same name again starts nothing, and gives the same work.",
     agent: "Who does it. Leave it out for whoever is free.", ask: "All the agent needs to know. It sees nothing else.",
-    may: "READ, or CHANGE, which needs a repository.", limitCents: "The most it may cost. The person’s own limit always holds.",
+    continues: "Earlier work of yours that this carries on. The same agent does it, and remembers, unless so much time went by that beginning anew is better.", may: "READ, or CHANGE, which needs a repository.", limitCents: "The most it may cost. The person’s own limit always holds.",
     repository: "What it is done in.", about: "One of your things, so that you find the work again and rules apply to it.",
   },
   ThingInput: { type: "The name of its type.", id: "" },
@@ -124,6 +124,7 @@ export const changes = {
     atOnce: 2          # how many agents at a time
     needs: [TESTS]     # proof a change needs before it goes in
     reviewers: [3]     # agents that must let it pass
+    lookAt: "Compare each screen with artifact 12"
     hold: true         # it then waits for release or sendBack
   )
 }`],
@@ -158,7 +159,7 @@ export const args = {
   putOnGithub: { repository: "One without a url.", owner: "Under whom, on GitHub: one of owners, or a name the person typed.", name: "Its name there." },
   setRule: {
     about: "The thing of yours that the work is about.", limitCents: "What all work about it may cost.",
-    atOnce: "How many agents may do it at a time. The rest waits.", reviewers: "Agents that look at each change. All must let it pass.",
+    atOnce: "How many agents may do it at a time. The rest waits.", reviewers: "Agents that look at each change. All must let it pass.", lookAt: "What they are told to look at too.",
     needs: "Proof a change needs before it goes in: TESTS or MODEL.", hold: "Whether a change then waits for release or sendBack.",
   },
   release: { id: "The held work." },

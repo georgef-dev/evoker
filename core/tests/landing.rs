@@ -6,11 +6,11 @@ use std::process::Command;
 use std::sync::Arc;
 
 use evoker::api::Api;
-use evoker::caller::Caller;
+use evoker::caller::{Caller, Permission};
 use evoker::git;
 use evoker::host::Host;
 use evoker::landing;
-use evoker::store::{Outcome, Store, Turn};
+use evoker::store::{Needs, Outcome, Rule, Store, Turn};
 
 const ME: Caller = Caller::Person(1);
 
@@ -55,6 +55,7 @@ impl Here {
                 Some(repository),
                 Some("maker"),
                 None,
+                None,
             )
             .unwrap()
     }
@@ -67,7 +68,11 @@ impl Here {
 
     fn end(&self, turn: &Turn, said: &str) {
         let said = Outcome::Said(said.into());
-        self.host.api.store().end(turn, None, None, &said).unwrap();
+        self.host
+            .api
+            .store()
+            .end(turn, None, None, None, &said)
+            .unwrap();
         self.along();
     }
 
@@ -412,4 +417,47 @@ async fn a_repository_elsewhere_is_kept_the_same() {
     here.along();
     run(&theirs, &["fetch", "-q"]);
     assert_eq!(run(&theirs, &["show", "origin/trunk:d.txt"]), "later");
+}
+
+#[test]
+fn reviewers_are_told_what_else_to_look_at() {
+    let here = Here::new();
+    let store = || here.host.api.store();
+    let id = store().add_repository(&ME, "core", "a", "x").unwrap();
+    let by = Caller::AddOn {
+        name: "notes".into(),
+        allowed: vec![Permission::RulesSet, Permission::WorkStart]
+            .into_iter()
+            .collect(),
+        program: true,
+    };
+    let rule = Rule {
+        of: "notes_Note".into(),
+        thing: 1,
+        limit_cents: None,
+        at_once: None,
+        before: Needs {
+            reviewers: vec![2],
+            ..Needs::default()
+        },
+        look_at: Some("Compare it with artifact 12".into()),
+    };
+    store().set_rule(&by, &rule).unwrap();
+    let work = here.change(id);
+    rusqlite::Connection::open(here.data.path().join("evoker.db"))
+        .unwrap()
+        .execute("UPDATE work SET about_type = 'notes_Note', about = 1", [])
+        .unwrap();
+    let turn = here.turn();
+    here.write(&turn, "a.txt", "one").unwrap();
+    here.end(&turn, "Done");
+    let review = here.turn();
+    assert!(
+        review.prompt.contains("Compare it with artifact 12")
+            && review
+                .prompt
+                .contains(&format!("The change is work {work}")),
+        "{}",
+        review.prompt
+    );
 }

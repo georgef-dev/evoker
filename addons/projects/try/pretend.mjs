@@ -21,6 +21,7 @@ if (ask.includes("You do one feature of a project.")) {
     await use("made", { what: "A command-line tool" });
     console.log("See https://example.com/report. Locally it was http://localhost:3000.");
   }
+  if (ask.includes("choose something dear")) await use("leaveOpen", { text: "Kept in one file: an agent chose this" });
   console.log("I did it.\n\n- It works\n- I looked at it once");
 } else if (objective.includes("silent")) {
   console.log("I had nothing to say.");
@@ -28,6 +29,10 @@ if (ask.includes("You do one feature of a project.")) {
   const said = [];
   if (objective.includes("early")) said.push(await use("feature", { title: "Too early", task: "x" }));
   await use("understood", { text: `It means: ${objective}. It is met when all of it works.` });
+  if (/decides/i.test(objective)) {
+    said.push(await use("decide", { text: "It is red", words: "we love red" }));
+    said.push(await use("decide", { text: "It is blue", words: "make it BLUE please" }));
+  }
   if (objective.includes("quick")) await use("finish", { met: true, summary: "Nothing to do this time." });
   else {
     const n = Number(/(\d+) features/.exec(objective)?.[1] ?? 2);
@@ -36,7 +41,13 @@ if (ask.includes("You do one feature of a project.")) {
   }
   console.log(said.join("\n") || "Planned.");
 } else {
-  if (objective.includes("greedy")) await use("feature", { title: `More after ${id}`, task: "More." });
+  if (ask.includes("The person now adds this")) {
+    const old = /- \[(\d+)\] It is blue/.exec(ask)?.[1];
+    if (old) await use("decide", { text: "It is green", words: "I want green after all", replaces: Number(old) });
+    const open = /- \[(\d+)\] Kept in one file/.exec(ask)?.[1];
+    if (open) await use("settle", { number: Number(open), why: "One file is enough" });
+    await use("feature", { title: "Repaint", task: "Paint it green.", follows: "Feature 1" });
+  } else if (objective.includes("greedy")) await use("feature", { title: `More after ${id}`, task: "More." });
   else await use("finish", { met: true, summary: "All of it works." });
   console.log("Checked.");
 }

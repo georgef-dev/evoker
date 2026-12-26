@@ -78,6 +78,7 @@ export function Frame({ addOn, file, title, path = "/", within, place, broke, fr
         chooser.click();
       }
       if (place === "chat" && /^\d+$/.test(data.openFile)) window.open(`/files/${data.openFile}`, "_blank", "noopener");
+      if (/^\d+$/.test(data.openArtifact)) window.open(`/artifacts/${data.openArtifact}`, "_blank", "noopener");
       if (!data.ask) return;
       const { query, variables } = data.ask;
       tell({ id: data.id, ...await askAs(addOn.name, String(query), variables, place).then((data) => ({ data }), (error: Error) => ({ error: error.message })) });

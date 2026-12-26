@@ -1,10 +1,10 @@
 {
   "name": "projects",
   "title": "Projects",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "api": 0,
   "stores": {
-    "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!" },
+    "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!", "reviewer": "Agent", "unreviewed": "Boolean" },
     "Objective": {
       "project": "Project",
       "text": "String!",
@@ -18,6 +18,24 @@
       "after": "Objective",
       "repository": "Repository"
     },
+    "Addition": {
+      "objective": "Objective",
+      "text": "String!",
+      "at": "Time!",
+      "by": "String!",
+      "heard": "Work"
+    },
+    "Note": {
+      "project": "Project",
+      "kind": "String!",
+      "text": "String!",
+      "words": "String",
+      "from": "String",
+      "pictures": "[Artifact!]",
+      "by": "String!",
+      "at": "Time!",
+      "over": "String"
+    },
     "Start": {
       "objective": "Objective",
       "why": "String!",
@@ -29,7 +47,8 @@
       "task": "String!",
       "after": "[Feature!]!",
       "work": "Work",
-      "made": "JSON"
+      "made": "JSON",
+      "follows": "Feature"
     },
     "Place": {
       "owner": "String!",
@@ -86,11 +105,45 @@
     },
     {
       "name": "feature",
-      "does": "For the lead of a project: defines one feature that serves the objective. Another agent then does it and sees only the task",
+      "does": "For the lead of a project: defines one feature that serves the objective. Another agent then does it and sees only the task and the page of the project. With follows, the title of a feature that is done, the agent of that one does it and remembers",
       "input": {
         "title": "String!",
         "task": "String!",
-        "after": "[String!]"
+        "after": "[String!]",
+        "follows": "String"
+      }
+    },
+    {
+      "name": "decide",
+      "does": "For the lead of a project: notes on the page of the project what the person decided, for every agent from now on. Give the person's own words, exactly. With pictures, the numbers of artifacts, it is a look they approved. With replaces, the number of what on the page no longer holds",
+      "input": {
+        "text": "String!",
+        "words": "String!",
+        "pictures": "[Int!]",
+        "replaces": "Int"
+      }
+    },
+    {
+      "name": "leaveOpen",
+      "does": "For any agent of a project: notes on its page something that is not settled and that others or the person should know, such as a choice an agent made that is hard to undo",
+      "input": {
+        "text": "String!"
+      }
+    },
+    {
+      "name": "settle",
+      "does": "For the lead of a project: takes something off what is still open on the page of the project, with the reason",
+      "input": {
+        "number": "Int!",
+        "why": "String!"
+      }
+    },
+    {
+      "name": "tellLead",
+      "does": "For the chat: passes what the person said about an objective on to its lead, who goes on from there, also when it was met. For more of the same thing or a change to it. Give the person's own words. Find objectives with projects_objectives",
+      "input": {
+        "objective": "ID!",
+        "text": "String!"
       }
     },
     {

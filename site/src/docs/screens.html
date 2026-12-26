@@ -30,6 +30,8 @@
 <pre data-lang="js" data-title="Example">evoker.open("/project/12");           // opens one of your pages
 const id = evoker.path.split("/")[2]; // "12", on that page</pre>
 <p>A plain link to another page does not work in the frame. With <code>evoker.open(path, { instead: true })</code>, nobody comes back to the page it is called from, like a form that is done.</p>
+<h2 id="artifacts">evoker.openArtifact</h2>
+<p><code>evoker.openArtifact(id)</code> opens a file that work attached, such as a picture, in a new tab. Call it when the person presses something.</p>
 <h2 id="back">evoker.back and evoker.from</h2>
 <pre data-lang="js" data-title="Example">button.textContent = evoker.from ?? "Projects"; // what the page is called that the person came from
 button.onclick = () =&gt; evoker.back("/");         // goes there</pre>

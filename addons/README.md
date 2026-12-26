@@ -9,7 +9,7 @@ One folder each, with an `evoker.json` at its top. An add-on uses nothing of `co
 | `board` | Work in lanes: now, next, finished. Can stand in for the list of work |
 | `today` | What waits, what goes on, what was finished: a calm first page that can stand in for the home, or a card |
 | `numbers` | A card with what matters now, in numbers: who works, what waits for you, what was finished and spent |
-| `projects` | Projects with objectives: a lead works out the features, agents build them, within your limits. Built by Evoker itself |
+| `projects` | Projects with objectives: each has a lead that stays and works out the features, agents build and check them, within your limits. All of them know what you decided. Built by Evoker itself |
 
 `community.json` lists the add-ons of others, as [the website](https://evoker.run/add-ons.html) shows them.
 `site/community.mjs` writes it.

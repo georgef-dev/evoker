@@ -133,6 +133,7 @@ pub fn core() -> Vec<Shape> {
                 ("endedAt", kept("Time")),
                 ("link", kept("String")),
                 ("reviews", kept("Work")),
+                ("continues", kept("Work")),
                 ("waitsFor", kept("String")),
             ],
         ),

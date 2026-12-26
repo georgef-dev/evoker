@@ -54,6 +54,8 @@
 <figure class="code"><figcaption>Example<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>evoker.open(<i class="text">&quot;/project/12&quot;</i>);           <i class="note">// opens one of your pages</i>
 <i class="word">const</i> id = evoker.path.split(<i class="text">&quot;/&quot;</i>)[<i class="value">2</i>]; <i class="note">// &quot;12&quot;, on that page</i></code></pre></figure>
 <p>A plain link to another page does not work in the frame. With <code>evoker.open(path, { instead: true })</code>, nobody comes back to the page it is called from, like a form that is done.</p>
+<h2 id="artifacts">evoker.openArtifact<a class="here" href="#artifacts" aria-label="Link to evoker.openArtifact">#</a></h2>
+<p><code>evoker.openArtifact(id)</code> opens a file that work attached, such as a picture, in a new tab. Call it when the person presses something.</p>
 <h2 id="back">evoker.back and evoker.from<a class="here" href="#back" aria-label="Link to evoker.back and evoker.from">#</a></h2>
 <figure class="code"><figcaption>Example<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>button.textContent = evoker.<i class="word">from</i> ?? <i class="text">&quot;Projects&quot;</i>; <i class="note">// what the page is called that the person came from</i>
 button.onclick = () =&amp;gt; evoker.back(<i class="text">&quot;/&quot;</i>);         <i class="note">// goes there</i></code></pre></figure>
@@ -83,7 +85,7 @@ button.onclick = () =&amp;gt; evoker.back(<i class="text">&quot;/&quot;</i>);   
 </article>
 <nav class="steps" aria-label="Previous and next"><a href="evoker-json.html"><span>Previous</span>evoker.json</a><a href="design.html"><span>Next</span>Designing a page</a></nav>
 </main>
-<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#ask">evoker.ask</a><a href="#live">evoker.live</a><a href="#open">evoker.open and evoker.path</a><a href="#back">evoker.back and evoker.from</a><a href="#visit">Links to the internet</a><a href="#the-look">The look</a><a href="#standing-in-for-a-screen">Standing in for a screen</a></nav>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#ask">evoker.ask</a><a href="#live">evoker.live</a><a href="#open">evoker.open and evoker.path</a><a href="#artifacts">evoker.openArtifact</a><a href="#back">evoker.back and evoker.from</a><a href="#visit">Links to the internet</a><a href="#the-look">The look</a><a href="#standing-in-for-a-screen">Standing in for a screen</a></nav>
 </div>
 <dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
 <footer>

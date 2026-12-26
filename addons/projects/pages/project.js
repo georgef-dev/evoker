@@ -8,6 +8,9 @@ let trackIds = [];
 const tracks = new Map(); // What is known of each objective, by its id.
 const lives = new Map();
 let agents = [];
+let notes = []; // What is on the page of the project, oldest first.
+let additions = []; // What the person added to objectives, oldest first.
+const drafts = new Map(); // What is typed and not sent yet, by the name of the field.
 let asks = []; // Repositories that Evoker was asked to put on GitHub.
 let spent = null;
 let wrong = null;
@@ -27,9 +30,9 @@ const inLine = (action) => { const mine = line.then(action); line = mine.catch((
 const REPOSITORY = "id name url sends problem";
 const OBJECTIVE = "id text limitCents removed starts every time day zone project { id } after { id text removed } repository { id name url sends problem }";
 const changeProject = (changes) => inLine(async () => {
-  const { it: p } = await evoker.ask("query($id: ID!) { it: projects_project(id: $id) { name about atOnce paused removed lead { id } repository { id } place { id } } }", { id: projectId });
+  const { it: p } = await evoker.ask("query($id: ID!) { it: projects_project(id: $id) { name about atOnce paused removed unreviewed reviewer { id } lead { id } repository { id } place { id } } }", { id: projectId });
   if (!p || p.removed) throw new Error("This project is gone.");
-  await putProject(projectId, { name: p.name, about: p.about, atOnce: p.atOnce, paused: p.paused, removed: false, lead: p.lead?.id ?? null, repository: p.repository?.id ?? null, place: p.place?.id ?? null, ...changes });
+  await putProject(projectId, { name: p.name, about: p.about, atOnce: p.atOnce, paused: p.paused, removed: false, unreviewed: p.unreviewed, reviewer: p.reviewer?.id ?? null, lead: p.lead?.id ?? null, repository: p.repository?.id ?? null, place: p.place?.id ?? null, ...changes });
 });
 const changeObjective = (id, changes) => inLine(async () => {
   const { it: o } = await evoker.ask(`query($id: ID!) { it: projects_objective(id: $id) { ${OBJECTIVE} } }`, { id });
@@ -214,6 +217,31 @@ const settingsOf = (o) => {
       make("p", { className: "meta" }, facts(when(o), o.starts === "schedule" && `time in ${o.zone ?? "UTC"}`))), make("div", { className: "item-end" }, button("Change", change, { id: `when-${o.id}` })))));
 };
 
+// What the person and the lead said about it since it was written. The lead stays the same, so there is one place to say more.
+const talk = (o) => {
+  const name = `more-${o.id}`;
+  const its = additions.filter((a) => a.objective?.id === o.id);
+  const send = doing(name, async () => {
+    const text = (drafts.get(name) ?? "").trim();
+    if (!text) throw new Error("Say what you want first.");
+    await putAddition({ objective: o.id, text, at: new Date().toISOString(), by: "person", heard: null });
+    drafts.delete(name);
+    get(name).value = "";
+  });
+  const words = make("textarea", { rows: 2, id: name, value: drafts.get(name) ?? "", placeholder: "Something more, or something to change", ariaLabel: "Tell the lead", oninput: ({ target }) => drafts.set(name, target.value) });
+  const said = its.map((a) => make("div", { className: "item-more said-so", key: `added-${a.id}` },
+    make("p", { className: "meta" }, facts(a.by === "chat" ? "You, in the chat" : "You", day(a.at))), markdown(a.text),
+    a.heard && ended(a.heard) && a.heard.answer ? [make("p", { className: "meta" }, "The lead"), markdown(a.heard.answer)]
+      : make("p", { className: "meta" }, a.heard ? [dot("live"), "The lead is on it"] : project.paused ? "The lead gets it when the project goes on" : "The lead gets it in a moment")));
+  return [
+    said.length > 2 ? unfold(`talk-${o.id}`, "Said earlier", null, make("div", { className: "inside" }, said.slice(0, -2))) : null,
+    ...said.slice(-2),
+    make("div", { className: "item tall", key: `tell-${o.id}` }, make("div", { className: "item-words" }, make("p", {}, "Tell the lead"), make("p", { className: "meta" }, "It is the same one all along, so it knows what came before.")),
+      make("div", { className: "item-end wraps" }, words, button("Send", send, { id: `${name}-send` }))),
+    saying(name),
+  ];
+};
+
 const insideOf = (o, active) => {
   const { run, earlier } = trackOf(o);
   const full = plain(o.text).replace(/\.$/, "") !== nameOf(o);
@@ -234,6 +262,7 @@ const insideOf = (o, active) => {
       unfold(`run-${r.id}`, day(r.startedAt), facts(ENDED[r.state] ?? "Not finished", r.features.length && `${r.features.filter(isDone).length} of ${count(r.features.length, "feature")} done`),
         make("div", { className: "item-more" }, r.summary || r.problem ? markdown(r.summary || r.problem) : make("p", { className: "meta" }, "Nothing was said about it."),
           r.features.length ? make("p", { className: "meta" }, `Features: ${r.features.map((f) => f.title).join(", ")}`) : null))))) : null,
+    ...(run ? talk(o) : []),
     settingsOf(o),
     removing === o.id ? askRemove(o.id, "this objective", "Its work stops, and what is known about it is gone, also of earlier times. What was built stays where it is.", async () => { await changeObjective(o.id, { removed: true }); removing = null; }) : null,
     saying(`start-${o.id}`),
@@ -274,6 +303,14 @@ const repositoryItem = (r) => (r.url && canOpen(r.url)
   ? result(`repository-${r.id}`, r.name, facts(bare(r.url), SENDS[r.sends]), r.url)
   : result(`repository-${r.id}`, r.name, `Repository. Only in Evoker, so it has no web address. ${IN_EVOKER}`));
 
+const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
+const isLook = (id) => notes.some((n) => !n.over && n.pictures?.some((a) => a.id === id));
+const fileItem = (a, meta) => make("div", { className: "item wraps", key: `file-${a.id}` },
+  make("div", { className: "item-words" }, make("p", {}, a.name), make("p", { className: "meta" }, facts(meta, isLook(a.id) && "you approved this look"))),
+  make("div", { className: "item-end" },
+    PICTURE.test(a.name) && !isLook(a.id) ? small("Approve as the look", doing(`look-${a.id}`, () => putNote(null, { project: projectId, kind: "look", text: `Like ${a.name}.`, words: null, from: null, pictures: [a.id], by: "person", at: new Date().toISOString(), over: null }))) : null,
+    button("Open", () => evoker.openArtifact(a.id), { ariaLabel: `Open ${a.name}` })), saying(`look-${a.id}`));
+
 const MOST = 6; // How many results are shown at once. The rest is folded away.
 const madeGroup = () => {
   const all = objectives.map(trackOf);
@@ -293,7 +330,7 @@ const madeGroup = () => {
       if (opens) add(0, `made-${m.url}`, m.what, facts(bare(m.url), f.title), m.url); else add(3, `made-${f.id}-${m.what}`, m.what, facts("No address", f.title));
     }
     if (f.work?.link) add(1, `pull-${f.work.link}`, `Pull request: ${f.title}`, bare(f.work.link), f.work.link);
-    for (const a of f.work?.artifacts?.nodes ?? []) add(2, `file-${a.id}`, a.name, facts("File", size(a.bytes), `open it in Evoker, under Work, at “${f.work.title}”`));
+    for (const a of f.work?.artifacts?.nodes ?? []) things.push({ rank: 2, node: fileItem(a, facts(f.title, size(a.bytes))) });
   }
   // Without a repository, the answers are the result.
   if (!repositories.size) for (const f of features) if (isDone(f) && f.work.answer) things.push({ rank: 4, node: unfold(`answer-${f.id}`, f.title, make("span", { className: "short" }, glance(f.work.answer, 200)), make("div", { className: "item-more" }, markdown(f.work.answer))) });
@@ -374,6 +411,43 @@ const repositoryGroup = () => {
     watched()));
 };
 
+// ---- The page of the project: what all its agents read before they begin
+
+const change = (n, changes) => putNote(n.id, { project: projectId, kind: n.kind, text: n.text, words: n.words, from: n.from, pictures: (n.pictures ?? []).map((a) => a.id), by: n.by, at: n.at, over: n.over, ...changes });
+const noteItem = (n, ...buttons) => make("div", { className: "item wraps", key: `note-${n.id}` },
+  make("div", { className: "item-words" }, make("p", {}, n.text),
+    n.words && n.words !== n.text ? make("p", { className: "meta" }, `You said “${n.words}”${n.from ? `, ${n.from}` : ""}`) : null,
+    make("p", { className: "meta" }, facts(n.over || ({ person: "You wrote this", lead: "A lead wrote this", agent: "An agent wrote this" })[n.by], day(n.at)))),
+  make("div", { className: "item-end" }, (n.pictures ?? []).map((a) => button(cut(a.name, 24), () => evoker.openArtifact(a.id), { ariaLabel: `Open ${a.name}` })), buttons), saying(`note-${n.id}`));
+const noteForm = (close) => {
+  const kind = select([["decided", "Decided"], ["open", "Still open"]]);
+  const text = make("textarea", { rows: 4, required: true });
+  return form([field("What it is", kind, "What is decided, agents keep to. What is still open, they know of."), field("In your words", text, "One on each line.", true)], async () => {
+    const lines = text.value.split("\n").map((l) => l.replace(/^\s*[-*•]\s+/, "").trim()).filter(Boolean);
+    if (!lines.length) throw new Error("Write at least one line.");
+    if (lines.some((l) => l.length > 400)) throw new Error("Keep each line under 400 letters, as every agent reads all of it.");
+    for (const line of lines) await putNote(null, { project: projectId, kind: kind.value, text: line, words: null, from: null, pictures: [], by: "person", at: new Date().toISOString(), over: null });
+    close();
+  }, "Add", close, false);
+};
+const pageGroup = () => {
+  const now = (kind) => notes.filter((n) => !n.over && n.kind === kind);
+  const gone = notes.filter((n) => n.over).reverse();
+  const off = (n, word, over) => small(word, doing(`note-${n.id}`, () => change(n, { over })));
+  const part = (key, title, list, item) => (list.length ? unfold(`page-${key}`, title, count(list.length, "thing"), make("div", { className: "inside" }, list.map(item))) : null);
+  const adding = opened("note", "new");
+  const parts = [
+    part("decided", "Decided", now("decided"), (n) => noteItem(n, off(n, "No longer so", "You took it off"))),
+    part("look", "The look you approved", now("look"), (n) => noteItem(n, off(n, "No longer so", "You took it off"))),
+    part("open", "Still open", now("open"), (n) => noteItem(n, off(n, "Drop it", "You dropped it"), small("Decide this", doing(`note-${n.id}`, () => change(n, { kind: "decided", by: "person" }))))),
+    part("gone", "No longer so", gone, (n) => noteItem(n, small("Bring it back", doing(`note-${n.id}`, () => change(n, { over: null }))))),
+  ].filter(Boolean);
+  return make("section", { className: "group", key: "page" }, make("h2", {}, "What everybody here knows"),
+    make("p", { className: "meta" }, "Every agent reads this before it begins. Leads add what you decide, in your words."),
+    make("div", { className: "panel" }, parts.length ? parts : make("p", { className: "item meta" }, "Nothing yet, apart from what the project is about."),
+      adding ?? make("div", { className: "panel-foot" }, button("Add", opening("note", "new", noteForm, "textarea"), { id: "add-note" }))));
+};
+
 // ---- The project itself
 
 const projectSettings = () => {
@@ -392,6 +466,8 @@ const projectSettings = () => {
         "The lead and the agents read this.", true),
       setting("lead", "Who leads", make("select", { value: now("lead", p.lead?.id ?? ""), onchange: ({ target }) => keep("lead", target.value, () => changeProject({ lead: target.value || null })) },
         [...(p.lead ? [] : [["", "Choose…"]]), ...usable.map((a) => [a.id, a.name])].map(([value, text]) => make("option", { value }, text))), "The lead works out the features and checks them."),
+      setting("reviewer", "Who checks changes", make("select", { value: now("reviewer", p.unreviewed ? "none" : p.reviewer?.id ?? ""), onchange: ({ target }) => keep("reviewer", target.value, () => changeProject({ unreviewed: target.value === "none", reviewer: /^\d+$/.test(target.value) ? target.value : null })) },
+        [["", "Whoever leads"], ["none", "Nobody"], ...agents.filter((a) => !a.retired || a.id === p.reviewer?.id).map((a) => [a.id, a.name])].map(([value, text]) => make("option", { value }, text))), "A second agent looks at each change before it goes in, and at screens beside the look you approved."),
       atOnceItem(stepper("At the same time", atOnce, (n) => keep("at-once", n, () => changeProject({ atOnce: n })))), saying("at-once"),
       make("div", { className: "item", key: "where" }, make("div", { className: "item-words" }, make("p", {}, "Where the work goes"),
         make("p", { className: "meta" }, p.repository ? `To the repository ${p.repository.name}.` : p.place ? `To ${p.place.owner}/${p.place.name}, which is not there yet.` : "This project has no repository. Agents only give answers.")),
@@ -434,6 +510,7 @@ function render() {
       active.map(activePanel)) : null,
     !objectives.length && !adding ? make("section", { className: "group", key: "none" }, make("div", { className: "panel" }, make("div", { className: "empty" },
       make("p", { className: "lede" }, "Add an objective: something this project should reach. The lead then works out the features for it."), add()))) : null,
+    pageGroup(),
     madeGroup(),
     rest.length ? make("section", { className: "group", key: "rest" }, make("h2", {}, active.length ? "Other objectives" : "Objectives"), make("div", { className: "panel" }, rest.map(restItem))) : null,
     projectSettings(),
@@ -461,7 +538,7 @@ const follow = () => {
     live.stop = evoker.live(TRACK, { id: t.id }, ({ projects_track: it }) => { live.told = true; if (it) tracks.set(t.objective, it); cost(); render(); }, (error) => { live.told = true; tell(error); });
   }
 };
-evoker.live(`query($id: ID!) { projects_project(id: $id) { id name about atOnce paused removed lead { id name } repository { ${REPOSITORY} } place { ${PLACE} } } }`, { id: projectId }, (data) => {
+evoker.live(`query($id: ID!) { projects_project(id: $id) { id name about atOnce paused removed unreviewed reviewer { id } lead { id name } repository { ${REPOSITORY} } place { ${PLACE} } } }`, { id: projectId }, (data) => {
   wrong = null;
   project = data.projects_project?.removed ? null : data.projects_project;
   document.title = project?.name ?? "Project";
@@ -477,6 +554,8 @@ liveList("projects_tracks", "id objective { id }", 100, (list) => {
   render();
 }, tell);
 addEventListener("focusout", () => setTimeout(render));
+liveList("projects_notes", "id kind text words from by at over project { id } pictures { id name }", 100, (list) => { notes = list.filter((n) => n.project?.id === projectId).reverse(); render(); }, tell);
+liveList("projects_additions", "id text at by objective { id } heard { id state answer }", 100, (list) => { additions = list.reverse(); render(); }, tell);
 liveList("projects_asks", ASK, 100, (list) => { asks = list; render(); }, tell);
 liveList("agents", "id name retired", 100, (list) => { agents = list; render(); }, tell);
 render();

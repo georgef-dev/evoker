@@ -985,6 +985,14 @@
        "name": "Boolean",
        "ofType": null
       }
+     },
+     {
+      "name": "lookAt",
+      "type": {
+       "kind": "SCALAR",
+       "name": "String",
+       "ofType": null
+      }
      }
     ],
     "type": {
@@ -2263,6 +2271,14 @@
      "name": "ThingInput",
      "ofType": null
     }
+   },
+   {
+    "name": "continues",
+    "type": {
+     "kind": "SCALAR",
+     "name": "ID",
+     "ofType": null
+    }
    }
   ],
   "fields": null
@@ -2651,6 +2667,15 @@
    },
    {
     "name": "reviews",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Work",
+     "ofType": null
+    }
+   },
+   {
+    "name": "continues",
     "args": [],
     "type": {
      "kind": "OBJECT",

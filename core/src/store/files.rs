@@ -1,6 +1,6 @@
 //! Files a person gives in the chat, and which work they go to.
 
-use rusqlite::{Transaction, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 use super::work::person;
 use super::{NOW, Store};
@@ -31,6 +31,15 @@ impl Given {
         Given {
             id,
             name: format!("{id}-{name}"),
+        }
+    }
+
+    /// Something earlier work made, which has numbers of its own.
+    fn made(id: i64, name: &str) -> Given {
+        let Given { id, name } = Given::new(id, name);
+        Given {
+            id,
+            name: format!("artifact-{name}"),
         }
     }
 
@@ -83,6 +92,16 @@ impl Store {
             }
         }
         Ok(())
+    }
+
+    /// What some work attached, as an agent gets it.
+    pub fn artifact(&self, id: i64) -> Result<Given> {
+        self.conn
+            .query_row("SELECT name FROM artifacts WHERE id = ?", [id], |row| {
+                Ok(Given::made(id, &row.get::<_, String>(0)?))
+            })
+            .optional()?
+            .ok_or_else(|| Error::Missing(format!("Artifact {id}")))
     }
 
     pub fn give_files(&mut self, work: i64, files: &[i64]) -> Result<()> {

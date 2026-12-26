@@ -377,14 +377,16 @@ async fn a_rule_holds_for_all_work_about_a_thing() {
         assert!(store.due().unwrap().is_none(), "one at a time");
         assert!(store.spent(first.id, first.work, 20).unwrap());
         store
-            .end(&first, None, None, &Outcome::Said("Done".into()))
+            .end(&first, None, None, None, &Outcome::Said("Done".into()))
             .unwrap();
 
         let due = store.due().unwrap().unwrap();
         let second = store.begin(due).unwrap();
         assert_eq!(second.left_cents, 10, "of 30 in all, 20 are spent");
         assert!(!store.spent(second.id, second.work, 10).unwrap());
-        store.end(&second, None, None, &Outcome::Spent).unwrap();
+        store
+            .end(&second, None, None, None, &Outcome::Spent)
+            .unwrap();
     }
     let query = "{ work(id: 2) { state answer } questions { nodes { id } } }";
     let data = fine(&api, &Caller::Person(1), query).await;
@@ -404,7 +406,7 @@ fn the_persons_limits_keep_new_work_from_starting() {
     store.add_agent(&me, "gpt", 2, "gpt", None, 4).unwrap();
     for _ in 0..3 {
         store
-            .delegate(None, "x", "x", false, None, None, None)
+            .delegate(None, "x", "x", false, None, None, None, None)
             .unwrap();
     }
     let due = store.due().unwrap().unwrap();
@@ -467,7 +469,7 @@ async fn money_is_the_persons_to_limit_and_not_the_add_ons() {
     let turn = store.begin(due).unwrap();
     // A part of its work counts as well, and waits as well.
     let part = store
-        .delegate(turn.work, "x", "x", false, None, None, None)
+        .delegate(turn.work, "x", "x", false, None, None, None, None)
         .unwrap();
     store.spent(turn.id, turn.work, 300).unwrap();
     assert_eq!(store.spent_by_add_on("one").unwrap(), 300);
@@ -478,7 +480,7 @@ async fn money_is_the_persons_to_limit_and_not_the_add_ons() {
     assert!(store.due().unwrap().is_none());
     // The others go on.
     let mine = store
-        .delegate(None, "x", "x", false, None, None, None)
+        .delegate(None, "x", "x", false, None, None, None, None)
         .unwrap();
     assert_eq!(store.due().unwrap().unwrap().work, Some(mine));
     let due = store.due().unwrap().unwrap();
@@ -507,7 +509,7 @@ fn files_go_with_a_message_and_on_to_work() {
     let mut store = Store::in_memory().unwrap();
     store.add_agent(&me, "a", 1, "sonnet", None, 1).unwrap();
     let file = store.add_file(&me, "../my plan (1).png", 3).unwrap();
-    let work = |store: &mut Store| store.delegate(None, "x", "x", false, None, None, None);
+    let work = |store: &mut Store| store.delegate(None, "x", "x", false, None, None, None, None);
     assert!(store.check_files(None, &[file]).is_err(), "it was not sent");
     assert!(store.say_with(&me, " ", &[]).is_err());
     store.say_with(&me, "", &[file]).unwrap();

@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, symlinkSync, mkdtempSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { browser } from "./browser.mjs";
-import { fill } from "./scenes.mjs";
+import { fill, know } from "./scenes.mjs";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
@@ -650,7 +650,7 @@ outcomes: trying(async ({ b, base, send, database }) => {
   await g.says("report.pdf");
   links = await g.ask("[...document.querySelectorAll('a')].map((a) => a.href)");
   check("a repository on GitHub and a pull request have links", links.includes("https://github.com/acme/shop") && links.includes("https://github.com/acme/shop/pull/7"));
-  check("a file says where to open it", (await g.text()).includes("open it in Evoker, under Work"));
+  check("a file can be opened", await g.ask("Boolean(document.querySelector('[aria-label=\"Open report.pdf\"]'))"));
   await everyLook(b, `${base}/#/add-on/projects/project/${app.p}`, "outcomes", (x) => x.says("report.pdf"));
 
   // The most that is kept of one objective: this time and ten before it, here with ten features each.
@@ -737,14 +737,14 @@ settings: trying(async ({ b, base, send, project }) => {
   await p.press("Use this");
   await p.says("These objectives would start each other forever.");
   check("two that would start each other are refused", (await goals()).find((g) => g.id === first.id).starts === "schedule");
-  for (const [often, more] of [["hour", ["Minutes past the hour", "7"]], ["day", ["At", "07:30"]], ["week", ["On", "3"]]]) {
+  for (const [often, more, words] of [["hour", ["Minutes past the hour", "7"], "Every hour at :07"], ["day", ["At", "07:30"], "Every day at 07:30"], ["week", ["On", "3"], "Every Wednesday at 07:30"]]) {
     if (often !== "hour") await p.click(`#when-${first.id}`);
     await p.fill("When", "schedule");
     await p.fill("How often", often);
     await p.fill(...more);
     await p.press("Use this");
     await until(`every ${often}`, async () => (await goals()).find((g) => g.id === first.id).every === often);
-    await p.until(`Boolean(document.querySelector("#when-${first.id}"))`);
+    await p.until(`Boolean(document.querySelector("#when-${first.id}")) && document.body.textContent.includes(${JSON.stringify(words)})`);
   }
   const g = (await goals()).find((x) => x.id === first.id);
   check("every hour, day and week can be chosen", g.every === "week" && g.day === 3 && g.time === "07:30", JSON.stringify(g));
@@ -858,6 +858,67 @@ needs: trying(async ({ b, base, send, database }) => {
     })(),
   ]);
 }),
+
+// What everybody in a project knows, as the person sees and changes it, and what they say to a lead.
+knows: trying(async ({ b, base, folder, send, database }) => {
+  const d = database();
+  d.exec("PRAGMA busy_timeout = 5000");
+  const ids = await fill({ send, database: d });
+  Object.assign(ids, await know({ send, database: d }, ids));
+  const notes = async () => (await send("{ projects_notes(first: 50) { nodes { id kind text words by over project { id } pictures { id } } } }")).projects_notes.nodes.filter((n) => n.project.id === ids.finished);
+  const url = `${base}/#/add-on/projects/project/${ids.finished}`;
+  const p = await b.open(url, { height: 3000 });
+  await p.says("What everybody here knows");
+  const unfold = (key) => p.ask(`document.querySelector('[data-key="${key}"]').open = true`);
+  await unfold("page-decided");
+  await p.says("You said “keep them a year, that is enough”, later, about “A chat");
+  check("what is decided says in whose words, and where they are", true);
+  check("what no longer holds is apart from it", !(await p.ask("document.querySelector('[data-key=page-decided]').textContent")).includes("for ever") && (await p.ask("document.querySelector('[data-key=page-gone]').textContent")).includes("Replaced: Pictures are kept for a year"));
+
+  await p.click("#add-note");
+  await p.fill("In your words", "- Only the family can write\n\n- No adverts, ever");
+  await p.press("Add");
+  await p.says("No adverts, ever");
+  check("several lines become several entries", (await notes()).filter((n) => n.by === "person" && n.kind === "decided" && !n.over && /^(Only the family|No adverts)/.test(n.text)).length === 2);
+  await unfold("page-open");
+  await p.press("Decide this");
+  await until("it is decided", async () => (await notes()).find((n) => n.text.startsWith("Pictures are not made smaller")).kind === "decided");
+  check("what was open can be decided", true);
+
+  await p.ask(`document.querySelectorAll('[data-key=made] details').forEach((x) => { x.open = true; })`);
+  await p.press("Approve as the look");
+  await until("it is approved", async () => (await notes()).some((n) => n.kind === "look" && n.pictures.some((a) => a.id === String(ids.other))));
+  await p.until("![...document.querySelectorAll('[data-key=made] button')].some((x) => x.textContent === 'Approve as the look')");
+  check("a picture can be approved as the look, once", true);
+  await p.ask("window.went = []; evoker.openArtifact = (id) => went.push(id)");
+  await p.ask("[...document.querySelectorAll('[data-key=page-look] button')].find((x) => x.textContent.startsWith('chat-on-a-phone')).click()");
+  check("and is opened from the page", await p.ask("went.join()") === String(ids.picture));
+
+  // Saying more about an objective that was met.
+  await unfold(`objective-${ids.talk}`);
+  await p.says("They are larger now, and still fit on a small phone.");
+  await p.press("Send");
+  await p.says("Say what you want first.");
+  await p.ask(`(() => { const t = document.querySelector("#more-${ids.talk}"); t.focus(); t.value = "And a dark one"; t.dispatchEvent(new Event("input", { bubbles: true })); t.blur(); })()`);
+  await wait(600);
+  check("what is typed stays when something else changes", await p.ask(`document.querySelector("#more-${ids.talk}").value`) === "And a dark one");
+  await p.press("Send");
+  await p.says("The lead gets it in a moment");
+  const added = (await send("{ projects_additions(first: 5) { nodes { text by objective { id } heard { id } } } }")).projects_additions.nodes[0];
+  check("what is said to the lead is kept, for that objective", added.text === "And a dark one" && added.by === "person" && added.objective.id === ids.talk && !added.heard && await p.ask(`document.querySelector("#more-${ids.talk}").value`) === "", JSON.stringify(added));
+
+  // Who checks.
+  await unfold("settings");
+  check("the lead's agent checks changes, unless the person says otherwise", (await p.field("Who checks changes")).options[0] === "Whoever leads");
+  await p.fill("Who checks changes", "none");
+  const now = async () => (await send(`{ it: projects_project(id: ${ids.finished}) { unreviewed reviewer { id } } }`)).it;
+  await until("nobody checks", async () => (await now()).unreviewed);
+  await p.fill("Who checks changes", "2");
+  await until("sonnet checks", async () => { const x = await now(); return x.reviewer?.id === "2" && !x.unreviewed; });
+  check("who checks can be chosen", true);
+  await p.close();
+  await everyLook(b, url, "knows", async (q) => { await q.says("What everybody here knows"); await q.ask("document.querySelectorAll('[data-key^=page-], [data-key^=\"objective-\"]').forEach((x) => { x.open = true; })"); }, 3600);
+}, true),
 
 // An older version, with things in it, and then this one over it, as the person gets it.
 // This is the one the person has: every kind of project, and its program has seen them all before the update.

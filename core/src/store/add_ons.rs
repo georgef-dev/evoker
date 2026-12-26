@@ -46,6 +46,8 @@ pub struct Rule {
     pub at_once: Option<i64>,
     /// What must be so before changes go in.
     pub before: super::Needs,
+    /// What reviewers are told to look at too.
+    pub look_at: Option<String>,
 }
 
 impl Store {
@@ -461,12 +463,15 @@ impl Store {
         if rule.before.reviewers.len() > 5 {
             return refused("at most 5 agents review one change");
         }
+        if let Some(text) = &rule.look_at {
+            super::check_text(text)?;
+        }
         self.write(|tx| {
             tx.execute(
-                "INSERT INTO rules (add_on, type, thing, limit_cents, at_once, reviewers, needs, hold)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                "INSERT INTO rules (add_on, type, thing, limit_cents, at_once, reviewers, needs, hold, look_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
                  ON CONFLICT DO UPDATE SET limit_cents = ?4, at_once = ?5, reviewers = ?6, needs = ?7,
-                                           hold = ?8",
+                                           hold = ?8, look_at = ?9",
                 params![
                     name,
                     rule.of,
@@ -475,7 +480,8 @@ impl Store {
                     rule.at_once,
                     serde_json::to_string(&rule.before.reviewers)?,
                     serde_json::to_string(&rule.before.proof)?,
-                    rule.before.hold
+                    rule.before.hold,
+                    rule.look_at
                 ],
             )?;
             Ok(())

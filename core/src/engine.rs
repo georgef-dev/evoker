@@ -88,6 +88,7 @@ impl Engine {
                     &turn,
                     end.session.as_deref(),
                     end.session_cents,
+                    end.context,
                     &outcome,
                 );
                 if let Err(error) = ended {
@@ -105,10 +106,13 @@ impl Engine {
         }
         let home = self.host.data.join("agents").join(match turn.work {
             None => "chat".into(),
-            Some(work) => format!("work-{work}"),
+            Some(work) => format!("work-{}", turn.home.unwrap_or(work)),
         });
         let workspace = home.join("folder");
         crate::private::create_dir_all(&home)?;
+        if let (Some(work), Some(first)) = (turn.work, turn.home) {
+            make_way(&home, first, work)?;
+        }
         let repository = turn
             .repository
             .map(|id| crate::git::path(&self.host.data, id));
@@ -153,6 +157,7 @@ impl Engine {
             repository: turn.repository,
             change: turn.change,
             line: turn.line.clone(),
+            files,
         };
         let reached = Arc::new(AtomicBool::new(false));
         let _serving = sandbox.serve({
@@ -236,7 +241,9 @@ impl Engine {
                     if !line.contains("\"content_block_delta\"") {
                         writeln!(kept, "{line}")?;
                     }
-                    for seen in reader.read(&line) {
+                    let seen = reader.read(&line);
+                    end.context = reader.context;
+                    for seen in seen {
                         let cost = match seen {
                             Seen::Session(id) => {
                                 end.session = Some(id);
@@ -316,10 +323,32 @@ fn is_refused(why: &str) -> bool {
     .any(|said| why.contains(said))
 }
 
+/// Work that carries on other work has its folder, at the same place, since what its agent has in
+/// mind is about that place. What is in it is made anew.
+fn make_way(home: &Path, first: i64, work: i64) -> Result<()> {
+    let mark = home.join("holds");
+    let holds = std::fs::read_to_string(&mark)
+        .ok()
+        .and_then(|id| id.parse().ok())
+        .unwrap_or(first);
+    if holds == work {
+        return Ok(());
+    }
+    let (folder, gone) = (home.join("folder"), home.join(format!("gone-{holds}")));
+    if folder.symlink_metadata().is_ok() {
+        std::fs::rename(&folder, &gone)?;
+    }
+    crate::private::write(&mark, work.to_string())?;
+    // An agent can leave what is not easily removed. It is not in the way there.
+    let _ = std::fs::remove_dir_all(&gone);
+    Ok(())
+}
+
 #[derive(Default)]
 struct End {
     session: Option<String>,
     session_cents: Option<i64>,
+    context: Option<i64>,
 }
 
 /// A runtime that ends with this. Everything in its sandbox ends with it.
@@ -328,5 +357,32 @@ struct Running(Child);
 impl Drop for Running {
     fn drop(&mut self) {
         crate::sandbox::end(&mut self.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn work_that_carries_on_finds_the_folder_empty_but_once() {
+        let home = tempfile::tempdir().unwrap();
+        let (home, folder) = (home.path(), home.path().join("folder"));
+        let fill = || {
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("a"), "x").unwrap();
+        };
+        fill();
+        make_way(home, 3, 3).unwrap();
+        assert!(folder.join("a").exists(), "the first keeps its own");
+        make_way(home, 3, 5).unwrap();
+        assert!(!folder.exists());
+        fill();
+        make_way(home, 3, 5).unwrap();
+        assert!(folder.join("a").exists(), "its next turn keeps it");
+        make_way(home, 3, 8).unwrap();
+        assert!(!folder.exists());
+        // It was cut off before the new folder was made.
+        make_way(home, 3, 8).unwrap();
     }
 }

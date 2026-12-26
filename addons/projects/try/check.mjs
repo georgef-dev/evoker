@@ -108,6 +108,42 @@ starts: async ({ project, objective, track, over, until, check, allWork, send, p
   check("our own work in a repository did not start the one that waits for changes", !(await track(r)).run);
 },
 
+lead: async ({ project, objective, track, over, until, check, send, wait }) => {
+  const p = await project("One lead", 2);
+  const o = await objective(p, "Decides: make it blue, please. choose something dear, with 1 features", 500);
+  const works = async () => (await send("{ allWork(first: 100) { nodes { id title ask answer continues { id } about { ... on projects_Project { id } } } } }")).allWork.nodes.filter((w) => w.about?.id === p);
+  const notes = async () => (await send("{ projects_notes(first: 50) { nodes { id kind text words from by over } } }")).projects_notes.nodes;
+  const one = await over(o);
+  check("it is met", one.run.state === "met", one.run.problem ?? "");
+  const [plan, look] = [one.run.leading[0], one.run.leading[1]];
+  check("words the person never said are refused as decided", /did not say that/.test(plan.answer), plan.answer);
+  const blue = (await notes()).find((n) => n.text === "It is blue");
+  check("what they did say is noted, with where", blue?.words === "make it BLUE please" && /in the objective/.test(blue.from), JSON.stringify(blue));
+  const all = await works();
+  check("the lead that checks carries on the one that planned", all.find((w) => w.id === look.id).continues?.id === plan.id);
+  check("every agent after it reads what was decided", all.find((w) => w.title === "Feature 1").ask.includes("It is blue") && !all.find((w) => w.id === plan.id).ask.includes("It is blue"));
+  check("an agent of a feature can leave something open", (await notes()).some((n) => n.by === "agent" && n.kind === "open" && !n.over));
+
+  await send(`mutation { projects_putAddition(input: { objective: ${o}, text: "Hm, I want green after all.", at: "2026-12-01T09:00:00Z", by: "person" }) { id } }`);
+  await until("the lead takes it up", async () => (await track(o)).run.features.length === 2);
+  const two = await over(o);
+  check("what the person adds after it was met goes to the same lead, in the same run", two.run.state === "met" && two.run.leading.length === 4, `${two.run.leading.length}`);
+  const later = await works();
+  check("and so on, one after the other", two.run.leading.slice(1).every((w, i) => later.find((x) => x.id === w.id).continues?.id === two.run.leading[i].id));
+  check("a feature that follows another goes to its agent", later.find((w) => w.title === "Repaint").continues?.id === later.find((w) => w.title === "Feature 1").id);
+  const now = await notes();
+  check("what no longer holds is marked with what took its place", now.find((n) => n.text === "It is blue").over === "Replaced: It is green");
+  check("and the lead settles what was open", now.some((n) => n.kind === "open" && n.over === "Settled: One file is enough"));
+  check("nothing is on the page twice", now.filter((n) => n.text.startsWith("Kept in one file") && !n.over).length === 1);
+  check("those who work later are told only what holds", /Decided by the person\n- \[\d+\] It is green[^\n]*\n\n/.test(later.find((w) => w.title === "Repaint").ask));
+
+  const tell = async (input, work = "") => { const r = await fetch(`http://127.0.0.1:${8137 + Object.keys(parts).indexOf("lead")}/try/projects_tellLead${work}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }); return [r.status, await r.text()]; };
+  check("only the chat passes on what the person said", (await tell({ objective: o, text: "x" }, `?work=${plan.id}`))[0] === 422);
+  const [status, said] = await tell({ objective: o, text: "And a door" });
+  check("the chat can pass something on", status === 200 && /goes on/.test(said), said);
+  await until("it goes on", async () => (await track(o)).run.leading.length > 4);
+},
+
 pause: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, worst, wait }) => {
   const p4 = await project("Paused", 1, "").then(async (id) => { await send(`mutation { projects_putProject(id: ${id}, input: { name: "Paused", lead: 1, atOnce: 1, paused: true, removed: false }) { id } }`); return id; });
   const q = await objective(p4, "Wait with 2 features", 200);

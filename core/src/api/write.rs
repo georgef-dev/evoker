@@ -128,7 +128,8 @@ pub fn inputs() -> [InputObject; 2] {
             .field(InputValue::new("may", TypeRef::named_nn("May")))
             .field(InputValue::new("limitCents", TypeRef::named(TypeRef::INT)))
             .field(InputValue::new("repository", TypeRef::named(TypeRef::ID)))
-            .field(InputValue::new("about", TypeRef::named("ThingInput"))),
+            .field(InputValue::new("about", TypeRef::named("ThingInput")))
+            .field(InputValue::new("continues", TypeRef::named(TypeRef::ID))),
     ]
 }
 
@@ -190,6 +191,10 @@ pub fn core(mutation: Object, core: &Core) -> Object {
                         Some(id) => Some(seen("Agent", given(&id)?)?),
                         None => None,
                     };
+                    let continues = match input.get("continues").filter(|v| !v.is_null()) {
+                        Some(id) => Some(seen("Work", given(&id)?)?),
+                        None => None,
+                    };
                     let text = |name: &str| -> Result<Option<String>> {
                         match input.get(name).filter(|v| !v.is_null()) {
                             Some(text) => Ok(Some(
@@ -212,6 +217,7 @@ pub fn core(mutation: Object, core: &Core) -> Object {
                         },
                         repository,
                         about,
+                        continues,
                     };
                     let id = core.store().start_work(&asking.caller, &work)?;
                     Ok(load(&core, asking, "Work", id)?.map(FieldValue::owned_any))
@@ -297,6 +303,10 @@ fn managing(mutation: Object, core: &Core) -> Object {
                         thing: given(&about.try_get("id")?)?,
                         limit_cents: number("limitCents")?,
                         at_once: number("atOnce")?,
+                        look_at: match ctx.args.get("lookAt").filter(|v| !v.is_null()) {
+                            Some(text) => Some(text.string()?.into()),
+                            None => None,
+                        },
                         before: Needs {
                             reviewers: list("reviewers")?
                                 .iter()
@@ -326,7 +336,8 @@ fn managing(mutation: Object, core: &Core) -> Object {
                 TypeRef::named_nn_list(TypeRef::ID),
             ))
             .argument(InputValue::new("needs", TypeRef::named_nn_list("Check")))
-            .argument(InputValue::new("hold", TypeRef::named(TypeRef::BOOLEAN))),
+            .argument(InputValue::new("hold", TypeRef::named(TypeRef::BOOLEAN)))
+            .argument(InputValue::new("lookAt", TypeRef::named(TypeRef::STRING))),
         )
         .field(
             Field::new("release", TypeRef::named_nn("Work"), move |ctx| {

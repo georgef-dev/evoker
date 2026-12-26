@@ -175,6 +175,8 @@ pub struct Reader {
     cost: f64,
     /// Why the last answer of its model failed, until one does not.
     failed: Option<String>,
+    /// How much it has in mind by now, in tokens. Codex does not say.
+    pub context: Option<i64>,
 }
 
 impl Reader {
@@ -185,6 +187,7 @@ impl Reader {
             messages: HashMap::new(),
             cost: 0.0,
             failed: None,
+            context: None,
         }
     }
 
@@ -229,6 +232,16 @@ impl Reader {
                     Some("message_delta") if event["usage"].is_object() => {
                         let model = self.messages.get(&within).map_or("", String::as_str);
                         self.cost += claude_millionths(model, &event["usage"]);
+                        if within.is_empty() {
+                            let all = [
+                                "input_tokens",
+                                "cache_read_input_tokens",
+                                "cache_creation_input_tokens",
+                                "output_tokens",
+                            ];
+                            let all = all.iter().map(|name| count(&event["usage"], name));
+                            self.context = Some(all.sum::<f64>() as i64);
+                        }
                         vec![Seen::Cost(self.cost / 10_000.0)]
                     }
                     _ => Vec::new(),
@@ -329,6 +342,7 @@ impl Reader {
                 .collect(),
             Some("message_end") if message["role"] == "assistant" => {
                 self.cost += count(&message["usage"]["cost"], "total") * 1_000_000.0;
+                self.context = message["usage"]["totalTokens"].as_i64().or(self.context);
                 let mut seen = vec![Seen::Cost(self.cost / 10_000.0)];
                 self.failed = (message["stopReason"] == "error").then(|| {
                     short(

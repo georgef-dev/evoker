@@ -68,6 +68,7 @@ export const fill = async (evoker) => {
     understood: "A web app that everybody opens on their phone. It is met when two phones can write to each other and send a picture.",
     summary: "**Parley works.** Two phones can write to each other and send pictures.\n\n1. Open https://parley.example.com\n2. Type a name\n\nOld pictures are kept for a year. Making them smaller could come next." });
   await m.track(o1, r1, { earlier: [r0] });
+  Object.assign(ids, { talk: o1, sent: w2 });
   const o2 = await m.objective(c, "Look for security updates and put them in", 300, 'starts: "schedule", every: "week", time: "09:00", day: 1, zone: "Europe/Amsterdam"');
   const f3 = await m.feature(o2, "Update two packages", await m.work(c, "Update two packages", "DONE", { cents: 80, hours: 90, may: "CHANGE", answer: "Two packages are newer." }));
   const r3 = await m.run(o2, "met", { features: [f3], hours: 90, summary: "Two updates went in.", why: "schedule" });
@@ -117,6 +118,22 @@ export const fill = async (evoker) => {
   return ids;
 };
 
+// What the finished one knows, and what was said to its lead. Older versions cannot keep that.
+export const know = async (evoker, { finished, talk, sent }) => {
+  const m = maker(evoker);
+  const { database } = evoker;
+  const picture = Number(database.prepare("INSERT INTO artifacts (work, name, bytes, created_at) VALUES (?, 'chat-on-a-phone.png', 91213, ?)").run(sent, m.at(26)).lastInsertRowid);
+  const other = Number(database.prepare("INSERT INTO artifacts (work, name, bytes, created_at) VALUES (?, 'chat-on-a-computer.png', 191213, ?)").run(sent, m.at(26)).lastInsertRowid);
+  const noted = (kind, words, more = "") => m.put("Note", `project: ${finished}, kind: "${kind}", text: ${text(words)}, at: "${m.at(20)}" ${more || ', by: "person"'}`);
+  await noted("decided", "Nobody needs an account");
+  await noted("decided", "Pictures are kept for a year", ', by: "lead", words: "keep them a year, that is enough", from: "later, about “A chat that works on every phone in the family.”"');
+  await noted("look", "Round bubbles, green for your own", `, by: "lead", words: "Love the green one", from: "when asked: Which of the two?", pictures: [${picture}]`);
+  await noted("open", "Pictures are not made smaller: an agent chose this", ', by: "agent"');
+  await noted("decided", "Pictures are kept for ever", ', by: "person", over: "Replaced: Pictures are kept for a year"');
+  await m.put("Addition", `objective: ${talk}, text: "Can the bubbles be a bit larger on a phone?", at: "${m.at(25)}", by: "person", heard: ${await m.work(finished, "More", "DONE", { cents: 30, hours: 25, answer: "They are larger now, and still fit on a small phone." })}`);
+  return { picture, other };
+};
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [folder = "pictures", only] = process.argv.slice(2);
   mkdirSync(folder, { recursive: true });
@@ -150,11 +167,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     looks("card-none", `${base}/`, undefined, 800);
     await take();
     const ids = await fill(evoker);
+    const { talk, sent, ...projects } = ids;
+    await know(evoker, ids);
     console.log(ids);
     if (process.env.KEEP) { await new Promise(() => {}); }
     looks("list", page("/"), undefined, 1300);
     looks("card", `${base}/`, undefined, 800);
-    for (const [name, id] of Object.entries(ids)) looks(name, page(`/project/${id}`), undefined, 1500);
+    for (const [name, id] of Object.entries(projects)) looks(name, page(`/project/${id}`), undefined, 1500);
     const unfoldAll = (p) => p.ask("document.querySelectorAll('details').forEach((d) => { d.open = true; })");
     looks("finished-open", page(`/project/${ids.finished}`), unfoldAll, 4200);
     looks("form-project", page("/new"), async (p) => { await p.fill("Name", "A bakery"); await p.fill("Under which owner", "a-company"); await unfoldAll(p); }, 1300);

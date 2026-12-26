@@ -105,12 +105,14 @@ startWork(input: {
   repository: 5
   about: { type: "notes_Note", id: 3 }
   once: "note-3"                  # the same name again starts nothing, and gives the same work
+  continues: 12                   # earlier work of yours that this carries on, by the same agent
 }): Work!
 stopWork(id: ID!): Work!
 newRepository(name: "small-letters", about: "One line", owner: "a-company"): ID!   # the owner is optional
 putOnGithub(repository: 5, owner: "a-company", name: "trail-map"): Boolean!   # asks the person, who says yes or no
 setRule(about: { type: "notes_Note", id: 3 }, limitCents: 5000, atOnce: 2,
-        reviewers: [4], needs: [TESTS], hold: true): Boolean!
+        reviewers: [4], needs: [TESTS], hold: true,
+        lookAt: "What reviewers should look at too"): Boolean!
 release(id: ID!): Work!
 sendBack(id: ID!, why: "The title is gone"): Work!
 wakeAt(name: "every-morning", at: "2027-01-31T08:00:00Z"): Boolean!
@@ -121,6 +123,13 @@ notify(title: "Rain at five", text: "Take a coat", open: "/today"): Boolean!
 - **Work** is `WAITING`, `WORKING`, `ASKING` (the person is asked something), `HELD` (done, but not in
   yet), `DONE`, `FAILED` or `STOPPED`. Its `answer` is the text the agent ended with. Finished work of an add-on is not told in the
   chat: show it on your page.
+- **To have the same agent go on**, for a change to what it made or for more of it, start new work with
+  `continues` and the id of the earlier one. The agent remembers what it did and has its folder at the same
+  place, made anew from the newest version. It waits until the earlier work ended. When remembering would be
+  dear, because hours went by and there is a lot of it, the agent begins anew instead. You cannot tell
+  beforehand, so write in `ask` all that matters, as always.
+- **Files that work attached** are for agents too: they open them with the tool `open_artifact`. Give the
+  numbers in `ask`, such as those of pictures the person approved.
 - **Money is the person's to limit.** They set in Settings what one piece of work may cost and what your
   add-on may spend in a day. Work that asks for more gets what they set, so read `limitCents` back. Make
   up no limit of your own; where a limit is part of what you do, let the person set it on your page.
@@ -132,6 +141,7 @@ notify(title: "Rain at five", text: "Take a coat", open: "/today"): Boolean!
   sends the work back to its agent until it is so. After three times the person is asked.
   - `needs`: proof of these kinds that held, `TESTS` or `MODEL`. What Evoker checked itself is `MODEL`.
   - `reviewers`: ids of agents that look at the change. All must let it pass. Take one on another model.
+    `lookAt` tells them what to look at besides what is wrong, such as a look to compare with.
   - `hold`: it waits for you. You hear `work.held`, and `waitsFor` is `RELEASE`. Look at it, and call
     `release`, or `sendBack` with what to do. While it is reviewed, `waitsFor` is `REVIEW`.
 
@@ -194,6 +204,7 @@ by relative addresses, and the two of Evoker's above. They give:
   different. It gives back a function that stops it. Do not write over a field somebody is typing in.
 - `evoker.open("/project/12")`: opens one of your pages. A plain link to another page does not work.
   With `{ instead: true }` as well, nobody comes back to the page it is called from, like a form that is done.
+- `evoker.openArtifact(id)`: opens a file that work attached, in a new tab. Call it from a press.
 - `evoker.back("/")`: goes to where the person came from, which may be their home or another page. `evoker.from` is
   what that is called. If they came from nowhere, it is `undefined`, and your page `/` opens.
 - A plain link to a site, `<a href="https://…">`, opens in a new tab. The first time, Evoker shows the person

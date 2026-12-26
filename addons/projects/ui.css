@@ -43,3 +43,7 @@ form > .panel-foot { border-top: 1px solid var(--line); }
 /* A field with a button beside it: on a phone the button goes below. */
 .item.tall .item-end.wraps { flex-wrap: wrap; }
 .item.tall .item-end.wraps > input { flex: 1 1 14rem; }
+
+/* What a button said comes below its line, and takes no room before. */
+.item.wraps > .said-line { flex: 0 0 100%; padding: 0; }
+.item.wraps > .said-line:not(:has(.check, .wrong)) { display: none; }

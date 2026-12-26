@@ -42,6 +42,8 @@
     addFiles: () => tell({ addFiles: true }),
     /** Where it stands in for the chat: opens a file of a message. */
     openFile: (id) => parent.postMessage({ openFile: String(id) }, "*"),
+    /** Opens a file that work attached, such as a picture, in a new tab. Do it when the person presses something. */
+    openArtifact: (id) => parent.postMessage({ openArtifact: String(id) }, "*"),
     /** Asks now, and again whenever something changed. `show` gets the data when it is new. */
     live(query, variables, show, failed = (error) => console.error(error)) {
       let before;
