@@ -151,8 +151,8 @@ function AddConnector({ data, done }: { data: Connectors; done: () => void }) {
 }
 
 interface Model { id: string; title: string }
-/** Chooses a model of a connector: from a list, or by its name when the list is long or not known. */
-export function ModelField({ connector, at, choose }: { connector: number; at: string; choose: (model: string) => void }) {
+/** Chooses a model of a connector: from a list, or by its name when the list is long or not known. With `first`, the first of a list is chosen already. */
+export function ModelField({ connector, at, first, choose }: { connector: number; at: string; first?: boolean; choose: (model: string) => void }) {
   const [models, setModels] = useState<Model[]>();
   const [why, setWhy] = useState("");
   const [other, setOther] = useState(false);
@@ -164,7 +164,9 @@ export function ModelField({ connector, at, choose }: { connector: number; at: s
     fetch(`/connectors/${connector}/models`, { headers: { "x-evoker": "1" } }).then(async (answer) => {
       const said = await answer.json();
       if (!answer.ok) throw new Error(said.error);
-      if (here) setModels(said);
+      if (!here) return;
+      setModels(said);
+      if (first && said[0]) choose(said[0].id);
     }).catch((error: Error) => { if (here) { setModels([]); setWhy(error.message); } });
     return () => { here = false; };
   }, [connector]);

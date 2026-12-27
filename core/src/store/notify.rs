@@ -156,6 +156,7 @@ impl Store {
                 notes.extend(match event.what.as_str() {
                     "question.asked" => self.question_note(event.thing)?,
                     "work.held" => self.change_note(event.thing)?,
+                    "need.added" => self.need_note(event.thing)?,
                     "message.said" => self.message_note(event.thing)?,
                     _ => None,
                 });
@@ -224,6 +225,31 @@ impl Store {
             open: format!("/app/{}/change/{id}", change.repository),
             name: format!("change-{id}"),
         }))
+    }
+
+    /// What an add-on says waits, unless it says so all the time.
+    fn need_note(&self, id: i64) -> Result<Option<Note>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT n.title, n.text, n.open FROM needs n
+                   JOIN add_ons a ON a.name = n.add_on AND a.is_on
+                   JOIN events e ON e.what = 'need.added' AND e.thing = n.id
+                  WHERE n.id = ?1 AND n.tell AND ?2 >= (SELECT count(*) FROM events o
+                        WHERE o.what = 'need.added' AND o.by = e.by AND o.id <= e.id
+                          AND o.at > strftime('%Y-%m-%dT%H:%M:%fZ', e.at, '-1 hour'))",
+                params![id, MOST],
+                |row| {
+                    Ok(Note {
+                        kind: "needs",
+                        title: row.get(0)?,
+                        text: plain(&row.get::<_, String>(1)?),
+                        open: row.get(2)?,
+                        name: format!("need-{id}"),
+                    })
+                },
+            )
+            .optional()?)
     }
 
     fn message_note(&self, id: i64) -> Result<Option<Note>> {

@@ -314,6 +314,13 @@ pub fn submit(data: &Path, id: i64, line: Option<&str>, bundle: &[u8]) -> Result
     Ok(commit)
 }
 
+/// When a version was made, in seconds.
+pub fn made(data: &Path, id: i64, commit: &str) -> Result<i64> {
+    git(&path(data, id), &["log", "-1", "--format=%ct", commit])?
+        .parse()
+        .map_err(|_| crate::error::Error::Refused("git says no time".into()))
+}
+
 pub fn tip(data: &Path, id: i64, name: &str) -> Option<String> {
     let name = format!("{name}^{{commit}}");
     git(&path(data, id), &["rev-parse", "-q", "--verify", &name]).ok()
@@ -327,6 +334,21 @@ pub fn has_line(data: &Path, id: i64, line: &str) -> bool {
 pub fn is_in(data: &Path, id: i64, line: &str, other: &str) -> Result<bool> {
     let more = format!("{other}..{line}");
     Ok(git(&path(data, id), &["rev-list", "--count", &more])? == "0")
+}
+
+/// How much a line changes in the newest version: files, and lines added and removed.
+pub fn touches(data: &Path, id: i64, line: &str) -> Result<(i64, i64, i64)> {
+    let since = format!("{MAIN}...{line}");
+    let said = git(&path(data, id), &["diff", "--numstat", &since])?;
+    let mut all = (0, 0, 0);
+    for file in said.lines() {
+        // A picture has no lines, and says so with a dash.
+        let mut lines = file.split('\t').map(|part| part.parse().unwrap_or(0));
+        all.0 += 1;
+        all.1 += lines.next().unwrap_or(0);
+        all.2 += lines.next().unwrap_or(0);
+    }
+    Ok(all)
 }
 
 pub fn drop_line(data: &Path, id: i64, line: &str) -> Result<()> {

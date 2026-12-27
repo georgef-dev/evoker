@@ -31,6 +31,7 @@ only that. What you say about it in the one chat is passed on there, word for wo
 | **Proof** | Checks, a review by another agent, and [formal models](models.md) that Evoker checks itself, each time one changes. Settings leads to a page with all of them and how each stands |
 | **Canvas** | Blank pages: the home, and those the person adds. Any card goes anywhere, at any size, arranged for each person and device. One menu has them and the pages of add-ons |
 | **Themes** | How everything looks. Pick one, or make your own |
+| **Needs you** | A mark at the top of every page, and behind it one list of everything that waits for you, with what was checked beside each yes |
 | **Settings** | Your agents, your limits, and your add-ons with their off switches |
 | **Add-ons** | Installing them, what each may do, and the door they all use |
 

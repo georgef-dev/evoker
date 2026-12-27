@@ -74,7 +74,7 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
 | `agents.read` | See the agents, and choose who does work it starts |
 | `rules.set` | Set limits for all work about one of its things |
 | `network` | Reach the `sites` it names, from its program. See "The internet" |
-| `notify` | Send notifications to the person's devices, with `notify` |
+| `notify` | Put what waits for the person on Evoker's list, with `setNeeds`, and send notifications to their devices, with `notify` |
 | `<add-on>.read` | Read what another add-on stores |
 
 ## The API
@@ -127,6 +127,8 @@ sendBack(id: ID!, why: "The title is gone"): Work!
 wakeAt(name: "every-morning", at: "2027-01-31T08:00:00Z"): Boolean!
 say(text: String!): ID!
 notify(title: "Rain at five", text: "Take a coat", open: "/today"): Boolean!
+setNeeds(needs: [{ key: "bill-3", title: "The bill of May", text: "It is due on Friday.",
+                   page: "/bill/3", does: "Pay it", tell: true }]): Boolean!   # all that waits now
 ```
 
 - **Work** is `WAITING`, `WORKING`, `ASKING` (the person is asked something), `HELD` (done, but not in
@@ -220,6 +222,8 @@ by relative addresses, and the two of Evoker's above. They give:
 - `evoker.openApp({ repository, work, thread })`: starts what is built in a repository and shows it. With `work`, the
   change of that work, which is not in yet, on a copy of the person's data. With `thread`, what they point at goes to
   that chat. An Evoker before 0.1.5 has no `openApp`, so look whether it is there.
+- `evoker.openNeeds(id)`: opens the list of what waits for the person, at one of its `needs` if you give its id. An
+  Evoker before 0.1.6 has no list, so look whether `openNeeds` is there.
 - `evoker.back("/")`: goes to where the person came from, which may be their home or another page. `evoker.from` is
   what that is called. If they came from nowhere, it is `undefined`, and your page `/` opens.
 - A plain link to a site, `<a href="https://…">`, opens in a new tab. The first time, Evoker shows the person
@@ -227,6 +231,25 @@ by relative addresses, and the two of Evoker's above. They give:
 - `evoker.path`: where the person is within the add-on.
 
 Text from people and agents goes in with `textContent`, never as HTML. An agent's text is Markdown.
+
+## What waits for the person
+
+Evoker has one list of everything that needs the person, behind a mark at the top of every page. Questions, changes
+that wait for a yes and repositories that cannot be reached are in it already. Put your own things there with
+`setNeeds`, and do not send a notification for them as well.
+
+- **Give all that waits now, each time.** What you leave out is gone from the list. An empty list clears it. So call it
+  at the end of your program, from how things are, and do not keep track of what you said before.
+- `key` is your own name for the thing. The same `key` stays the same line, also when its words change.
+- `page` is where the person can settle it, and `does` is the word on the button that leads there: "Pay it".
+- A new one is told to their devices, unless `tell` is false. Say false when they heard of it already, such as in a chat.
+- Only what they have to do or decide belongs there. What is merely new does not.
+
+`{ needs { id title text since addOn page does question { id } work { id } repository { id } } }` reads the list, with
+`work.read`. The person answers and approves on Evoker's own screens: `evoker.openNeeds(id)` leads there.
+
+If you have a button that lets a change go in, call it **Approve**, and show what there is to know beside it:
+`{ work(id: 7) { approval { changes checked unchecked goes } } }`, in a `dl.approval`. It is empty when nothing waits.
 
 ## A chat beside your page
 
@@ -453,7 +476,8 @@ It gets one of these:
 - `{ "wake": [{ "what": "work.done", "type": "Work", "id": "7", "at": "…" }] }`: what happened since
   last time, of what `wakesOn` names. There are `row.changed` (one of your things, changed by your pages),
   `work.waiting`, `work.started`, `work.asking`, `work.done`, `work.failed`, `work.stopped`, `work.held`,
-  `question.asked`, `question.answered`, `message.said`, `repository.changed` and `agent.changed`. It hears
+  `question.asked`, `question.answered`, `need.added`, `need.changed`, `need.gone`, `message.said`,
+  `repository.changed` and `agent.changed`. It hears
   only of what it may see, and never of what it did itself. So what an ability changes, act on right there.
 - In the same list, `{ "what": "time", "name": "every-morning", "at": "…" }` for a time set with `wakeAt`.
   Each is told once. For something that repeats, set the next one. After Evoker was off, a time that

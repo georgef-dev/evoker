@@ -68,7 +68,7 @@ const stands = (o) => (!o.run ? "not begun" : o.run.state === "met" ? `met. ${cu
 
 // What the lead knows when it answers in the chat. It is quick there, and plans in work of its own.
 export const lead = ({ project: p, objective, run, notes, limit, waits }) => {
-  const stand = !run ? "It has not begun." : { going: "It is being worked on.", met: "It is met. The person can still ask for more.", unmet: "It ended, and is not met.", limit: "The money of it is used up. The person can raise the limit on the page beside this chat.", failed: "It failed." }[run.state];
+  const stand = !run ? "It has not begun." : { going: "It is being worked on.", met: "It is met. The person can still ask for more.", unmet: "It ended, and is not met.", limit: "The money of it is used up. The person can raise the limit on the page beside this chat.", failed: "It failed.", stopped: "The person stopped it. It goes on when they say here what they want: hand that on." }[run.state];
   return cut(`You lead one objective of the project "${p.name}": the person steers it here.
 
 What you do with what they say:

@@ -1,7 +1,7 @@
 {
   "name": "today",
   "title": "Today",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "api": 0,
   "cards": [{ "name": "today", "title": "Today", "page": "today.html", "size": [8, 28] }],
   "pages": [{ "path": "/", "title": "Today", "page": "today.html", "replaces": "home" }],

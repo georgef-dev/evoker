@@ -110,12 +110,40 @@ const isActive = (o) => {
 // ---- What needs the person
 
 const start = (o) => evoker.ask("mutation($id: ID!) { projects_putStart(input: { objective: $id, why: \"person\" }) { id } }", { id: o.id });
+const stop = (o) => evoker.ask("mutation($id: ID!) { projects_putStart(input: { objective: $id, why: \"stop\" }) { id } }", { id: o.id });
+// It waits for the person no more, and stays as it is.
+const leaveIt = async (run) => {
+  const { it } = await evoker.ask("query($id: ID!) { it: projects_run(id: $id) { objective { id } state why key startedAt endedAt understood summary problem leading { id } features { id } beforeCents stop } }", { id: run.id });
+  await evoker.ask("mutation($id: ID!, $input: projects_RunInput!) { projects_putRun(id: $id, input: $input) { id } }",
+    { id: run.id, input: { ...it, objective: it.objective.id, leading: it.leading.map((w) => w.id), features: it.features.map((f) => f.id), settled: true } });
+};
+// Has the lead go on with what has ended, or begin with it once more. What should be different can be said first.
+const openRework = (o) => opening("rework", o.id, (close) => {
+  const { run } = trackOf(o);
+  const stopped = run.state === "stopped";
+  const words = make("textarea", { rows: 3, placeholder: stopped ? "Nothing: go on as it was" : "Leave it empty to have it looked at anew" });
+  const left = Math.max(0, o.limitCents - spentOn(run));
+  const least = enough(o, run, o.limitCents);
+  const limit = least > o.limitCents ? dollars(least + 500) : null;
+  return form([field("What should be different?", words, `The lead gets it in your words. ${limit ? `Only ${money(left)} of the limit is left, so it needs a new one.` : `It costs at most the ${money(left)} that is left.`}`, true),
+    limit && field("New limit", limit, `At least ${money(least)}.`)].filter(Boolean), async () => {
+    const cents = limit && centsOf(limit.value);
+    if (limit && cents < least) throw new Error(`It takes at least ${money(least)} to go on.`);
+    if (limit) await changeObjective(o.id, { limitCents: cents });
+    const text = words.value.trim() || (stopped ? "Go on with it where it was stopped." : "");
+    if (text) await putAddition({ objective: o.id, text, at: new Date().toISOString(), by: "person", heard: null });
+    else await start(o);
+    close();
+  }, "Start", close);
+}, "textarea");
+const reworks = (o) => ["met", "unmet", "failed", "stopped"].includes(trackOf(o).run?.state) && (o.starts === "once" || trackOf(o).run.state === "stopped");
+const reworkButton = (o, more = {}) => button(trackOf(o).run.state === "stopped" ? "Go on" : "Rework", openRework(o), { id: `rework-${o.id}`, disabled: !mayStart(o), ...more });
 const mayStart = (o) => { const { run } = trackOf(o); return !(run && (run.state === "going" || going(run))) && !project.paused && !waitsForPlace(project); };
 
 // The least limit with which it goes on. The program keeps some back for the lead, and starts nothing for less than 10 cents.
-const enough = (o, run) => {
+const enough = (o, run, from = Math.max(o.limitCents + 1, 100)) => {
   const used = run.beforeCents + works(run).reduce((a, w) => a + (ended(w) ? w.spentCents : Math.max(w.limitCents, w.spentCents)), 0);
-  for (let limit = Math.max(o.limitCents + 1, 100); ; limit++) if (limit - used - Math.max(10, Math.round(limit * 0.15)) >= 10) return limit;
+  for (let limit = from; ; limit++) if (limit - used - Math.max(10, Math.round(limit * 0.15)) >= 10) return limit;
 };
 
 const onObjective = document.title === "Objective"; // There, the chat is beside it.
@@ -125,7 +153,8 @@ const needBox = (need) => {
   const name = `need-${o?.id ?? need.kind}`;
   const title = o && make("strong", {}, nameOf(o));
   const box = (...more) => make("div", { className: "need-box", key: name }, ...more, saying(name));
-  const again = (word) => button(word, doing(name, () => start(o)), { "data-main": "1", disabled: !mayStart(o) });
+  const again = () => (reworks(o) ? reworkButton(o, { "data-main": "1" }) : button("Start now", doing(name, () => start(o)), { "data-main": "1", disabled: !mayStart(o) }));
+  const leave = () => button("Leave it", doing(name, () => leaveIt(run)), { ariaLabel: `Leave ${nameOf(o)} as it is` });
   const paused = project.paused ? make("p", { className: "meta" }, "The project is paused. Nothing starts until you go on with it.") : null;
   if (need.kind === "place") return placeBox(box);
   if (need.kind === "repository") return box(make("p", {}, make("strong", {}, `Changes in ${project.repository.name} do not get to GitHub.`)), make("p", {}, project.repository.problem),
@@ -134,9 +163,9 @@ const needBox = (need) => {
     ...asking(run).flatMap((w) => (w.questions?.nodes ?? []).filter((q) => q.answer === null).map((q) => markdown(q.text))),
     onObjective ? make("p", { className: "meta" }, "Answer it in the chat. The work goes on by itself after that.")
       : make("div", { className: "buttons" }, button("Answer it", () => openObjective(o), { "data-main": "1" })));
-  if (need.kind === "Something for you to try") return box(...waiting(run).map((f) => make("div", { key: `try-${f.id}` }, make("p", {}, make("strong", {}, f.title), " is done, and waits for you."),
-    make("div", { className: "buttons" }, canTry ? button("Try it", () => tryIt(f), { "data-main": "1", id: `try-now-${f.id}` }) : null,
-      button("Put it in", doing(name, () => evoker.ask("mutation($id: ID!) { release(id: $id) { id } }", { id: f.work.id })), { ariaLabel: `Put in ${f.title}` })))));
+  if (need.kind === "Something for you to try") return box(...waiting(run).map((f) => make("div", { key: `try-${f.id}` }, make("p", {}, make("strong", {}, f.title), " is done, and waits for your yes."), evidence(f.work.approval),
+    make("div", { className: "buttons" }, canTry ? button("Try it", () => tryIt(f), { id: `try-now-${f.id}`, ariaLabel: `Try ${f.title}` }) : null,
+      button("Approve", doing(name, () => evoker.ask("mutation($id: ID!) { release(id: $id) { id } }", { id: f.work.id })), { "data-main": "1", ariaLabel: `Approve ${f.title}` })))));
   if (need.kind === "The money is used up") {
     const least = enough(o, run);
     const input = dollars(null, { ariaLabel: "New limit in dollars", placeholder: (o.limitCents / 100).toFixed(2), id: `raise-${o.id}` });
@@ -149,15 +178,18 @@ const needBox = (need) => {
     input.onkeydown = ({ key }) => { if (key === "Enter") get(press.id).click(); };
     return box(make("p", {}, title, ` has used up its money: ${spentWords(o, run)}.`),
       make("p", {}, `Give it a new limit, and it goes on where it stopped.${o.starts === "once" ? "" : " The new limit then counts each time."}`), paused,
-      make("div", { className: "buttons" }, input.wrapper, press));
+      make("div", { className: "buttons" }, input.wrapper, press, leave()));
   }
   if (need.kind === "Does not know when to start") return box(make("p", {}, title, ` will not start by itself any more. ${when(o)}.`),
     opened("when", o.id) ?? make("div", { className: "buttons" }, button("Choose when it starts", openWhen(o), { "data-main": "1" })));
   if (need.kind === "Could not start") return box(make("p", {}, title, " has work that could not start."), make("p", {}, cut(run.problem, 300)), make("p", { className: "meta" }, "Evoker tries it again by itself within ten minutes."));
   const failed = need.kind === "Failed";
   return box(make("p", {}, title, failed ? " failed." : " ended, but is not met."), make("p", {}, cut(failed ? run.problem : run.summary, 300) || "Nothing more is known."), paused,
-    make("div", { className: "buttons" }, again(o.starts === "once" ? "Start again" : "Start now"), onObjective ? null : button("See what happened", () => openObjective(o))));
+    opened("rework", o.id) ?? make("div", { className: "buttons" }, again(), leave(), onObjective ? null : button("See what happened", () => openObjective(o))));
 };
+// What there is to know before a change goes in, as Evoker says it everywhere, since 0.1.6.
+const evidence = (it) => (it ? make("dl", { className: "approval" }, [["Changes", it.changes], ["Checked", it.checked], ["Goes", it.goes]]
+  .map(([name, words]) => make("div", {}, make("dt", {}, name), make("dd", {}, it.unchecked && name === "Checked" ? dot("need") : null, words)))) : null);
 // Evoker opens what is built itself, since 0.1.5.
 const canTry = typeof evoker.openApp === "function";
 const tryIt = (f) => evoker.openApp({ repository: (f.work.repository ?? project.repository).id, work: f.work.id });
@@ -191,7 +223,7 @@ const featureItem = (run, f) => {
   const failed = (id) => { const x = run.features.find((y) => y.id === id); return x?.work ? ["FAILED", "STOPPED"].includes(x.work.state) : x?.after.some((a) => failed(a.id)); };
   const over = run.state !== "going";
   const [word, kind] = !w ? [over || f.after.some((a) => failed(a.id)) ? "Not done" : "Not started", ""] : {
-    WAITING: ["Waits for its turn", ""], HELD: w.waitsFor === "RELEASE" ? ["Waits for you to try it", "need"] : [w.waitsFor === "REVIEW" ? "Being reviewed" : "Waits to go in", ""], WORKING: ["Working", "live"], ASKING: ["Asks you something", "need"],
+    WAITING: ["Waits for its turn", ""], HELD: w.waitsFor === "RELEASE" ? ["Waits for your yes", "need"] : [w.waitsFor === "REVIEW" ? "Being reviewed" : "Waits to go in", ""], WORKING: ["Working", "live"], ASKING: ["Asks you something", "need"],
     DONE: ["Done", ""], FAILED: ["Failed", ""], STOPPED: ["Stopped", ""],
   }[w.state];
   const more = w?.state === "WORKING" ? [w.agent?.name, w.startedAt && `since ${day(w.startedAt)}`] : w && ended(w) ? [money(w.spentCents)] : [!w && f.after.length && `after ${f.after.map((a) => a.title).join(", ")}`];
@@ -201,7 +233,7 @@ const featureItem = (run, f) => {
       markdown(w?.answer || f.task),
       canTry && w?.state === "HELD" && w.may === "CHANGE" ? make("div", { className: "buttons" }, button("Try it", () => tryIt(f), { ariaLabel: `Try ${f.title}` })) : null));
 };
-const ENDED = { met: "Done", unmet: "Not met", limit: "The money was used up", failed: "Failed" };
+const ENDED = { met: "Done", unmet: "Not met", limit: "The money was used up", failed: "Failed", stopped: "Stopped" };
 
 const settingsOf = (o) => {
   const [text, limit] = [`text-${o.id}`, `limit-${o.id}`];
@@ -290,10 +322,10 @@ const madeGroup = (its) => {
 const isReady = () => (ready.all ||= project !== undefined && ready.objectives && ready.tracks && [...lives.values()].every((l) => l.told));
 
 const tell = (error) => { wrong = error.message; render(); };
-const WORK = "id title state answer limitCents spentCents may link startedAt endedAt waitsFor agent { id name }";
+const WORK = "id title state answer limitCents spentCents may link startedAt endedAt waitsFor agent { id name }" + (typeof evoker.openNeeds === "function" ? " approval { changes checked unchecked goes }" : "");
 const RESULT = `repository { ${REPOSITORY} } artifacts(first: 10) { nodes { id name bytes } }`;
 const TRACK = `query($id: ID!) { projects_track(id: $id) { id nextAt objective { ${OBJECTIVE} }
-  run { id state why startedAt endedAt understood summary problem beforeCents
+  run { id state settled why startedAt endedAt understood summary problem beforeCents
     leading { id state answer limitCents spentCents questions(first: 5) { nodes { id text answer } } }
     features { id title task made after { id title } work { ${WORK} questions(first: 5) { nodes { id text answer } } ${RESULT} } } }
   earlier { id state startedAt endedAt summary problem features { id title made work { id title state answer may link endedAt ${RESULT} } } } } }`;

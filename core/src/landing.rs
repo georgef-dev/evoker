@@ -87,6 +87,8 @@ fn step(host: &Host, held: &Held) -> Result<()> {
                 return store().landed(held.id, None);
             };
             store().look_at(held.id, held.round, &tip)?;
+            let (files, added, removed) = git::touches(&host.data, held.repository, &tip)?;
+            store().touches(held.id, files, added, removed)?;
             let needs = store().needs(held.id)?;
             let lacks = store().lacks(held.id, &needs.proof)?;
             if !lacks.is_empty() {

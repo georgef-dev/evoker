@@ -47,6 +47,8 @@
     /** Opens what was built in a repository. With `work`, as it is with that change, which is not in yet. What the person
      *  says is wrong goes to `thread`, or else to the chat. */
     openApp: ({ repository, work, thread }) => parent.postMessage({ openApp: { repository: String(repository), work: work && String(work), thread: thread && String(thread) } }, "*"),
+    /** Opens Evoker's own list of all that waits for the person, at one of `needs` if its id is given. */
+    openNeeds: (id = "") => parent.postMessage({ openNeeds: String(id) }, "*"),
     /** Asks now, and again whenever something changed. `show` gets the data when it is new. */
     live(query, variables, show, failed = (error) => console.error(error)) {
       let before;

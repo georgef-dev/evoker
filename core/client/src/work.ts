@@ -6,7 +6,7 @@ export interface Work {
 }
 export const WORK = "id title ask state spentCents limitCents createdAt answer agent { name } repository { id name } partOf { id } waitsFor link";
 /** How it stands, in words. */
-export const state = (work: Work) => (work.waitsFor === "REVIEW" ? "Being reviewed" : work.waitsFor === "RELEASE" ? "Waits for a word" : states[work.state]);
+export const state = (work: Work) => (work.waitsFor === "REVIEW" ? "Being reviewed" : work.waitsFor === "RELEASE" ? "Waits for your yes" : states[work.state]);
 export const OPEN = ["WAITING", "WORKING", "ASKING", "HELD"];
 const states: Record<string, string> = {
   WAITING: "Waiting", WORKING: "Working", ASKING: "Asks you", HELD: "Going in", DONE: "Done", FAILED: "Failed", STOPPED: "Stopped",

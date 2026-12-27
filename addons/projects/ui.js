@@ -101,12 +101,15 @@ const standing = (project, o, track) => {
   const run = track?.run;
   if (asking(run).length) return ["Asks you something", "need"];
   if (waiting(run).length) return ["Something for you to try", "need"];
-  if (run?.state === "limit") return ["The money is used up", "need"];
-  if (run?.state === "unmet") return ["Ended, but not met", "need"];
-  if (run?.state === "failed") return ["Failed", "need"];
+  // What the person left as it is waits for them no more.
+  const need = run?.settled ? "" : "need";
+  if (run?.state === "limit") return ["The money is used up", need];
+  if (run?.state === "unmet") return ["Ended, but not met", need];
+  if (run?.state === "failed") return ["Failed", need];
   if (run?.state === "going" && run.problem) return ["Could not start", "need"];
   if (lostTrigger(o)) return ["Does not know when to start", "need"];
   if (run?.state === "met") return ["Done", ""];
+  if (run?.state === "stopped") return [going(run) ? "Stopping" : "Stopped", ""];
   if (going(run)) {
     const lead = run.leading.at(-1);
     if (lead && !ended(lead)) return [run.leading.length === 1 ? "The lead is planning" : "The lead is checking", "live"];
@@ -250,7 +253,7 @@ const overview = (shown, failed) => {
   };
   liveList("projects_projects", "id name paused removed place { id state } repository { id name url problem }", 50, (x) => { projects = x; tell(); }, failed);
   liveList("projects_tracks", `id nextAt objective { id removed starts after { id removed } repository { id } project { id } }
-    run { id state problem summary startedAt endedAt beforeCents leading { id state spentCents } features { id title work { id state endedAt spentCents waitsFor } } }
+    run { id state settled problem summary startedAt endedAt beforeCents leading { id state spentCents } features { id title work { id state endedAt spentCents waitsFor } } }
     earlier { id summary startedAt endedAt }`, 10, (x) => { tracks = x; tell(); }, failed);
 };
 

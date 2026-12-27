@@ -79,7 +79,15 @@ header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: f
 .chat > .wrong { padding-inline: var(--space-4); }
 
 .need-box { padding: var(--space-4); border: 1px solid var(--need-line); border-radius: var(--radius-l); background: var(--need-surface); }
-.need-box .line input { width: 100%; margin-top: var(--space-3); }
+.need-box h3 { margin: 0; font-size: var(--text-m); }
+/* Answering in one's own words. */
+.answer { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+.answer input { flex: 1; }
+/* What there is to know before a change goes in, and the button for it. */
+.approve { width: 100%; }
+.app-end .approval { margin: 0; }
+.chat-list .group { margin-top: 0; }
+.examples .buttons { margin-top: var(--space-4); }
 
 .detail { display: grid; justify-items: start; gap: var(--space-3); padding-bottom: var(--space-4); }
 .detail > * { max-width: 100%; }
@@ -135,6 +143,19 @@ a.logo { text-decoration: none; }
 .pages-menu > button { margin-top: var(--space-1); color: var(--ink-soft); }
 .only-narrow { display: none !important; }
 
+/* All that waits. What is around the list closes it, so the list itself has no edge that does. */
+.needs { width: min(38rem, calc(100vw - 2rem)); max-height: min(48rem, 88dvh); padding: 0; overflow-y: auto; }
+.needs-in { padding: 0 var(--space-5) var(--space-5); }
+.needs .title { position: sticky; z-index: 1; top: 0; margin: 0 calc(-1 * var(--space-5)); padding: var(--space-3) var(--space-5); background: var(--panel); }
+.needs .need-box { margin-top: var(--space-2); scroll-margin-top: 5rem; }
+.needs .need-box + .need-box { margin-top: var(--space-4); }
+.needs .need-box p { margin-top: 0; }
+.needs .answer input { width: auto; height: auto; min-height: var(--tap); }
+.needs .buttons .button { text-decoration: none; }
+.needs h2:focus { outline: none; }
+/* One solid button: that of what is first. */
+.needs .need-box ~ .need-box .button.solid { border-color: var(--line-strong); background: transparent; color: var(--ink); }
+
 .pages-edit .title { margin-top: 0; }
 .pages-edit .line { margin-top: var(--space-4); }
 .pages-edit .line input, .pages-edit li input { flex: 1; width: auto; height: auto; min-height: var(--tap); }
@@ -155,7 +176,6 @@ a.logo { text-decoration: none; }
 .corner-head h2 { flex: 1; color: var(--ink); }
 .corner .asked-text { min-height: 3rem; overflow-y: auto; }
 .corner > :not(.asked-text) { flex: none; }
-.corner .line input { width: 100%; margin-top: var(--space-3); }
 .corner > a.text-control { padding-bottom: 0; }
 /* While things are moved about, nothing is in the way. */
 body:has(.editing) .corner { display: none; }
@@ -174,6 +194,9 @@ body:has(.corner) main:not(.whole) { padding-bottom: 24rem; }
   .asks { min-width: 32px; margin-inline: var(--space-1); }
   .only-narrow { display: flex !important; }
   .pages-menu { width: calc(100vw - 16px); }
+  .needs { width: calc(100vw - 1rem); max-width: none; max-height: 92dvh; }
+  .needs-in { padding-inline: var(--space-4); }
+  .needs .title { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
   .corner { right: var(--space-2); bottom: calc(var(--space-2) + env(safe-area-inset-bottom)); left: var(--space-2); width: auto; max-height: 65dvh; }
 }
 .canvas > .lede { padding: var(--space-4); }
@@ -204,6 +227,16 @@ body:has(.corner) main:not(.whole) { padding-bottom: 24rem; }
 .app-bar { display: flex; flex: none; align-items: center; gap: var(--space-2); min-height: 0; margin: 0; padding-block: var(--space-1); border-bottom: 1px solid var(--line); }
 .app-bar :is(button, a).icon { border: 0; background: transparent; }
 .app-name { flex: 1; min-width: 0; }
+.feedback svg { display: none; }
+/* A phone has room for what it is called and which version it is, or for the word. */
+@media (max-width: 560px) {
+  .app-bar { gap: 0; }
+  .app-bar .icon, .feedback { width: 40px; }
+  .feedback { padding: 0; border-color: transparent; background: transparent; }
+  .feedback svg { display: block; }
+  .feedback span { display: none; }
+  .app-name .meta { font-size: var(--text-xs); }
+}
 .app-name > * { display: block; overflow: hidden; margin: 0; text-overflow: ellipsis; white-space: nowrap; }
 .app-name h1 { font-size: var(--text-m); }
 .app-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: white; }
@@ -214,6 +247,7 @@ body:has(.corner) main:not(.whole) { padding-bottom: 24rem; }
 .app-say p { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
 .app-say-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 .app-say-line textarea { flex: 1; min-width: 12rem; }
-.app-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
-.app-end .meta { flex: 1 1 14rem; margin: 0; }
-@media (max-width: 560px) { .app-end .button { flex: 1; } .app-end .meta { flex-basis: 100%; } }
+.app-end .meta { margin: 0; }
+.app-end .approve { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.app-end .buttons { margin: 0; }
+@media (max-width: 560px) { .app-end :is(.buttons, .button) { flex: 1; } }

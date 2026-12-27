@@ -10,7 +10,7 @@ import { Frame, pageOf } from "./Frame";
 import { type Stands, standsIn } from "./Instead";
 import { ModelsPage } from "./Models";
 import { EditPages, PagesDialog } from "./Pages";
-import { AskingAround, QuestionsPage } from "./Questions";
+import { WaitingAround } from "./Questions";
 import { Settings } from "./Settings";
 import { SignIn } from "./SignIn";
 import { wear } from "./themes";
@@ -71,7 +71,7 @@ function App() {
   if (!me) return null;
   return (
     <EditPages.Provider value={() => setPaging(true)}>
-      <AskingAround at={at}><Screen me={me} renew={renew} there={there} at={at} /></AskingAround>
+      <WaitingAround me={me}><Screen me={me} renew={renew} there={there} at={at} /></WaitingAround>
       {paging && <PagesDialog me={me} renew={renew} close={() => setPaging(false)} />}
     </EditPages.Provider>
   );
@@ -82,7 +82,6 @@ function Screen({ me, renew, there, at }: { me: Me; renew: () => Promise<void>; 
   if (at === "#/agents") return <Agents me={me} renew={renew} at={at} />;
   if (at === "#/checks") return <ModelsPage me={me} at={at} />;
   if (readApp(at)) return <AppPage key={at} me={me} at={at} />;
-  if (at === "#/questions") return <QuestionsPage me={me} at={at} />;
   const [, name, path] = at.match(/^#\/add-on\/([^/]+)(\/.*)?$/) ?? [];
   if (name) {
     const addOn = me.addOns.find((one) => one.name === name && one.on);

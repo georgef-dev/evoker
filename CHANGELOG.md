@@ -3,6 +3,17 @@
 The website shows this at https://evoker.run/changelog.html, and each release has its own part of it. Write what a
 person notices, in plain words. What is under "Next" is shown nowhere until it gets a version and a date.
 
+## Next
+
+- **One list of what needs you.** A mark at the top says how many things wait, from every page. Press it to see them all: questions, changes that wait for your yes, repositories that cannot be reached, and what your add-ons put there, such as a project whose money is used up. The new add-on **Needs you** shows the same list as a card: `evoker add needs`.
+- **Know what you say yes to.** Beside every **Approve** are three lines: what changes, what was checked, and where it goes.
+- **Your first agent is set up right in the chat.** If a program is not signed in yet, it says what to do, and looks again when you press. Then a few examples show what you can ask for.
+- **A Send button** beside answers you write yourself.
+- **An open app says which version it is,** and shows a newer one by itself as soon as it runs.
+- **Point is called Feedback now.** Press the thing you mean, or only write.
+- **Projects 0.9:** "Start again" is **Rework** now. It asks what should be different before anything starts. **Stop** ends what runs, and "Go on" takes it up where it was. "Leave it" takes something off your list without doing anything. It asks for the right to tell you what waits.
+- **For add-ons:** `setNeeds` puts things in the list, `needs` reads it, `evoker.openNeeds` opens it, and `approval` on work gives the three lines.
+
 ## 0.1.5 (2026-12-26)
 
 - **Open what was built.** One press on a project, an objective or a repository starts it and shows it, on a phone too. It rests a while after you leave, and keeps its data for the next time. Two arrows go back and forward in it, and ✕ closes it. An app never sees your sign-in to Evoker. Opening apps has not been tried with Evoker on a Mac yet: tell us how it goes.

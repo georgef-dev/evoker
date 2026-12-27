@@ -9,6 +9,7 @@ details[open] > summary .short { display: none !important; }
 .item-end select, .item-end input { max-width: 100%; }
 .item.tall { justify-content: stretch; }
 .item.tall .item-end > :is(input, textarea) { flex: 1; width: 100%; }
+.stands + div + .need-box, .stands + div + .panel, [data-key="said"] + div { margin-top: var(--space-4); }
 .need-box .panel { margin-top: var(--space-3); }
 .need-box > * + :is(p, .markdown) { margin-top: var(--space-2); }
 .need-box .buttons { align-items: center; }

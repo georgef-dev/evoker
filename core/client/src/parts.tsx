@@ -16,12 +16,12 @@ export function when(at: string): string {
 }
 
 /** A button that waits for what it does, and says when that fails. */
-export function Do({ what, solid, children }: { what: () => Promise<unknown>; solid?: boolean; children: ComponentChildren }) {
+export function Do({ what, solid, label, children }: { what: () => Promise<unknown>; solid?: boolean; label?: string; children: ComponentChildren }) {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState("");
   return (
     <>
-      <button type="button" class={solid ? "button solid" : "button"} disabled={busy} onClick={async () => {
+      <button type="button" aria-label={label} class={solid ? "button solid" : "button"} disabled={busy} onClick={async () => {
         setBusy(true);
         setWhy("");
         await what().catch((error: Error) => setWhy(error.message));

@@ -10,7 +10,7 @@ use super::{Asking, Core, Typed, given, number, own_name, root_name, type_ref};
 use crate::caller::Permission;
 use crate::error::{Error, Result, refused};
 use crate::shape::{self, Shape};
-use crate::store::{Before, Needs, OpenThread, Row, Rule, StartWork};
+use crate::store::{Before, Needs, OpenThread, Put, Row, Rule, StartWork};
 
 /// What `putIdea` takes. A link is given as an id.
 pub fn input(shape: &Shape) -> Result<InputObject> {
@@ -115,7 +115,7 @@ fn link(
     }
 }
 
-pub fn inputs() -> [InputObject; 4] {
+pub fn inputs() -> [InputObject; 5] {
     [
         InputObject::new("OpenThread")
             .field(InputValue::new("about", TypeRef::named_nn("ThingInput")))
@@ -135,6 +135,13 @@ pub fn inputs() -> [InputObject; 4] {
             .field(InputValue::new("mine", TypeRef::named_nn(TypeRef::BOOLEAN)))
             .field(InputValue::new("text", TypeRef::named_nn(TypeRef::STRING)))
             .field(InputValue::new("at", TypeRef::named_nn("Time"))),
+        InputObject::new("NeedInput")
+            .field(InputValue::new("key", TypeRef::named_nn(TypeRef::STRING)))
+            .field(InputValue::new("title", TypeRef::named_nn(TypeRef::STRING)))
+            .field(InputValue::new("text", TypeRef::named(TypeRef::STRING)))
+            .field(InputValue::new("page", TypeRef::named_nn(TypeRef::STRING)))
+            .field(InputValue::new("does", TypeRef::named(TypeRef::STRING)))
+            .field(InputValue::new("tell", TypeRef::named(TypeRef::BOOLEAN))),
         InputObject::new("ThingInput")
             .field(InputValue::new("type", TypeRef::named_nn(TypeRef::STRING)))
             .field(InputValue::new("id", TypeRef::named_nn(TypeRef::ID))),
@@ -352,7 +359,7 @@ fn managing(mutation: Object, core: &Core) -> Object {
         core.clone(),
         core.clone(),
     );
-    let of_notify = core.clone();
+    let (of_notify, of_needs) = (core.clone(), core.clone());
     let (of_release, of_back) = (core.clone(), core.clone());
     mutation
         .field(
@@ -378,6 +385,45 @@ fn managing(mutation: Object, core: &Core) -> Object {
             .argument(InputValue::new("title", TypeRef::named_nn(TypeRef::STRING)))
             .argument(InputValue::new("text", TypeRef::named(TypeRef::STRING)))
             .argument(InputValue::new("open", TypeRef::named(TypeRef::STRING))),
+        )
+        .field(
+            Field::new(
+                "setNeeds",
+                TypeRef::named_nn(TypeRef::BOOLEAN),
+                move |ctx| {
+                    let core = of_needs.clone();
+                    FieldFuture::new(async move {
+                        let mut all = Vec::new();
+                        for one in ctx.args.try_get("needs")?.list()?.iter() {
+                            let one = one.object()?;
+                            let text = |name: &str, usual: &str| match one
+                                .get(name)
+                                .filter(|v| !v.is_null())
+                            {
+                                Some(text) => text.string().map(|text| text.trim().to_owned()),
+                                None => Ok(usual.to_owned()),
+                            };
+                            all.push(Put {
+                                key: text("key", "")?,
+                                title: text("title", "")?,
+                                text: text("text", "")?,
+                                page: text("page", "")?,
+                                does: text("does", "Open")?,
+                                tell: match one.get("tell").filter(|v| !v.is_null()) {
+                                    Some(tell) => tell.boolean()?,
+                                    None => true,
+                                },
+                            });
+                        }
+                        let caller = &asking(&ctx)?.caller;
+                        Ok(Some(Value::from(core.store().set_needs(caller, &all)?)))
+                    })
+                },
+            )
+            .argument(InputValue::new(
+                "needs",
+                TypeRef::named_nn_list_nn("NeedInput"),
+            )),
         )
         .field(
             Field::new("stopWork", TypeRef::named_nn("Work"), move |ctx| {

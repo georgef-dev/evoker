@@ -11,7 +11,7 @@ use crate::caller::Permission;
 use crate::error::{Error, Result, refused};
 use crate::owners::Owner;
 use crate::shape::{self, Shape, THING, TypeOf};
-use crate::store::Row;
+use crate::store::{Approval, Need, Row};
 
 const PAGE: usize = 20;
 const MAX_PAGE: usize = 100;
@@ -129,6 +129,103 @@ pub fn thread_about(core: &Core) -> Field {
         })
     })
     .argument(InputValue::new("about", TypeRef::named_nn("ThingInput")))
+}
+
+/// What the person sees beside the button that lets a change go in.
+pub fn approval(core: &Core) -> Field {
+    let core = core.clone();
+    Field::new("approval", TypeRef::named("Approval"), move |ctx| {
+        let core = core.clone();
+        FieldFuture::new(async move {
+            let work = ctx.parent_value.try_downcast_ref::<Thing>()?.id;
+            asking(&ctx)?.take(1)?;
+            let found = core.store().approval(work).map_err(GraphError::from);
+            Ok(or_empty(&ctx, found)?.map(FieldValue::owned_any))
+        })
+    })
+}
+
+pub fn approval_object() -> Object {
+    let text = |name: &str, get: fn(&Approval) -> &str| {
+        Field::new(name, TypeRef::named_nn(TypeRef::STRING), move |ctx| {
+            FieldFuture::new(async move {
+                let one = ctx.parent_value.try_downcast_ref::<Approval>()?;
+                Ok(Some(Value::from(get(one))))
+            })
+        })
+    };
+    Object::new("Approval")
+        .field(text("changes", |one| &one.changes))
+        .field(text("checked", |one| &one.checked))
+        .field(Field::new(
+            "unchecked",
+            TypeRef::named_nn(TypeRef::BOOLEAN),
+            |ctx| {
+                FieldFuture::new(async move {
+                    let one = ctx.parent_value.try_downcast_ref::<Approval>()?;
+                    Ok(Some(Value::from(one.unchecked)))
+                })
+            },
+        ))
+        .field(text("goes", |one| &one.goes))
+}
+
+/// All that waits for the person.
+pub fn needs(core: &Core) -> Field {
+    let core = core.clone();
+    Field::new("needs", TypeRef::named_nn_list("Need"), move |ctx| {
+        let core = core.clone();
+        FieldFuture::new(async move {
+            let asking = asking(&ctx)?;
+            let all = core.store().all_needs(&asking.caller).map(Some);
+            let all = or_empty(&ctx, all.map_err(GraphError::from))?;
+            asking.take(all.as_ref().map_or(0, Vec::len))?;
+            Ok(all.map(|all| FieldValue::list(all.into_iter().map(FieldValue::owned_any))))
+        })
+    })
+}
+
+pub fn need_object(core: &Core) -> Object {
+    let text = |name: &str, ty, get: fn(&Need) -> &str| {
+        Field::new(name, TypeRef::named_nn(ty), move |ctx| {
+            FieldFuture::new(async move {
+                let one = ctx.parent_value.try_downcast_ref::<Need>()?;
+                Ok(Some(Value::from(get(one))))
+            })
+        })
+    };
+    let maybe = |name: &str, get: fn(&Need) -> Option<&String>| {
+        Field::new(name, TypeRef::named(TypeRef::STRING), move |ctx| {
+            FieldFuture::new(async move {
+                let one = ctx.parent_value.try_downcast_ref::<Need>()?;
+                Ok(get(one).map(|text| Value::from(text.as_str())))
+            })
+        })
+    };
+    let link = |name: &str, of: &'static str, get: fn(&Need) -> Option<i64>| {
+        let core = core.clone();
+        Field::new(name, TypeRef::named(of), move |ctx| {
+            let core = core.clone();
+            FieldFuture::new(async move {
+                let Some(id) = get(ctx.parent_value.try_downcast_ref::<Need>()?) else {
+                    return Ok(None);
+                };
+                let thing = load(&core, asking(&ctx)?, of, id);
+                Ok(or_empty(&ctx, thing.map_err(GraphError::from))?.map(FieldValue::owned_any))
+            })
+        })
+    };
+    Object::new("Need")
+        .field(text("id", TypeRef::ID, |one| &one.id))
+        .field(text("title", TypeRef::STRING, |one| &one.title))
+        .field(text("text", TypeRef::STRING, |one| &one.text))
+        .field(text("since", "Time", |one| &one.since))
+        .field(link("question", "Question", |one| one.question))
+        .field(link("work", "Work", |one| one.work))
+        .field(link("repository", "Repository", |one| one.repository))
+        .field(maybe("addOn", |one| one.add_on.as_ref()))
+        .field(maybe("page", |one| one.page.as_ref()))
+        .field(maybe("does", |one| one.does.as_ref()))
 }
 
 /// Under whom a repository can be made on GitHub.

@@ -131,14 +131,15 @@ const updating = (version, test) => async (n) => {
     const time = '"2026-12-01T09:00:00Z"';
     const runs = [];
     for (const i of [0, 1]) runs.push(await put("Run", `objective: ${o}, state: "met", why: "schedule", key: "k${i}", startedAt: ${time}, endedAt: ${time}, summary: "Run ${i} went well", leading: [], features: [${f[i]}], beforeCents: 0`));
-    const t = await send("{ projects_tracks(first: 5) { nodes { id } } }").then((r) => r.projects_tracks.nodes[0]?.id);
+    // The program makes one as soon as it sees the objective. Two of them would hide each other.
+    const t = await until("its track", async () => (await send("{ projects_tracks(first: 5) { nodes { id } } }")).projects_tracks.nodes[0]?.id, 8000).catch(() => null);
     const track = `objective: ${o}, run: ${runs[1]}, earlier: [${runs[0]}]`;
     if (t) await send(`mutation { projects_putTrack(id: ${t}, input: { ${track} }) { id } }`); else await put("Track", track);
     const places = {};
     if (second) {
       // In every state that version could leave a new repository in. "here" was brought in, but not yet noticed.
       const here = (await send('mutation { it: newRepository(name: "here", about: "x") }')).it;
-      d.exec(`INSERT INTO remotes VALUES (${here}, 'https://github.com/acme/here', 'main', 'PUSH', NULL, NULL)`);
+      d.exec(`INSERT INTO remotes (repository, url, branch, sends, fetched_at, error) VALUES (${here}, 'https://github.com/acme/here', 'main', 'PUSH', NULL, NULL)`);
       await put("Account", 'login: "me", orgs: ["acme"], checkedAt: ' + time);
       for (const [name, state, url] of [["waiting", "made"], ["here", "made"], ["wanted", "failed"], ["unsure", "unsure"], ["failed", "failed"]]) {
         const place = await put("Place", `owner: "acme", name: "${name}", about: "x", state: "${state}", triedAt: ${time}, problem: "Projects has no key for GitHub. Give one in Evoker's Settings, under Projects, then try again." ${state === "made" ? `, url: "https://github.com/acme/${name}"` : ""}`);
@@ -250,16 +251,18 @@ waiting: trying(async ({ b, base, send, database }) => {
   d.prepare("UPDATE work SET state = 'HELD', stage = 'HOLD', ended_at = NULL WHERE id = ?").run(done.id);
   await p.close();
   const q = await b.open(`${base}/#/add-on/projects/project/${project}`, { width: 390, height: 1400 });
-  await q.says("is done, and waits for you.");
+  await q.says("is done, and waits for your yes.");
   check("the project says that something is there to try", (await q.text()).includes("Something for you to try"));
   if (pictures) await q.picture(`${pictures}/waiting.png`);
   await q.press("Try it");
   await until("the app page", async () => (await q.run("location.hash")).startsWith(`#/app/1/change/${done.id}`));
   check("and Try it opens that change", true);
   const r = await b.open(`${base}/#/add-on/projects/objective/${objective}`, { width: 1280 });
-  await r.press("Put it in");
+  await r.says("Approve");
+  check("what there is to know is beside it", (await r.ask("[...document.querySelectorAll('.approval dt')].map((x) => x.textContent).join()")) === "Changes,Checked,Goes");
+  await r.press("Approve");
   await until("it goes in", async () => d.prepare("SELECT stage FROM work WHERE id = ?").get(done.id).stage !== "HOLD");
-  check("and Put it in lets it go in", true);
+  check("and Approve lets it go in", true);
 }),
 // A repository that is only in Evoker, from the page of the project all the way onto GitHub, and what can go wrong.
 github: trying(async ({ b, base, send, repositories }) => {
@@ -680,7 +683,7 @@ outcomes: trying(async ({ b, base, send, database }) => {
 
   // What only the real Evoker can make: a repository on GitHub, a pull request and a file.
   const d = database();
-  d.exec("INSERT INTO remotes VALUES (1, 'https://github.com/acme/shop', 'main', 'PULL_REQUEST', NULL, NULL)");
+  d.exec("INSERT INTO remotes (repository, url, branch, sends, fetched_at, error) VALUES (1, 'https://github.com/acme/shop', 'main', 'PULL_REQUEST', NULL, NULL)");
   d.exec(`UPDATE work SET link = 'https://github.com/acme/shop/pull/7' WHERE id = ${run.features[0].work.id}`);
   d.exec(`INSERT INTO artifacts (work, name, bytes, created_at) SELECT id, 'report.pdf', 48213, ended_at FROM work WHERE id = ${run.features[1].work.id}`);
   d.close();
@@ -879,9 +882,12 @@ needs: trying(async ({ b, base, send, database }) => {
       await p.press("See what happened");
       await until("its page", () => p.run(`location.hash.endsWith("/objective/${silent.o}")`));
       check("See what happened opens its page", true);
-      await p.press("Start again");
+      await p.press("Rework");
+      await p.says("What should be different?");
+      check("Rework asks first, and starts nothing by itself", (await track(silent)).earlier.length === 0);
+      await p.press("Start");
       await until("a second time", async () => (await track(silent)).earlier.length === 1);
-      check("failed work can be started again right there", true);
+      check("with nothing to say, failed work begins anew", true);
     })(),
     (async () => {
       const work = await until("work", async () => (await track(asks))?.run?.leading[0]);
@@ -994,7 +1000,7 @@ installed: updating("1d465c7", async ({ b, base, data, old, fresh, send, evoker,
   const d = new DatabaseSync(`${data}/evoker.db`);
   d.exec("PRAGMA busy_timeout = 5000");
   const ids = await fill({ send, database: d, agent: null });
-  d.prepare("INSERT INTO remotes VALUES (1, 'https://github.com/acme/parley', 'main', 'PULL_REQUEST', NULL, NULL)").run();
+  d.prepare("INSERT INTO remotes (repository, url, branch, sends, fetched_at, error) VALUES (1, 'https://github.com/acme/parley', 'main', 'PULL_REQUEST', NULL, NULL)").run();
   writeFileSync(`${old}/evoker.json`, config);
   evoker("offer", old);
   await yes();

@@ -479,3 +479,92 @@ fn reviewers_are_told_what_else_to_look_at() {
         review.prompt
     );
 }
+
+#[tokio::test]
+async fn a_change_that_waits_shows_what_there_is_to_know() {
+    let here = Here::new();
+    let store = || here.host.api.store();
+    let id = store().add_repository(&ME, "core", "a", "x").unwrap();
+    let by = Caller::AddOn {
+        name: "notes".into(),
+        allowed: [Permission::RulesSet, Permission::WorkStart].into(),
+        program: true,
+    };
+    let rule = Rule {
+        of: "notes_Note".into(),
+        thing: 1,
+        limit_cents: None,
+        at_once: None,
+        before: Needs {
+            hold: true,
+            ..Needs::default()
+        },
+        look_at: None,
+    };
+    store().set_rule(&by, &rule).unwrap();
+    let work = here.change(id);
+    rusqlite::Connection::open(here.data.path().join("evoker.db"))
+        .unwrap()
+        .execute("UPDATE work SET about_type = 'notes_Note', about = 1", [])
+        .unwrap();
+    let turn = here.turn();
+    here.write(&turn, "a.txt", "one\ntwo\n").unwrap();
+    assert_eq!(store().approval(work).unwrap(), None, "it is not done");
+    here.end(&turn, "Made it");
+    let approval = store().approval(work).unwrap().unwrap();
+    assert_eq!(approval.changes, "1 file, with 2 lines added and 0 removed");
+    assert_eq!(approval.checked, "Nobody checked it");
+    assert!(approval.unchecked);
+    assert_eq!(approval.goes, "Into the newest version, in Evoker");
+
+    // The same check counts as it came out last.
+    let prove = |claim: &str, how: &str, held| {
+        store().prove(work, claim, how, held, "").unwrap();
+    };
+    prove("it adds up", "TESTS", Some(false));
+    let approval = store().approval(work).unwrap().unwrap();
+    assert_eq!(approval.checked, "Nobody checked it, 1 check failed");
+    prove("it adds up", "TESTS", Some(true));
+    prove("on a real phone", "NONE", None);
+    let approval = store().approval(work).unwrap().unwrap();
+    assert_eq!(
+        (approval.checked.as_str(), approval.unchecked),
+        ("Its tests pass, 1 thing was not checked", false)
+    );
+
+    let all = store().all_needs(&ME).unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(
+        (all[0].work, all[0].title.as_str(), all[0].text.as_str()),
+        (Some(work), "Change it", "Made it")
+    );
+    let query = "{ needs { id work { approval { checked } } question { id } } }";
+    let said = serde_json::to_value(here.host.api.ask(ME, query).await).unwrap();
+    assert_eq!(
+        said["data"]["needs"],
+        serde_json::json!([{ "id": format!("work-{work}"), "question": null,
+            "work": { "approval": { "checked": "Its tests pass, 1 thing was not checked" } } }])
+    );
+    store().release(&ME, work).unwrap();
+    assert_eq!(store().all_needs(&ME).unwrap(), []);
+    assert_eq!(store().approval(work).unwrap(), None);
+}
+
+#[test]
+fn a_repository_out_of_reach_waits_for_the_person_once_it_failed_again() {
+    let here = Here::new();
+    let store = || here.host.api.store();
+    let id = store()
+        .bring_in(&ME, "https://github.com/ann/trains", "main", "PUSH")
+        .unwrap();
+    let after = |error| {
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        store().looked_at(id, error).unwrap();
+        store().all_needs(&ME).unwrap().len()
+    };
+    assert_eq!(after(Some("no line")), 0, "once may be the line");
+    assert_eq!(after(Some("no line")), 1);
+    assert_eq!(after(Some("no line")), 1);
+    assert_eq!(after(None), 0);
+    assert_eq!(after(Some("no line")), 0);
+}

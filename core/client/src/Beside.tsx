@@ -5,7 +5,7 @@ import type { AddOn, Me } from "./api";
 import { useAsk } from "./api";
 import { Chat } from "./Chat";
 import { Frame } from "./Frame";
-import { useAsking } from "./Questions";
+import { useWaiting } from "./Questions";
 
 export function Beside({ me, addOn, page, path, from, back }: {
   me: Me; addOn: AddOn; page: AddOn["pages"][number]; path: string; from?: string; back: (to: string) => void;
@@ -15,16 +15,11 @@ export function Beside({ me, addOn, page, path, from, back }: {
     `{ threadAbout(about: { type: "${addOn.name}_${page.thread}", id: "${id ?? 0}" }) { id title } }`);
   const thread = data?.threadAbout;
   const [tab, setTab] = useState<"chat" | "page">("chat");
-  const { quiet } = useAsking();
+  const { quiet } = useWaiting();
   useEffect(() => {
     if (!thread) return;
-    const show = () => setTab("chat");
     quiet(true);
-    addEventListener("to-chat", show);
-    return () => {
-      quiet(false);
-      removeEventListener("to-chat", show);
-    };
+    return () => quiet(false);
   }, [thread?.id]);
   return (
     <div class={thread ? `beside on-${tab}` : "beside alone"}>

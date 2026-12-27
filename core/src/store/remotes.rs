@@ -126,16 +126,21 @@ impl Store {
     /// Notes that a repository was compared with the one elsewhere, and what went wrong.
     pub fn looked_at(&mut self, repository: i64, error: Option<&str>) -> Result<()> {
         self.write(|tx| {
-            let before: Option<String> = tx.query_row(
-                "SELECT error FROM remotes WHERE repository = ?",
+            // One that failed twice in a row waits for the person: once may be the line.
+            let (before, once): (Option<String>, bool) = tx.query_row(
+                "SELECT error, failing IS NOT NULL AND fetched_at <= failing FROM remotes
+                  WHERE repository = ?",
                 [repository],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )?;
             tx.execute(
-                &format!("UPDATE remotes SET fetched_at = {NOW}, error = ? WHERE repository = ?"),
+                &format!(
+                    "UPDATE remotes SET fetched_at = {NOW}, error = ?1,
+                            failing = iif(?1 IS NULL, NULL, coalesce(failing, {NOW})) WHERE repository = ?2"
+                ),
                 params![error, repository],
             )?;
-            if before.as_deref() != error {
+            if before.as_deref() != error || once {
                 // So that it shows. Nothing in it changed.
                 record(
                     tx,

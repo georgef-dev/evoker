@@ -10,6 +10,9 @@ export const types = {
   File: ["A file or picture somebody gave with a message.", "chat.read, or threads for those in your own threads"],
   Agent: ["Somebody with a name who uses a model.", "agents.read"],
   Question: ["Something that waits for a person.", "work.read"],
+  Need: ["Something on Evoker’s list of what waits for the person: a question, a change that waits for a yes, a repository that cannot be reached, or what an add-on put there.", "work.read"],
+  Approval: ["What there is to know about a change that waits for the person’s yes, in words to show beside the button.", "work.read"],
+  NeedInput: ["One thing that waits in your add-on, as setNeeds takes it.", null],
   Proof: ["What is claimed about work, how it was checked, and whether it held. “Not checked” is a result too.", "work.read"],
   FormalModel: ["A small description of a rule, which Evoker checked in every order in which things can happen. See the guide for agents, docs/models.md.", "repositories.read"],
   Artifact: ["A file that a piece of work hands back, such as a report or a screenshot.", "work.read"],
@@ -35,6 +38,7 @@ export const fields = {
     createdAt: "", startedAt: "", endedAt: "", link: "Its pull request, if it has one.",
     reviews: "The work this one reviews, if it is a review.", continues: "Earlier work this carries on, done by the same agent.",
     thread: "The thread it belongs to.", says: "Whether its answer is said in that thread.",
+    approval: "What there is to know before the person says yes. Empty when it does not wait for that.",
     waitsFor: "While HELD: REVIEW, or RELEASE by the add-on whose rule holds it.",
   },
   Repository: {
@@ -60,6 +64,18 @@ export const fields = {
     id: "", work: "The work that asks.", by: "Who asks.", text: "", choices: "Answers to pick from.",
     needsYes: "Whether something happens on a yes, such as installing. Only a person can give it, on Evoker’s own screens.",
     answer: "Empty while it waits.", createdAt: "", answeredAt: "When the person did.", thread: "The thread it is asked in.",
+  },
+  Need: {
+    id: "For evoker.openNeeds. It holds as long as the thing waits.", title: "What it is about.", text: "What the person should know. In Markdown, when it is a question or what an agent said.", since: "Since when it waits.",
+    question: "Set when it is a question.", work: "Set when it is a change that waits for a yes.", repository: "Set when it is a repository.",
+    addOn: "The add-on that put it there.", page: "Where it can be settled.", does: "The words on the button that leads there.",
+  },
+  Approval: {
+    changes: "How much is different.", checked: "What was checked, and by whom.", unchecked: "Whether no check passed, or one did not hold.", goes: "Where it goes on a yes.",
+  },
+  NeedInput: {
+    key: "Your name for it. The same key stays the same line.", title: "What it is about, in at most 80 letters.", text: "What the person should know, in at most 600.",
+    page: "The path of the page of yours where they can settle it.", does: "The words on the button that leads there.", tell: "Whether a new one is told to their devices.",
   },
   Proof: { id: "", work: "", claim: "What is said to be so.", how: "How it was checked.", held: "Whether it held. Empty when it was not checked.", evidence: "What was run or read, and what came out.", createdAt: "" },
   FormalModel: {
@@ -103,6 +119,7 @@ export const reads = {
 
 /** Reads that are not of a thing by its id, nor of a page. */
 export const others = {
+  needs: ["Need", "Gives everything that waits for the person, the newest first, at most 200.", "It is the list behind the mark at the top of every page."],
   threadAbout: ["Thread", "Finds the thread about one of your things.", "Empty when it has none, or it was closed."],
   owners: ["Owner", "Lists under whom a repository can be made on GitHub: the person’s own account first, then their organisations.", "Empty when the person did not sign in to GitHub, which they do in Evoker’s Settings. An organisation can be missing when their sign-in may not list it."],
 };
@@ -159,6 +176,9 @@ export const changes = {
 }`],
   closeThread: ["Closes a thread. What was said in it is kept, and opening it again brings it back.", "threads", `mutation { closeThread(id: 4) }`],
   tellWork: ["Tells the agent of work something more. It hears it between two steps, or when it goes on, and keeps what it has done.", "work.steer, or nothing for work you started", `mutation { tellWork(id: 14, text: "In minutes, not in hours") { state } }`],
+  setNeeds: ["Says all that waits for the person in your add-on, in place of what you said before. An empty list clears it. Gives whether that changed anything.", "notify", `mutation {
+  setNeeds(needs: [{ key: "bill-3", title: "The bill of May", text: "It is due on Friday.", page: "/bill/3", does: "Pay it" }])
+}`],
   notify: ["Tells the devices the person chose, while Evoker is not open in front of them. Gives false when none takes it.", "notify", `mutation { notify(title: "Rain at five", text: "Take a coat", open: "/today") }`],
 };
 
@@ -167,7 +187,7 @@ export const permissions = {
   "work.start": "Start work that may READ, or also CHANGE", "work.steer": "Stop work you did not start",
   "repositories.read": "See the repositories", "repositories.make": "Make new private repositories on the person’s GitHub, under the owner they chose",
   "agents.read": "See the agents, and choose who does your work",
-  "rules.set": "Set rules for work about your things", notify: "Send notifications", network: "Reach the sites you name, from your program",
+  "rules.set": "Set rules for work about your things", notify: "Put what waits for the person on Evoker’s list, and send notifications", network: "Reach the sites you name, from your program",
   replace: "Stand in for one of Evoker’s own screens", "<add-on>.read": "Read what another add-on stores",
 };
 
@@ -175,6 +195,7 @@ export const events = {
   "message.said": "Somebody said something in the chat, or in a thread.", "thread.changed": "A thread was opened, changed or closed.", "work.told": "Its agent is told something more.", "work.waiting": "Work was made, or waits again.", "work.started": "An agent began.",
   "work.asking": "It asks the person something.", "work.held": "Its change waits to go in.", "work.done": "It is done.", "work.failed": "It could not be done.",
   "work.stopped": "Somebody stopped it.", "question.asked": "Something waits for the person.", "question.answered": "The person answered.",
+  "need.added": "An add-on put something on the list of what waits.", "need.changed": "What it says there is different.", "need.gone": "It waits no more.",
   "repository.changed": "Something new went in.", "model.checked": "A formal model was found, or its check began or ended.", "agent.changed": "An agent was added or changed.", "row.changed": "One of your own things changed.",
 };
 
@@ -196,6 +217,7 @@ export const args = {
   openThread: { input: "What it is about, and who answers." },
   closeThread: { id: "One of yours." },
   tellWork: { id: "Work that is not done.", text: "What to take in. It goes before what was asked, where the two differ." },
+  setNeeds: { needs: "All of it, at most 50." },
   notify: { title: "The first line.", text: "More, if there is more.", open: "The path of one of your pages." },
 };
 

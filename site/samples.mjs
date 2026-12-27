@@ -33,10 +33,10 @@ export const asks = {
 };
 
 /** What the reads give that are not of things. */
-export const others = { owners: [{ name: "ann", own: true }, { name: "a-company", own: false }], threadAbout: { id: "4", title: "Ferns" } };
+export const others = { needs: [{ id: "question-5", title: "Which ferns grow in the shade?" }, { id: "need-2", title: "The bill of May" }], owners: [{ name: "ann", own: true }, { name: "a-company", own: false }], threadAbout: { id: "4", title: "Ferns" } };
 
 /** What the examples of changing give: the work as it then is, or a plain value. */
 export const results = {
   startWork: { id: "15", state: "WAITING", limitCents: 2500 }, stopWork: { state: "STOPPED" }, release: { state: "DONE" }, sendBack: { state: "WAITING" }, openThread: { id: "4" }, closeThread: true, tellWork: { state: "WORKING" },
-  newRepository: "3", putOnGithub: true, say: "32", setRule: true, wakeAt: true, notify: true,
+  newRepository: "3", putOnGithub: true, say: "32", setRule: true, wakeAt: true, notify: true, setNeeds: true,
 };

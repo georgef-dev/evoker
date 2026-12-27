@@ -154,6 +154,7 @@ chat: async ({ project, objective, over, until, check, send, track }) => {
   const say = (words, thread = null) => send(`mutation { say(text: "${words}", files: [], thread: ${thread}) }`, false);
   const last = async (of) => { const it = await until("an answer", async () => { const c = await chat(of); return !c.answering && c; }); return it.messages.nodes[0]; };
   await over(o);
+  await until("its last words", async () => (await chat(o)).messages.nodes[0].text === "Checked."); // It says it is met a little before.
   const one = await chat(o);
   check("an objective has a chat, on its page, by the name its lead gave it", one.title === "The little hut" && one.page === `/add-on/projects/objective/${o}`);
   const said = one.messages.nodes.toReversed();
@@ -198,6 +199,31 @@ together: async ({ project, objective, send, check, wait }) => {
   await wait(3000);
   const there = await Promise.all(made.map((o) => send(`{ it: projects_objective(id: ${o}) { id } }`).then((d) => d.it).catch(() => null)));
   check("an objective made right after its project stays", there.every(Boolean), `${there.filter((x) => !x).length} of ${made.length} are gone`);
+},
+
+stop: async ({ project, objective, track, over, until, check, send, wait }) => {
+  const p = await project("Stopping", 1);
+  const o = await objective(p, "Build with 2 features", 2000);
+  const press = (why) => send(`mutation { projects_putStart(input: { objective: ${o}, why: "${why}" }) { id } }`);
+  const waiting = async () => (await send("{ needs { title page does addOn } }")).needs;
+  await until("work runs", async () => (await track(o))?.run?.leading.some((w) => w.state === "WORKING"));
+  await press("stop");
+  const t = await over(o);
+  check("a stop ends the run and what runs in it", t.run.state === "stopped" && [...t.run.leading, ...t.run.features.map((f) => f.work)].every((w) => !w || !["WAITING", "WORKING", "ASKING"].includes(w.state)), JSON.stringify(t.run));
+  await wait(2500);
+  check("and nothing starts again by itself", (await track(o)).run.state === "stopped" && (await track(o)).run.leading.length === t.run.leading.length);
+  check("what the person stopped does not wait for them", !(await waiting()).length, JSON.stringify(await waiting()));
+  await send(`mutation { projects_putAddition(input: { objective: ${o}, text: "Go on with it", at: "${new Date().toISOString()}", by: "person" }) { id } }`);
+  await until("it goes on", async () => (await track(o)).run.leading.length > t.run.leading.length);
+  const met = await over(o);
+  check("what they say then goes on with the same run", met.run.state === "met" && !met.earlier.length, JSON.stringify(met.run));
+
+  const mute = await objective(p, "Stay silent", 1000);
+  await over(mute);
+  const need = await until("it is on the list", async () => (await waiting()).find((n) => n.page.endsWith(`/objective/${mute}`)));
+  check("what failed is on Evoker's list of what waits", need.does === "See what happened" && need.addOn === "projects", JSON.stringify(need));
+  await send(`mutation { projects_putObjective(id: ${mute}, input: { project: ${p}, text: "Stay silent", limitCents: 1000, starts: "once", removed: true }) { id } }`);
+  check("and leaves it with its objective", await until("the list is empty", async () => !(await waiting()).length));
 },
 
 pause: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, worst, wait }) => {

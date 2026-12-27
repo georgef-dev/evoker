@@ -1,6 +1,7 @@
 // Who works for the person: how each of them is set up, what it does now, and the connectors whose
 // models they use.
 import { useState } from "preact/hooks";
+import { AddAgent } from "./AddAgent";
 import { changed, type Connector, type Me, own, useAsk, useConnectors } from "./api";
 import { Bar } from "./Bar";
 import { ConnectorList, ModelField } from "./Connectors";
@@ -31,7 +32,7 @@ export function Agents({ me, renew, at }: { me: Me; renew: () => Promise<void>; 
     <main class="page">
       <Bar me={me} at={at} />
       <div class="title"><h1>Agents</h1>{!adding && <button type="button" class="button" onClick={() => setAdding(true)}>Add an agent</button>}</div>
-      {adding && connectors && <AddAgent connectors={connectors.all} done={() => setAdding(false)} />}
+      {adding && connectors && <AddAgent connectors={connectors.all} done={() => setAdding(false)} cancel={() => setAdding(false)} />}
       <div class="agents">
         {connectors && agents.filter((agent) => !agent.retired).sort((a, b) => Number(b.leads) - Number(a.leads)).map((agent) => (
           <AgentPanel key={agent.id} agent={agent} connectors={connectors.all} doing={data!.allWork.nodes.filter((work) => work.state === "WORKING" && work.agent?.id === agent.id).map(({ title }) => title)} />
@@ -100,22 +101,5 @@ function AgentPanel({ agent, connectors, doing }: { agent: Agent; connectors: Co
         </>}
       </div>
     </section>
-  );
-}
-
-function AddAgent({ connectors, done }: { connectors: Connector[]; done: () => void }) {
-  const [agent, setAgent] = useState({ name: "", connector: connectors.find(({ problem }) => !problem)?.id ?? connectors[0]?.id ?? 0, model: "" });
-  return (
-    <Group title="A new agent">
-      <Row title="Connector" about="What offers its model. Add others below."><select aria-label="Connector" value={agent.connector} onChange={(event) => setAgent({ ...agent, connector: Number(event.currentTarget.value), model: "" })}>
-        {connectors.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-      </select></Row>
-      <Row title="Model"><ModelField connector={agent.connector} at={agent.model} choose={(model) => setAgent({ ...agent, model })} /></Row>
-      <Row title="Name" about="The lead knows it by this."><input aria-label="Name" value={agent.name} placeholder={agent.model || "Anything"} onInput={(event) => setAgent({ ...agent, name: event.currentTarget.value })} /></Row>
-      <div class="panel-foot">
-        <button type="button" class="button" onClick={done}>Cancel</button>
-        <Do solid what={() => own({ do: "addAgent", ...agent, name: (agent.name || agent.model).slice(0, 40), effort: null, atOnce: 2 }).then(() => { changed(); done(); })}>Add</Do>
-      </div>
-    </Group>
   );
 }

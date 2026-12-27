@@ -1,0 +1,10 @@
+{
+  "name": "needs",
+  "title": "Needs you",
+  "version": "0.1.0",
+  "api": 0,
+  "cards": [{ "name": "needs", "title": "Needs you", "page": "needs.html", "size": [6, 14] }],
+  "wants": [
+    { "permission": "work.read", "why": "To show what waits for you: questions, changes, and what your other add-ons say" }
+  ]
+}

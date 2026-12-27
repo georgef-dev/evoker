@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { type AddOn, addFile, askAs, onChange } from "./api";
 import { appAt } from "./App";
+import { useWaiting } from "./Questions";
 import { worn } from "./themes";
 import { openInstead } from "./trail";
 
@@ -49,6 +50,7 @@ export function Frame({ addOn, file, title, path = "/", within, place, broke, fr
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [leaving, setLeaving] = useState<URL>();
+  const { show } = useWaiting();
   const [source] = useState(() => `${addOn.base}${file}#${encodeURIComponent(JSON.stringify({ in: within, path, from, theme: worn() }))}`);
   useEffect(() => {
     const tell = (what: object) => frame.current?.contentWindow?.postMessage(what, "*");
@@ -83,6 +85,7 @@ export function Frame({ addOn, file, title, path = "/", within, place, broke, fr
         const [work, thread] = [data.openApp.work, data.openApp.thread].map((id) => (/^\d+$/.test(id) ? String(id) : null));
         location.hash = appAt(data.openApp.repository, work, thread);
       }
+      if (typeof data.openNeeds === "string") show(data.openNeeds || undefined);
       if (/^\d+$/.test(data.openArtifact)) window.open(`/artifacts/${data.openArtifact}`, "_blank", "noopener");
       if (!data.ask) return;
       const { query, variables } = data.ask;

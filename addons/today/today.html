@@ -45,18 +45,22 @@
       // The first sentence of an answer, without Markdown.
       const first = (text) => (text ?? "").replace(/[*`#]/g, "").trim().split("\n")[0].slice(0, 180);
 
-      function show({ messages, allWork, repositories, agents }) {
+      // Since 0.1.6 Evoker has one list of all that waits, and not only of questions.
+      const LIST = typeof evoker.openNeeds === "function";
+      function show({ messages, allWork, repositories, agents, needs }) {
         wrong();
         const all = allWork.nodes.filter(({ partOf }) => !partOf);
         const open = all.filter(({ state }) => OPEN.includes(state));
-        const asks = open.filter(({ state }) => state === "ASKING").length;
+        const asking = open.filter(({ state }) => state === "ASKING").length;
+        const asks = LIST ? needs.length : asking;
         const done = all.filter(({ state, endedAt }) => !OPEN.includes(state) && recent(endedAt));
         const week = agents.nodes.reduce((sum, { spentWeekCents }) => sum + spentWeekCents, 0);
         get("line").textContent = [
-          asks ? `${some(asks, "thing waits", "things wait")} for your word.` : "",
-          open.length - asks ? `${some(open.length - asks, "thing goes on by itself", "things go on by themselves")}.` : asks ? "" : "Nothing goes on now.",
+          asks && !LIST ? `${some(asks, "thing waits", "things wait")} for your word.` : "",
+          open.length - asking ? `${some(open.length - asking, "thing goes on by itself", "things go on by themselves")}.` : asks ? "" : "Nothing goes on now.",
           `${money(week)} this week.`,
         ].filter(Boolean).join(" ");
+        if (LIST && asks) get("line").prepend(el("button", { type: "button", className: "text-control", textContent: `${some(asks, "thing waits", "things wait")} for you`, onclick: () => evoker.openNeeds() }), ". ");
         const [answer, asked] = [messages.nodes[0], messages.nodes.find(({ by }) => by.startsWith("person:"))];
         get("talk").hidden = !answer;
         if (answer) {
@@ -88,7 +92,7 @@
       });
       evoker.live(`{ messages(first: 20) { nodes { id by text } }
         allWork(first: 60) { nodes { id title state answer spentCents startedAt endedAt agent { name } partOf { id } } }
-        repositories(first: 6) { nodes { id name about createdAt } } agents(first: 50) { nodes { id spentWeekCents } } }`, {}, show, wrong);
+        repositories(first: 6) { nodes { id name about createdAt } } agents(first: 50) { nodes { id spentWeekCents } } ${LIST ? "needs { id }" : ""} }`, {}, show, wrong);
     </script>
   </body>
 </html>

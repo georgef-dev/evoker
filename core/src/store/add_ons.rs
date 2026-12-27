@@ -326,6 +326,7 @@ impl Store {
                 "DELETE FROM timers WHERE add_on = ?",
                 "DELETE FROM rules WHERE add_on = ?",
                 "DELETE FROM keys WHERE add_on = ?",
+                "DELETE FROM needs WHERE add_on = ?",
             ] {
                 tx.execute(sql, [name])?;
             }

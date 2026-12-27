@@ -2,6 +2,7 @@
 // ask in its name.
 import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { FirstAgent } from "./AddAgent";
 import { ask, changed, type Me, useAsk } from "./api";
 import { Files, type Given, Going, Made, useFiles } from "./Files";
 import { Markdown } from "./Markdown";
@@ -20,6 +21,8 @@ interface Asked { id: string; text: string; answer: string | null; answeredAt: s
 type Done = Work & { says: boolean; endedAt: string | null };
 interface Said { messages: { nodes: Message[] }; allWork?: { nodes: Work[] };
   thread?: { answering: boolean; messages: { nodes: Message[] }; work: { nodes: Done[] }; questions: { nodes: Asked[] } } | null }
+/** What somebody new could ask, in a chat with nothing in it. */
+const EXAMPLES = ["Make a shopping list I can use on my phone", "Make a page that counts down to a day I choose", "What can you do for me?"];
 const MESSAGE = "nodes { id by text createdAt fromChat did files(first: 10) { nodes { id name } } } next";
 
 /** What the person and a lead say to each other: with Evoker's own lead, or, in a thread, about one thing. */
@@ -106,6 +109,7 @@ export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: s
   useEffect(() => sessionStorage.setItem(draft, text), [text]);
   const { files, add, drop, put, busy } = useFiles();
   const chooser = useRef<HTMLInputElement>(null);
+  const writing = useRef<HTMLTextAreaElement>(null);
   const [over, setOver] = useState(false);
   const ready = !busy && files.every(({ why }) => !why) && (!!text.trim() || !!files.length);
   const say = async () => {
@@ -152,7 +156,7 @@ export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: s
         <button type="button" class="icon" aria-label="Add files or pictures" title="Add files or pictures" onClick={() => chooser.current!.click()}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5 12.4 19a4.8 4.8 0 0 1-6.8-6.8L13.4 4.4a3.2 3.2 0 0 1 4.5 4.5l-7.7 7.7a1.6 1.6 0 0 1-2.3-2.3l7-7" /></svg>
         </button>
-        <textarea rows={1} value={text} placeholder={thread ? "Talk to the lead" : "Say what you want"} onPaste={(event) => {
+        <textarea ref={writing} rows={1} value={text} placeholder={thread ? "Talk to the lead" : "Say what you want"} onPaste={(event) => {
           if (!event.clipboardData?.files.length) return;
           event.preventDefault();
           add(event.clipboardData.files);
@@ -186,10 +190,13 @@ export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: s
       <div class="chat-view">
         <div class="chat-list" ref={list} tabIndex={0} role="log" aria-label={about ? `Chat about ${about}` : "Chat"} onScroll={look}>
           <div>
-          {agents?.agents.nodes.length === 0 ? (
-            <div class="need-box"><p>Nobody works for you yet. Add an agent, and then say what you want made.</p>
-              <div class="buttons"><a class="button solid" href="#/agents">Choose who works</a></div></div>
-          ) : data && !messages.length && !thread && <p class="lede">Say what you want made. An app, a change to something you have, or just a question.</p>}
+          {agents?.agents.nodes.length === 0 ? <FirstAgent /> : agents && data && !messages.length && !thread && (
+            <div class="examples"><p class="lede">Say what you want made. An app, a change to something you have, or just a question.</p>
+              <div class="buttons">{EXAMPLES.map((one) => <button key={one} type="button" class="button" onClick={() => {
+                setText(one);
+                writing.current!.focus();
+              }}>{one}</button>)}</div></div>
+          )}
             {!first && earliest}
             {first ? [...now].reverse() : null}
             {(first ? [...lines].reverse() : lines).map(({ key, show }) => <Fragment key={key}>{show}</Fragment>)}

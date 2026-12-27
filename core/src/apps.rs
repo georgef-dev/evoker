@@ -162,6 +162,8 @@ pub enum State {
 pub struct App {
     pub key: Key,
     pub commit: String,
+    /// When that version was made, in seconds.
+    made: i64,
     pub how: How,
     /// Where the app itself listens, on this computer only.
     pub port: u16,
@@ -391,6 +393,7 @@ pub fn open(host: &Arc<Host>, key: Key) -> Result<Option<Arc<App>>> {
     let at = place(&host.data, key);
     let app = Arc::new(App {
         key,
+        made: crate::git::made(&host.data, key.0, &commit)?,
         commit,
         how,
         port,
@@ -708,6 +711,7 @@ pub fn about(host: &Host, key: Key) -> Result<Value> {
         "said": app.as_ref().filter(|_| state == "broke").map(|app| app.said()),
         "door": app.as_ref().filter(|_| state == "up").and_then(|app| app.door),
         "commit": app.as_ref().map(|app| &app.commit),
+        "made": app.as_ref().map(|app| app.made),
         "newer": app.as_ref().is_some_and(|app| commit.as_ref().is_ok_and(|now| *now != app.commit)),
         "name": host.api.store().repository_name(key.0)?.0,
         "work": work,

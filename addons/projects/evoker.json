@@ -1,7 +1,7 @@
 {
   "name": "projects",
   "title": "Projects",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "api": 0,
   "stores": {
     "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!", "reviewer": "Agent", "unreviewed": "Boolean", "showFirst": "Boolean" },
@@ -79,7 +79,9 @@
       "problem": "String",
       "leading": "[Work!]!",
       "features": "[Feature!]!",
-      "beforeCents": "Int!"
+      "beforeCents": "Int!",
+      "settled": "Boolean",
+      "stop": "Int"
     },
     "Track": {
       "objective": "Objective",
@@ -179,6 +181,7 @@
     "wakesOn": ["row.changed", "work.done", "work.failed", "work.stopped", "repository.changed", "agent.changed"]
   },
   "wants": [
+    { "permission": "notify", "why": "To put what waits for you on Evoker's list, such as money that is used up, and tell your devices when it is new" },
     { "permission": "threads", "why": "So that each objective has a chat of its own, where you steer it and its lead answers" },
     { "permission": "work.start", "may": "CHANGE", "limitCents": 1000, "why": "To let the lead plan and agents do the features. You set the limit for each objective" },
     { "permission": "work.read", "why": "So that pictures made outside of a project, such as from the chat, can be the look you approved" },

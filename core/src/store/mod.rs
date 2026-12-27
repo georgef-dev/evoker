@@ -6,6 +6,7 @@ mod connectors;
 mod files;
 mod formal;
 mod held;
+mod needs;
 mod notify;
 mod remotes;
 mod settings;
@@ -19,6 +20,7 @@ pub use add_ons::{Installed, Rule};
 pub use files::Given;
 pub use formal::ToCheck;
 pub use held::{Held, Needs, SEND_AGAIN, own_line};
+pub use needs::{Approval, Need, Put};
 pub use notify::{Note, Push};
 pub use remotes::Remote;
 pub use settings::Waits;
@@ -42,7 +44,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 14] = [
+const MIGRATIONS: [&str; 15] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -57,6 +59,7 @@ const MIGRATIONS: [&str; 14] = [
     include_str!("../signing.sql"),
     include_str!("../going_on.sql"),
     include_str!("../threads.sql"),
+    include_str!("../needs.sql"),
 ];
 
 pub struct Store {

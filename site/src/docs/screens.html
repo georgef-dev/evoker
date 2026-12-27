@@ -35,6 +35,9 @@ const id = evoker.path.split("/")[2]; // "12", on that page</pre>
 <h2 id="open-app">evoker.openApp</h2>
 <p><code>evoker.openApp({ repository, work, thread })</code> starts what is built in a repository and shows it. With <code>work</code> it is the change of that work, which is not in yet, on a copy of the person’s data. With <code>thread</code>, what they point at goes to that chat. How a repository says how it starts is in <a href="opening.html">Opening what was built</a>.</p>
 <p>Evoker has it from version 0.1.5, so look whether it is there: <code>typeof evoker.openApp === "function"</code>.</p>
+<h2 id="open-needs">evoker.openNeeds</h2>
+<p><code>evoker.openNeeds(id)</code> opens Evoker’s list of what waits for the person, at one of its <a href="queries/needs.html"><code>needs</code></a> if you give its id. They answer and say yes there. An add-on puts its own things in the list with <a href="mutations/setNeeds.html"><code>setNeeds</code></a>.</p>
+<p>Evoker has it from version 0.1.6, so look whether it is there.</p>
 <h2 id="back">evoker.back and evoker.from</h2>
 <pre data-lang="js" data-title="Example">button.textContent = evoker.from ?? "Projects"; // what the page is called that the person came from
 button.onclick = () =&gt; evoker.back("/");         // goes there</pre>

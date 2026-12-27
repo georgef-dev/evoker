@@ -36,6 +36,8 @@
   <p id="wrong" class="wrong" role="alert" hidden></p>
   <script>
     const DAYS = 7;
+    // Since 0.1.6 Evoker has one list of all that waits, and not only of questions.
+    const LIST = typeof evoker.openNeeds === "function";
     const make = (tag, className, ...inside) => {
       const node = document.createElement(tag);
       if (className) node.className = className;
@@ -72,7 +74,7 @@
       const running = work.filter(({ state }) => state === "WORKING");
       const waiting = work.filter(({ state }) => state === "WAITING").length;
       const names = [...new Set(running.map(({ agent }) => agent?.name).filter(Boolean))];
-      const asks = data.questions.nodes.filter(({ answer }) => answer === null).length;
+      const asks = LIST ? data.needs.length : data.questions.nodes.filter(({ answer }) => answer === null).length;
       const days = Array(DAYS).fill(0);
       for (const { state, endedAt } of work) if (state === "DONE" && ago(endedAt) < DAYS) days[DAYS - 1 - ago(endedAt)] += 1;
       const finished = days.reduce((sum, n) => sum + n, 0);
@@ -80,13 +82,13 @@
       const spent = agents.reduce((sum, { spentWeekCents }) => sum + spentWeekCents, 0);
       document.querySelector("#figures").replaceChildren(
         figure(String(running.length), running.length === 1 ? "thing being done" : "things being done", { dot: running.length ? "live" : null, more: names.join(", ") || (waiting ? `${waiting} waiting` : "Nobody works now") }),
-        figure(String(asks), "for you to answer", { need: asks > 0, more: asks ? "Waits for your word" : "Nothing waits for you" }),
+        figure(String(asks), LIST ? "for you" : "for you to answer", { need: asks > 0, more: asks ? "Waits for your word" : "Nothing waits for you" }),
         figure(String(finished), `finished in ${DAYS} days${today ? `, ${today} today` : ""}`, { more: finished ? bars(days) : "Nothing yet" }),
         figure(money(spent), `spent in ${DAYS} days`),
       );
     };
     evoker.live(`{ allWork(first: 100) { nodes { id state endedAt agent { name } } } agents(first: 50) { nodes { id spentWeekCents } }
-      questions(first: 50) { nodes { id answer } } }`, {}, show, (error) => {
+      ${LIST ? "needs { id }" : "questions(first: 50) { nodes { id answer } }"} }`, {}, show, (error) => {
       const wrong = document.querySelector("#wrong");
       wrong.textContent = error.message;
       wrong.hidden = false;

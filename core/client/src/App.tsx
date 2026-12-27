@@ -2,12 +2,15 @@
 // is wrong by pointing at it.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { addFile, ask, changed, type Me, onChange, own } from "./api";
+import { Approve } from "./Approve";
 import { Do } from "./parts";
 import { cameFrom, leave } from "./trail";
 
 interface Status {
   state: "preparing" | "up" | "broke" | "closed" | "unknown" | "gone";
   words: string | null; said: string | null; door: number | null; newer: boolean; name: string;
+  /** The version that is open, and when it was made, in seconds. */
+  commit: string | null; made: number | null;
   wants: boolean; may: boolean | null;
   work: { title: string; open: boolean; held: boolean; waits: boolean } | null;
 }
@@ -28,6 +31,13 @@ const read = async (repository: number, work: number | null): Promise<Status> =>
   return said;
 };
 
+/** When a version was made: the time today, and the day as well before that. */
+const since = (seconds: number) => {
+  const at = new Date(seconds * 1000);
+  const time = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return at.toDateString() === new Date().toDateString() ? time : `${at.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
+};
+
 /** What was pointed at, for an agent that did not see it. */
 const inWords = (text: string, what?: Pointed) => (what
   ? `${text}\n\n(Pointed at in the running app, on the page ${what.path}, on a screen of ${what.screen}: \`${what.way.replaceAll("`", "")}\`${what.text ? `, which says “${what.text}”` : ""}.)`
@@ -38,7 +48,7 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
   const [now, setNow] = useState<Status>();
   const [wrong, setWrong] = useState<string>();
   const [reaches, setReaches] = useState<boolean>();
-  const [saying, setSaying] = useState<"point" | "change">();
+  const [saying, setSaying] = useState(false);
   const [pointed, setPointed] = useState<Pointed>();
   const [picture, setPicture] = useState<Blob | null>();
   const [text, setText] = useState("");
@@ -111,17 +121,17 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
   }, [door]);
   const stop = () => {
     tell("stop");
-    setSaying(undefined);
+    setSaying(false);
     setPointed(undefined);
     setPicture(undefined);
   };
-  const point = (how: "point" | "change") => {
+  const point = () => {
     setDone(undefined);
-    setSaying(how);
+    setSaying(true);
     tell("point");
   };
   const send = async () => {
-    if (!text.trim()) throw new Error("Say what is wrong, in a few words.");
+    if (!text.trim()) throw new Error("Say what should be different, in a few words.");
     const files = picture ? [await addFile(new File([picture], "pointed-at.jpg", { type: "image/jpeg" }), "pointed-at.jpg")] : [];
     const words = inWords(text.trim(), pointed);
     if (work) await own({ do: "notLikeThis", work, text: words, files: files.map(Number) });
@@ -149,13 +159,17 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={way === "back" ? "M14.500 5.500 8 12l6.500 6.500" : "M9.500 5.500 16 12l-6.500 6.500"} /></svg>
           </button>
         ))}
-        <div class="app-name"><h1>{now.name}</h1>{work && <span class="meta">Trying: {now.work?.title}</span>}</div>
+        <div class="app-name"><h1>{now.name}</h1>{work ? <span class="meta">Trying: {now.work?.title}</span>
+          : up && now.made && <span class="meta">{now.newer ? "From" : "Newest ·"} {since(now.made)}</span>}</div>
         {up && reaches && (saying ? <button type="button" class="button" onClick={stop}>Done</button> : (
           <>
             <a class="icon" href={`${door}/.evoker/enter`} target="_blank" rel="noopener" title="Open it in a tab of its own" aria-label="Open it in a tab of its own">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5h6v6M19 5l-9 9M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" /></svg>
             </a>
-            <button type="button" class="button" onClick={() => point("point")}>Point</button>
+            <button type="button" class="button feedback" onClick={point} aria-label="Feedback">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6l-4.500 3.500V16H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8.500 9h7M8.500 12h4" /></svg>
+              <span>Feedback</span>
+            </button>
           </>
         ))}
         <button type="button" class="icon" title="Close" aria-label={`Close it, back to ${cameFrom(me) ?? "Evoker"}`} onClick={close}>
@@ -164,7 +178,7 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
       </header>
       {now.newer && up && <div class="app-note"><span>There is a newer version.</span><button type="button" class="text-control" onClick={() => void open().then(() => setTurn((n) => n + 1))}>Open that one</button></div>}
       {done && <div class="app-note" role="status"><span>{done}</span><button type="button" class="text-control" onClick={() => setDone(undefined)}>Good</button></div>}
-      {up && reaches ? <iframe key={`${door}${turn}`} ref={frame} class="app-frame" title={now.name} src={`${door}/.evoker/enter`} allow="clipboard-write; fullscreen; microphone; camera; geolocation; publickey-credentials-get; publickey-credentials-create"
+      {up && reaches ? <iframe key={`${door} ${now.commit} ${turn}`} ref={frame} class="app-frame" title={now.name} src={`${door}/.evoker/enter`} allow="clipboard-write; fullscreen; microphone; camera; geolocation; publickey-credentials-get; publickey-credentials-create"
         sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads" onLoad={() => {
           setMoves(undefined);
           tell("where");
@@ -173,19 +187,15 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
         : <div class="app-wait"><Waiting me={me} now={now} {...which} wrong={wrong} reaches={up ? reaches : undefined} open={open} look={look} /></div>}
       {saying && (
         <form class="app-say" onSubmit={(event) => event.preventDefault()}>
-          <p class="meta" role="status">{pointed ? `${pointed.text ? `“${pointed.text.slice(0, 60)}”` : "Something without words"} · ${picture ? "with a picture" : picture === null ? "without a picture" : "taking a picture…"}` : "Press what you mean in the app. You can also just write."}</p>
+          <p class="meta" role="status">{pointed ? `${pointed.text ? `“${pointed.text.slice(0, 60)}”` : "Something without words"} · ${picture ? "with a picture" : picture === null ? "without a picture" : "taking a picture…"}` : "Press what you mean in the app, or just write."}</p>
           <div class="app-say-line">
             <textarea rows={2} aria-label="What should be different" placeholder="What should be different?" value={text} onInput={(event) => setText(event.currentTarget.value)} />
             <Do solid what={send}>Send</Do>
           </div>
         </form>
       )}
-      {!saying && work && now.work?.held && up && (
-        <div class="app-end">
-          {!now.work.waits && <p class="meta">It goes in by itself when its check is done.</p>}
-          <button type="button" class="button" onClick={() => point("change")}>Not like this</button>
-          {now.work.waits && <Do solid what={() => ask(`mutation { release(id: ${work}) { id } }`).then(() => { changed(); close(); })}>Put it in</Do>}
-        </div>
+      {!saying && work && now.work?.held && (
+        <div class="app-end">{now.work.waits ? <Approve work={work} tried done={close} /> : <p class="meta">It goes in by itself when its check is done.</p>}</div>
       )}
     </main>
   );

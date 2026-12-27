@@ -15,7 +15,7 @@ use async_graphql::futures_util::Stream;
 use async_graphql::{Request, Response};
 
 use crate::add_on::Manifest;
-use crate::caller::Caller;
+use crate::caller::{Caller, Permission};
 use crate::error::{Error, Result, refused};
 use crate::owners::Owner;
 use crate::shape::{self, ENUMS, Shape, THING, TypeOf};
@@ -72,6 +72,9 @@ impl Core {
     fn may_see(&self, caller: &Caller, event: &crate::store::Event) -> bool {
         if event.of == "AddOn" {
             return matches!(caller, Caller::Person(_));
+        }
+        if event.of == "Need" {
+            return caller.may(&Permission::WorkRead);
         }
         self.shape(&event.of).is_ok_and(|shape| {
             caller.may(&shape.need)
@@ -237,9 +240,11 @@ fn build(store: &Arc<Mutex<Store>>, reach: &Reach, add_ons: &[Manifest]) -> Resu
     }
     for shape in core.shapes.values() {
         thing = thing.possible_type(&shape.name);
-        builder = builder
-            .register(read::object(&core, shape)?)
-            .register(read::page_object(shape));
+        let mut object = read::object(&core, shape)?;
+        if shape.name == "Work" {
+            object = object.field(read::approval(&core));
+        }
+        builder = builder.register(object).register(read::page_object(shape));
         query = read::roots(query, &core, shape);
         if shape.add_on.is_some() {
             builder = builder.register(write::input(shape)?);
@@ -252,11 +257,14 @@ fn build(store: &Arc<Mutex<Store>>, reach: &Reach, add_ons: &[Manifest]) -> Resu
     builder
         .register(thing)
         .register(read::owner())
+        .register(read::approval_object())
+        .register(read::need_object(&core))
         .register(listen::event())
         .register(listen::subscription(&core))
         .register(
             query
                 .field(read::owners(&core))
+                .field(read::needs(&core))
                 .field(read::thread_about(&core)),
         )
         .register(write::core(mutation, &core))

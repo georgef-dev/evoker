@@ -17,7 +17,7 @@ const LEAST = 10; // With less than this left, nothing is started.
 const KEEP_RUNS = 10; // How many earlier runs of an objective are kept.
 
 const WORK = "id state answer limitCents spentCents";
-const RUN = `id state why key startedAt endedAt understood summary problem beforeCents objective { id }
+const RUN = `id state why key startedAt endedAt understood summary problem beforeCents settled stop objective { id }
   leading { ${WORK} } features { id title task made objective { id } follows { id work { id } } after { id title work { id state answer } } work { ${WORK} } }`;
 
 const ended = (work) => ["DONE", "FAILED", "STOPPED"].includes(work.state);
@@ -105,6 +105,8 @@ const dead = (run, f) => {
 const pending = (run) => run.features.filter((f) => !f.work && !dead(run, f));
 const ready = (run) => pending(run).filter((f) => f.after.every((a) => run.features.find((x) => x.id === a.id).work?.state === "DONE"));
 
+// Goes on with the same run, whatever ended it.
+const resume = (run) => put("Run", run, { state: "going", endedAt: null, problem: null, settled: null, stop: null });
 const end = (run, state, more = {}) => put("Run", run, { state, endedAt: now(), problem: null, ...more });
 
 const start = (project, input) =>
@@ -116,14 +118,19 @@ const start = (project, input) =>
 
 const notesOf = (project) => notes.filter((n) => n.project?.id === project.id);
 const said = (objective) => additions.filter((a) => a.objective?.id === objective.id);
-const unheard = (objective) => said(objective).filter((a) => !a.heard);
+// After a stop, only what the person says from then on starts it again.
+const unheard = (objective) => {
+  const stop = trackOf(objective)?.run?.stop ?? 0;
+  return said(objective).filter((a) => !a.heard && Number(a.id) > stop);
+};
 
 // An objective has one lead from its first plan to its last check. Evoker lets the same agent go on with what it
 // has in mind, unless that got so much, after a long time, that beginning anew is better. So it is told everything
 // that matters each time.
 const startLead = (objective, run, limitCents) => {
   const { project } = objective;
-  const first = run.leading.length === 0;
+  // One that was stopped before it had planned anything plans once more.
+  const first = !run.leading.length || (!run.features.length && (!run.understood || run.leading.at(-1).state === "STOPPED"));
   const about = { project, objective, run, limit: left(run, objective), notes: notesOf(project), said: said(objective), chat: chatOf(objective) };
   // One that comes back again and again is looked at with fresh eyes each time.
   const before = objective.starts === "once" ? trackOf(objective).earlier[0] : null;
@@ -259,6 +266,43 @@ const ours = (repository, at) => {
     Date.parse(w.startedAt) <= time && (!w.endedAt || time <= Date.parse(w.endedAt) + 5000));
 };
 
+// The person stopped it: what runs ends, and nothing more starts before they say so.
+const halt = (objective, track, stop) => {
+  if (!track.run) begin(objective, track, "once", "once");
+  for (const w of active(track.run)) w.state = ask("mutation($id: ID!) { it: stopWork(id: $id) { state } }", { id: w.id }).it.state;
+  if (track.run.state === "going") end(track.run, "stopped", { stop: Number(stop.id) });
+};
+
+// ---- What waits for the person, for Evoker's list. What an agent asks and what waits for their yes, Evoker knows.
+
+const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
+const shorter = (text, most = 300) => { const plain = String(text ?? "").trim(); return plain.length > most ? `${plain.slice(0, most).trimEnd()}…` : plain; };
+const lost = (o) => (o.starts === "after" && !objectives.some((x) => x.id === o.after?.id && !x.removed)) || (o.starts === "repository" && !o.repository);
+
+const needs = () => {
+  const list = [];
+  for (const p of projects) {
+    if (p.removed || !waits(p) || unfinished(p.place)) continue;
+    list.push({ key: `place-${p.place.id}`, title: p.name.slice(0, 80), page: `/project/${p.id}`, does: "Settle it",
+      text: shorter(`${p.place.state === "unsure" ? "It is not clear whether its repository was made." : "Its repository was not made, and nothing starts before."} ${p.place.problem ?? ""}`) });
+  }
+  for (const o of objectives.filter(live)) {
+    const run = trackOf(o)?.run;
+    const add = (kind, does, text, tell = true) => list.push({ key: `${kind}-${o.id}`, title: nameOf(o).slice(0, 80), page: `/objective/${o.id}`, does, text: `${o.project.name}: ${text}`.slice(0, 600), tell });
+    if (run && !run.settled && run.state === "limit") add("limit", "Raise the limit", `the money is used up. It has a limit of ${dollars(o.limitCents)}.`);
+    // The chat about the objective told these already.
+    else if (run && !run.settled && run.state === "unmet") add("unmet", "See what happened", `ended, but not met. ${shorter(run.summary)}`, false);
+    else if (run && !run.settled && run.state === "failed") add("failed", "See what happened", `failed. ${shorter(run.problem)}`, false);
+    else if (run?.state === "going" && run.problem) add("stuck", "See why", `has work that could not start. Evoker tries again by itself. ${shorter(run.problem)}`, false);
+    else if (lost(o)) add("lost", "Choose when it starts", "will not start by itself any more: what it waited for is gone.");
+  }
+  return list.slice(0, 50);
+};
+const tellNeeds = () => {
+  try { ask("mutation($needs: [NeedInput!]!) { setNeeds(needs: $needs) }", { needs: needs() }); }
+  catch (error) { console.error(`What waits is not on Evoker's list: ${error.message}`); } // Before 0.1.6 there was none.
+};
+
 // ---- All that is left to do
 
 const tidy = (objective) => {
@@ -333,6 +377,13 @@ const tick = (wake) => {
 
     if (o.starts === "once" && !track.run && !paused) begin(o, track, "once", "once");
 
+    const stop = starts.findLast((x) => x.objective?.id === o.id && x.why === "stop");
+    if (stop) {
+      halt(o, track, stop);
+      for (const s of starts.filter((x) => x.objective?.id === o.id)) remove("Start", s);
+      starts = starts.filter((x) => x.objective?.id !== o.id);
+    }
+
     for (const s of starts.filter((x) => x.objective?.id === o.id)) {
       if (!paused && busy(track)) continue;
       if (!paused && !(s.key && (track.run?.key === s.key || track.earlier.some((r) => r.key === s.key)))) begin(o, track, s.key ?? `start-${s.id}`, s.why);
@@ -341,10 +392,10 @@ const tick = (wake) => {
 
     // The person added to it after it had ended: the same lead goes on.
     if (track.run && !paused && !["going", "limit"].includes(track.run.state) && !busy(track) && unheard(o).length)
-      put("Run", track.run, { state: "going", endedAt: null, problem: null });
+      resume(track.run);
 
     // The limit was raised after the money ran out: go on where it stopped.
-    if (track.run?.state === "limit" && left(track.run, o) - kept(o) >= LEAST) put("Run", track.run, { state: "going", endedAt: null });
+    if (track.run?.state === "limit" && left(track.run, o) - kept(o) >= LEAST) resume(track.run);
   }
 
   tellChats(); // What starts belongs to the chat, so that has to be there first.
@@ -591,8 +642,11 @@ load();
 if (told.ability) {
   const said = use(told);
   tellChats();
+  tellNeeds();
   console.log(typeof said === "string" ? said : JSON.stringify(said));
 } else {
   tick(told.wake ?? []);
+  tellNeeds();
   outside();
+  tellNeeds();
 }

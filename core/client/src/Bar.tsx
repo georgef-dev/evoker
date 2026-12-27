@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import type { Me } from "./api";
 import { Logo } from "./Logo";
 import { Menu } from "./Pages";
-import { useAsking } from "./Questions";
+import { useWaiting } from "./Questions";
 
 function Icon({ to, title, at, children }: { to: string; title: string; at: string; children: ComponentChildren }) {
   return (
@@ -14,12 +14,12 @@ function Icon({ to, title, at, children }: { to: string; title: string; at: stri
   );
 }
 
-/** There while something waits for the person's word and is not in sight. */
-function Asks() {
-  const { marked, find } = useAsking();
-  if (!marked) return null;
-  const words = marked === 1 ? "1 waits for you" : `${marked} wait for you`;
-  return <button type="button" class="asks" aria-label={words} onClick={find}><span class="roomy">{words}</span><span class="tight">{marked}</span></button>;
+/** There while something waits for the person. It opens the list of it. */
+function Waits() {
+  const { needs, show } = useWaiting();
+  if (!needs?.length) return null;
+  const words = needs.length === 1 ? "1 waits for you" : `${needs.length} wait for you`;
+  return <button type="button" class="asks" aria-haspopup="dialog" aria-label={words} onClick={() => show()}><span class="roomy">{words}</span><span class="tight">{needs.length}</span></button>;
 }
 
 export function Bar({ me, at, children }: { me: Me; at: string; children?: ComponentChildren }) {
@@ -27,7 +27,7 @@ export function Bar({ me, at, children }: { me: Me; at: string; children?: Compo
     <header>
       <a class="logo" href="#/" aria-label="Evoker, home"><Logo /></a>
       <Menu me={me} at={at} />
-      <Asks />
+      <Waits />
       <Icon to="#/agents" title="Agents" at={at}>
         <circle cx="9" cy="8" r="3.4" /><path d="M2.8 19.5c.5-3.6 2.900-5.600 6.200-5.600s5.700 2 6.200 5.600M15.800 4.900a3.400 3.400 0 0 1 0 6.200M18 14.400c1.900.8 3 2.500 3.300 5.100" />
       </Icon>

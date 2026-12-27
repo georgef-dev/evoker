@@ -17,7 +17,7 @@ const wordsOf = (o, run) => {
   const full = plain(o.text).replace(/\.$/, "") !== nameOf(o);
   const words = [
     run?.problem && ["failed", "going"].includes(run.state) ? make("div", { className: "wrong" }, markdown(run.problem)) : null,
-    run?.summary ? [make("p", { className: "meta" }, facts(`How it went${run.state === "met" ? "" : ", though it is not met"}`, run.endedAt && day(run.endedAt))), markdown(run.summary)] : null,
+    run?.summary && run.state !== "going" ? [make("p", { className: "meta" }, facts(`How it went${run.state === "met" ? "" : ", though it is not met"}`, run.endedAt && day(run.endedAt))), markdown(run.summary)] : null,
     run?.understood ? [make("p", { className: "meta" }, "When it is met"), markdown(run.understood)] : null,
     full ? [make("p", { className: "meta" }, "In your words"), markdown(o.text)] : null,
   ].flat().filter(Boolean);
@@ -40,15 +40,19 @@ function render() {
   const active = isActive(o);
   const thread = threads.find((t) => t.about?.id === o.id)?.id;
   const opens = canTry && project.repository && [run, ...earlier].some((r) => r?.features.some((f) => isDone(f) && f.work.may === "CHANGE"));
-  const again = active || (!run && o.starts === "once") ? null
-    : button(run && o.starts === "once" ? "Start again" : "Start now", doing("start", () => start(o)), { id: "start", disabled: !mayStart(o) });
+  const needs = needsOf(project, [track]).filter((n) => n.track);
+  // What needs the person has the button already.
+  const again = active ? button("Stop", doing("start", () => stop(o)), { id: "stop" })
+    : needs.length || run?.state === "limit" || (!run && o.starts === "once") ? null
+    : reworks(o) ? reworkButton(o) : button("Start now", doing("start", () => start(o)), { id: "start", disabled: !mayStart(o) });
   show(...[
     goBack(),
     make("div", { className: "title", key: "title" }, make("h1", {}, nameOf(o)), again || opens ? make("div", { className: "buttons" }, opens ? button("Open it", () => openIt(thread), { id: "open-it" }) : null, again) : null),
     make("p", { className: "meta stands", key: "stands" }, dot(kind), facts(word, progress([track]).words, spentWords(o, run), o.starts !== "once" && when(o), next(track))),
     make("div", { key: "said" }, saying("start")),
     problem,
-    needsOf(project, [track]).filter((n) => n.track).map(needBox),
+    needs.length ? null : opened("rework", o.id),
+    needs.map(needBox),
     featuresOf(run),
     madeGroup([o]),
     wordsOf(o, run),

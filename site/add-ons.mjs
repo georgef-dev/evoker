@@ -9,6 +9,7 @@ const OURS = {
   today: "A calm first page: what waits for you, what goes on, and what was finished since yesterday. Also a card.",
   talk: "A chat with days and search, that shows work where you asked for it.",
   board: "All work in three lanes: now, next and finished.",
+  needs: "What waits for you, as a card: questions, changes to approve, and what your other add-ons say. Press one to settle it.",
   numbers: "One card with what matters now: who works, what waits for you, what was finished and what it cost.",
 };
 const PLACES = { chat: "the chat", work: "the list of work", repositories: "the list of what you’ve made", home: "the first page" };

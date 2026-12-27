@@ -601,3 +601,54 @@ fn an_agent_can_use_another_connector() {
     back(&mut store).unwrap();
     assert_eq!(store.due().unwrap().unwrap().agent.connector, other);
 }
+
+#[tokio::test]
+async fn an_add_on_says_what_waits_in_it() {
+    let api = api();
+    let ideas = add_on("ideas", &[Permission::Notify]);
+    let me = Caller::Person(1);
+    let set = |needs: &str| format!("mutation {{ setNeeds(needs: [{needs}]) }}");
+    let (one, two) = (
+        r#"{ key: "a", title: "Trains", text: "The money is used up", page: "/idea/1", does: "Raise it" }"#,
+        r#"{ key: "b", title: "Walks", page: "/idea/2", tell: false }"#,
+    );
+    api.store().news().unwrap();
+    let both = set(&format!("{one}, {two}"));
+    assert_eq!(fine(&api, &ideas, &both).await["setNeeds"], true);
+    assert_eq!(
+        fine(&api, &ideas, &both).await["setNeeds"],
+        false,
+        "said again, it is the same"
+    );
+    let query = "{ needs { title text page does addOn work { id } } }";
+    assert_eq!(
+        fine(&api, &me, query).await["needs"][1],
+        json!({ "title": "Trains", "text": "The money is used up", "page": "/add-on/ideas/idea/1",
+            "does": "Raise it", "addOn": "ideas", "work": null })
+    );
+    // The person is told of what is new, and only of what is to be told.
+    let news = api.store().news().unwrap();
+    assert_eq!(news.len(), 1);
+    assert_eq!((news[0].kind, news[0].title.as_str()), ("needs", "Trains"));
+
+    // It is a list: what is left out waits no more.
+    fine(&api, &ideas, &set(two)).await;
+    let left = fine(&api, &me, "{ needs { title does } }").await;
+    assert_eq!(left["needs"], json!([{ "title": "Walks", "does": "Open" }]));
+
+    // Nobody says it for another, or without being allowed to.
+    for (caller, why) in [
+        (add_on("ideas", &[]), "needs the permission notify"),
+        (me.clone(), "only an add-on"),
+    ] {
+        let (_, errors) = ask(&api, &caller, &both).await;
+        assert!(errors[0].contains(why), "{errors:?}");
+    }
+    let (_, errors) = ask(&api, &ideas, &set(&format!("{one}, {one}"))).await;
+    assert!(errors[0].contains("two things"), "{errors:?}");
+    let (data, errors) = ask(&api, &ideas, "{ needs { title } }").await;
+    assert!(errors[0].contains("work.read") && data["needs"].is_null());
+
+    api.store().uninstall(&me, "ideas", false).unwrap();
+    assert_eq!(api.store().all_needs(&me).unwrap(), []);
+}

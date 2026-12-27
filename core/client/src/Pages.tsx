@@ -22,7 +22,7 @@ export function entries(me: Me): Entry[] {
 }
 
 const isAt = (at: string, { to }: Entry) => (to.endsWith("/") ? at.startsWith(to) : at === to);
-const SCREENS: Record<string, string> = { "#/settings": "Settings", "#/agents": "Agents", "#/questions": "Questions", "#/checks": "Formal checks" };
+const SCREENS: Record<string, string> = { "#/settings": "Settings", "#/agents": "Agents", "#/checks": "Formal checks" };
 
 /** What a page is called, if it is there. */
 export function titleOf(me: Me, at: string): string | undefined {
