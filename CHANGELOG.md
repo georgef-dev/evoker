@@ -12,6 +12,7 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 - **A Send button** beside answers you write yourself.
 - **An open app says which version it is,** and shows a newer one by itself as soon as it runs.
 - **Point is called Feedback now.** Press the thing you mean, or only write.
+- **Add-on pages no longer stay blank** in Safari now and then.
 - **Two new themes.** Silver pairs cool grays with blue, and Ember pairs warm neutrals with copper. Both have light and dark versions under Settings → Look.
 - **Projects 0.9:** "Start again" is **Rework** now. It asks what should be different before anything starts. **Stop** ends what runs, and "Go on" takes it up where it was. "Leave it" takes something off your list without doing anything. It asks for the right to tell you what waits. When little of an objective's limit is left, it asks once for a new one, and no longer lets each piece of work stop to ask.
 - **For add-ons:** `setNeeds` puts things in the list, `needs` reads it, `evoker.openNeeds` opens it, and `approval` on work gives the three lines.

@@ -1,6 +1,6 @@
 // A card or page of an add-on: a web page in a frame that has no sign-in, no network and no sight of
 // the rest. What it asks is asked here, in the add-on's name.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { type AddOn, addFile, askAs, onChange } from "./api";
 import { appAt } from "./App";
 import { useWaiting } from "./Questions";
@@ -52,7 +52,8 @@ export function Frame({ addOn, file, title, path = "/", within, place, broke, fr
   const [leaving, setLeaving] = useState<URL>();
   const { show } = useWaiting();
   const [source] = useState(() => `${addOn.base}${file}#${encodeURIComponent(JSON.stringify({ in: within, path, from, theme: worn() }))}`);
-  useEffect(() => {
+  // Before anything else runs. The page in it asks as soon as it is there, and a question nobody hears is never answered.
+  useLayoutEffect(() => {
     const tell = (what: object) => frame.current?.contentWindow?.postMessage(what, "*");
     const hear = async ({ source, data }: MessageEvent) => {
       if (source !== frame.current?.contentWindow || !data) return;
