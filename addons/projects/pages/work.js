@@ -140,10 +140,13 @@ const reworks = (o) => ["met", "unmet", "failed", "stopped"].includes(trackOf(o)
 const reworkButton = (o, more = {}) => button(trackOf(o).run.state === "stopped" ? "Go on" : "Rework", openRework(o), { id: `rework-${o.id}`, disabled: !mayStart(o), ...more });
 const mayStart = (o) => { const { run } = trackOf(o); return !(run && (run.state === "going" || going(run))) && !project.paused && !waitsForPlace(project); };
 
-// The least limit with which it goes on. The program keeps some back for the lead, and starts nothing for less than 10 cents.
+// The least limit with which it goes on. The program keeps some back for the lead, and starts nothing for too little.
 const enough = (o, run, from = Math.max(o.limitCents + 1, 100)) => {
   const used = run.beforeCents + works(run).reduce((a, w) => a + (ended(w) ? w.spentCents : Math.max(w.limitCents, w.spentCents)), 0);
-  for (let limit = from; ; limit++) if (limit - used - Math.max(10, Math.round(limit * 0.15)) >= 10) return limit;
+  for (let limit = from; ; limit++) {
+    const least = Math.max(10, Math.min(100, Math.round(limit * 0.1)));
+    if (limit - used - Math.max(least, Math.round(limit * 0.15)) >= least) return limit;
+  }
 };
 
 const onObjective = document.title === "Objective"; // There, the chat is beside it.

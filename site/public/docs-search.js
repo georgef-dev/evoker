@@ -221,6 +221,7 @@ window.DOCS = [["Introduction","index.html","","Everything in Evoker is reached 
 ["Question.text","objects/Question.html#text","field",""],
 ["Question.choices","objects/Question.html#choices","field",""],
 ["Question.needsYes","objects/Question.html#needsYes","field",""],
+["Question.limitCents","objects/Question.html#limitCents","field",""],
 ["Question.answer","objects/Question.html#answer","field",""],
 ["Question.createdAt","objects/Question.html#createdAt","field",""],
 ["Question.answeredAt","objects/Question.html#answeredAt","field",""],

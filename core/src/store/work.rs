@@ -10,6 +10,8 @@ use super::{NOW, Store, Waits, check_text, record, threads, title};
 use crate::caller::{Caller, Permission};
 use crate::error::{Error, Result, refused};
 
+/// The least a yes gives work that reached its limit, in cents.
+const LEAST_MORE: i64 = 100;
 /// After this many turns in a row that broke, work has failed.
 const MAX_BROKE: i64 = 3;
 /// What an agent has in mind is read again for a tenth or less while its service still holds it,
@@ -563,19 +565,34 @@ impl Store {
                 return super::held::answered(tx, by, work, does, answer);
             }
             // What a yes to installing does is done by then.
-            if does.as_deref() == Some("limit") {
-                if answer != "Yes" {
-                    return stop(tx, by, work);
-                }
-                // As much again, for it and all it is a part of.
+            if let Some(yes) = does.as_deref().and_then(|does| does.strip_prefix("limit")) {
+                let (limit, spent): (i64, i64) = tx.query_row(
+                    "SELECT limit_cents, spent_cents FROM work WHERE id = ?",
+                    [work],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?;
+                let more = match answer.trim() {
+                    no if no.eq_ignore_ascii_case("no") => return stop(tx, by, work),
+                    // Before 0.1.6 the question did not say how much, but "as much again".
+                    word if word.eq_ignore_ascii_case("yes") => yes.trim().parse().unwrap_or(limit),
+                    amount => match cents(amount) {
+                        None => return refused("say Yes, No, or a new limit in dollars, such as 5"),
+                        Some(limit) if limit <= spent => {
+                            return refused(format!(
+                                "it has spent {} already, so the new limit has to be more than that",
+                                dollars(spent)
+                            ));
+                        }
+                        Some(limit) => limit - spent,
+                    },
+                };
+                // For it, and room for that in all it is a part of.
                 tx.execute(
                     &format!(
-                        "UPDATE work SET limit_cents = max(limit_cents,
-                             spent_cents + (SELECT limit_cents FROM work WHERE id = ?1))
-                          WHERE id IN ({})",
+                        "UPDATE work SET limit_cents = max(limit_cents, spent_cents + ?2) WHERE id IN ({})",
                         ABOVE.replace('?', "?1")
                     ),
-                    [work],
+                    [work, more],
                 )?;
             }
             tx.execute(
@@ -669,6 +686,16 @@ fn goes_on(tx: &Transaction, work: i64) -> Result<()> {
         return Ok(());
     }
     refused("this work was stopped")
+}
+
+fn dollars(cents: i64) -> String {
+    format!("${}.{:02}", cents / 100, cents % 100)
+}
+
+/// An amount of money as a person writes it, such as `$5`, in cents.
+fn cents(written: &str) -> Option<i64> {
+    let number: f64 = written.trim_start_matches('$').trim().parse().ok()?;
+    (number > 0.0 && number <= 1_000_000.0).then(|| (number * 100.0).round() as i64)
 }
 
 /// The ids of a piece of work and all it is a part of.
@@ -918,17 +945,19 @@ fn settle(
                 tx.query_row("SELECT limit_cents FROM work WHERE id = ?", [work], |r| {
                     r.get(0)
                 })?;
+            // To go on, its agent reads all it has in mind again. Less than this would pay for little else.
+            let more = limit.max(LEAST_MORE);
             let text = format!(
-                "Work {work} reached its limit of ${}.{:02}. May it spend as much again?",
-                limit / 100,
-                limit % 100
+                "Work {work} reached its limit of {}. May it spend {} more?",
+                dollars(limit),
+                dollars(more)
             );
             add_question(
                 tx,
                 Some(work),
                 &text,
                 &["Yes".into(), "No".into()],
-                Some("limit"),
+                Some(&format!("limit {more}")),
             )?;
             set("ASKING")
         }

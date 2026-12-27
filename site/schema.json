@@ -2558,6 +2558,15 @@
     }
    },
    {
+    "name": "limitCents",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
     "name": "answer",
     "args": [],
     "type": {

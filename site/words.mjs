@@ -63,6 +63,7 @@ export const fields = {
   Question: {
     id: "", work: "The work that asks.", by: "Who asks.", text: "", choices: "Answers to pick from.",
     needsYes: "Whether something happens on a yes, such as installing. Only a person can give it, on Evoker’s own screens.",
+    limitCents: "The limit its work reached, while it asks whether that may spend more. Null for every other question.",
     answer: "Empty while it waits.", createdAt: "", answeredAt: "When the person did.", thread: "The thread it is asked in.",
   },
   Need: {

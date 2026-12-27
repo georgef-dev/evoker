@@ -184,6 +184,7 @@ pub fn core() -> Vec<Shape> {
                 ("text", kept("String!")),
                 ("choices", kept("[String!]!")),
                 ("needsYes", kept("Boolean!")),
+                ("limitCents", kept("Int")),
                 ("answer", kept("String")),
                 ("createdAt", kept("Time!")),
                 ("answeredAt", kept("Time")),

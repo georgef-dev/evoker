@@ -13,7 +13,9 @@ import { next } from "./schedule.mjs";
 import { connect, forgetKey, makeRepository, unfinished } from "./places.mjs";
 
 const MOST = 1000; // The most one piece of work may cost: what evoker.json asks for.
-const LEAST = 10; // With less than this left, nothing is started.
+// With less than this left, nothing is started: one new limit for the objective is better than each piece of work
+// stopping to ask for a little more. The page works it out in the same way.
+const least = (objective) => Math.max(10, Math.min(100, Math.round(objective.limitCents * 0.1)));
 const KEEP_RUNS = 10; // How many earlier runs of an objective are kept.
 
 const WORK = "id state answer limitCents spentCents";
@@ -96,7 +98,7 @@ const active = (run) => (run ? works(run).filter((w) => !ended(w)) : []);
 const spent = (run) => run.beforeCents + sum(works(run).map((w) => (ended(w) ? w.spentCents : Math.max(w.limitCents, w.spentCents))));
 const left = (run, objective) => objective.limitCents - spent(run);
 // Kept back so that the lead can still look at the features when they are done.
-const kept = (objective) => Math.max(LEAST, Math.round(objective.limitCents * 0.15));
+const kept = (objective) => Math.max(least(objective), Math.round(objective.limitCents * 0.15));
 
 const dead = (run, f) => {
   if (f.work) return ended(f.work) && f.work.state !== "DONE";
@@ -171,6 +173,7 @@ const startFeature = (objective, run, f, limitCents) => {
 
 // Does the one next thing for a run, if there is one. Says whether it started something.
 const step = (objective, run) => {
+  const LEAST = least(objective);
   if (run.state !== "going" || run.leading.some((w) => !ended(w))) return false;
   const lead = run.leading.at(-1);
   const money = left(run, objective);
@@ -395,7 +398,7 @@ const tick = (wake) => {
       resume(track.run);
 
     // The limit was raised after the money ran out: go on where it stopped.
-    if (track.run?.state === "limit" && left(track.run, o) - kept(o) >= LEAST) resume(track.run);
+    if (track.run?.state === "limit" && left(track.run, o) - kept(o) >= least(o)) resume(track.run);
   }
 
   tellChats(); // What starts belongs to the chat, so that has to be there first.

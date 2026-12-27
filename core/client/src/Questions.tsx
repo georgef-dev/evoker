@@ -7,7 +7,7 @@ import { Markdown } from "./Markdown";
 import { NeedsDialog } from "./Needs";
 import { Do } from "./parts";
 
-export interface Question { id: string; text: string; choices: string[]; work: { id: string } | null; thread: { id: string; title: string; page: string } | null }
+export interface Question { id: string; text: string; choices: string[]; /** The limit its work reached, if it asks for more. */ limitCents: number | null; work: { id: string } | null; thread: { id: string; title: string; page: string } | null }
 export interface Need {
   id: string; title: string; text: string; page: string | null; does: string | null; addOn: string | null;
   question: Question | null; work: { id: string } | null; repository: { id: string; url: string | null } | null;
@@ -30,7 +30,7 @@ const LATER = "questions/later";
 /** Around every screen. */
 export function WaitingAround({ me, children }: { me: Me; children: ComponentChildren }) {
   const needs = useAsk<{ needs: Need[] }>(`{ needs { id title text page does addOn work { id } repository { id url }
-    question { id text choices work { id } thread { id title page } } } }`)?.needs;
+    question { id text choices limitCents work { id } thread { id title page } } } }`)?.needs;
   const [later, setLater] = useState<string[]>(() => JSON.parse(localStorage.getItem(LATER) ?? "[]"));
   const [isQuiet, quiet] = useState(false);
   const [list, setList] = useState<{ at?: string }>();
@@ -101,7 +101,7 @@ function Asked({ question, within }: { question: Question; within: boolean }) {
   );
 }
 
-export function Answer({ question: { id, text, choices } }: { question: Question }) {
+export function Answer({ question: { id, text, choices, limitCents } }: { question: Question }) {
   const [words, setWords] = useState("");
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
@@ -118,8 +118,14 @@ export function Answer({ question: { id, text, choices } }: { question: Question
         setBusy(true);
         void answer(words).then(() => setWhy(""), (error: Error) => setWhy(error.message)).then(() => setBusy(false));
       }}>
-        <input value={words} onInput={(event) => setWords(event.currentTarget.value)} placeholder={choices.length ? "Or say it yourself" : "Your answer"} aria-label="Your answer" />
-        <button class="button" disabled={busy || !words.trim()}>Send</button>
+        {limitCents !== null ? (
+          <>
+            <label class="meta" for={`limit-${id}`}>Or a new limit</label>
+            <span class="kept-field"><span aria-hidden="true">$</span>
+              <input id={`limit-${id}`} value={words} onInput={(event) => setWords(event.currentTarget.value)} inputMode="decimal" placeholder={(limitCents / 100).toFixed(2)} /></span>
+          </>
+        ) : <input value={words} onInput={(event) => setWords(event.currentTarget.value)} placeholder={choices.length ? "Or say it yourself" : "Your answer"} aria-label="Your answer" />}
+        <button class="button" disabled={busy || !words.trim()}>{limitCents !== null ? "Set" : "Send"}</button>
       </form>
       {why && <p class="wrong" role="alert">{why}</p>}
     </>

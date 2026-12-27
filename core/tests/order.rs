@@ -97,3 +97,44 @@ fn the_lead_hears_what_it_asked_in_the_chat() {
         next.prompt
     );
 }
+
+#[test]
+fn the_person_sets_the_limit_that_was_reached() {
+    let mut store = store();
+    let whole = work(&mut store, None, 100, None);
+    let _above = turn(&mut store);
+    let part = work(&mut store, Some(whole), 50, None);
+    let reach = |store: &mut Store, cents: i64| {
+        let next = turn(store);
+        assert_eq!(next.work, Some(part));
+        store.spent(next.id, next.work, cents).unwrap();
+        end(store, &next, &Outcome::Spent);
+        let need = store.all_needs(&ME).unwrap().remove(0);
+        (next.left_cents, need.question.unwrap(), need.text)
+    };
+    let (_, question, text) = reach(&mut store, 60);
+    // As much again would pay for little but reading everything once more.
+    assert!(
+        text.ends_with("limit of $0.50. May it spend $1.00 more?"),
+        "{text}"
+    );
+    // Words are no amount, and one that is spent already changes nothing. Neither stops the work.
+    for wrong in ["more please", "$0.60", "-5", "0", "NaN", "inf", "1e300"] {
+        assert!(store.answer(&ME, question, wrong).is_err(), "{wrong}");
+        assert!(store.is_open(question).unwrap(), "{wrong}");
+    }
+    store.answer(&ME, question, " $5 ").unwrap();
+    // What it is a part of has room for it.
+    let (left, question, text) = reach(&mut store, 440);
+    assert_eq!(left, 440);
+    assert!(
+        text.ends_with("limit of $5.00. May it spend $5.00 more?"),
+        "{text}"
+    );
+    store.answer(&ME, question, "Yes").unwrap();
+    let (left, question, _) = reach(&mut store, 500);
+    assert_eq!(left, 500);
+    store.answer(&ME, question, "no").unwrap();
+    assert!(store.due().unwrap().is_none());
+    assert!(store.is_stopped(Some(part)).unwrap());
+}

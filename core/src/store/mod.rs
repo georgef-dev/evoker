@@ -119,6 +119,7 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
             "questions",
             "json_object('work', work, 'by', by, 'text', text, 'choices', json(choices),
               'needsYes', json(iif(does IS NULL, 'false', 'true')), 'answer', answer,
+              'limitCents', iif(answer IS NULL AND does LIKE 'limit%', (SELECT limit_cents FROM work WHERE id = questions.work), NULL),
               'createdAt', created_at, 'answeredAt', answered_at, 'thread', thread)",
         ),
         "Proof" => (
