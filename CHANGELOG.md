@@ -3,7 +3,7 @@
 The website shows this at https://evoker.run/changelog.html, and each release has its own part of it. Write what a
 person notices, in plain words. What is under "Next" is shown nowhere until it gets a version and a date.
 
-## Next
+## 0.1.6 (2026-12-27)
 
 - **One list of what needs you.** A mark at the top says how many things wait, from every page. Press it to see them all: questions, changes that wait for your yes, repositories that cannot be reached, and what your add-ons put there, such as a project whose money is used up. The new add-on **Needs you** shows the same list as a card: `evoker add needs`.
 - **Know what you say yes to.** Beside every **Approve** are three lines: what changes, what was checked, and where it goes.
