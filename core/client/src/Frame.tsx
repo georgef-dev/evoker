@@ -43,10 +43,10 @@ function Leave({ addOn, url, close }: { addOn: AddOn; url: URL; close: () => voi
   );
 }
 
-/** `place` is the screen of the core it stands in for, and `broke` hears why it cannot. */
-export function Frame({ addOn, file, title, path = "/", within, place, broke, from, back }: {
+/** `place` is the screen of the core it stands in for, and `broke` hears why it cannot. Each new `top` shows its beginning. */
+export function Frame({ addOn, file, title, path = "/", within, place, broke, from, back, top }: {
   addOn: AddOn; file: string; title: string; path?: string; within: "card" | "page"; place?: string; broke?: (why: string) => void;
-  from?: string; back?: (to: string) => void;
+  from?: string; back?: (to: string) => void; top?: number;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [leaving, setLeaving] = useState<URL>();
@@ -103,6 +103,9 @@ export function Frame({ addOn, file, title, path = "/", within, place, broke, fr
       stop();
     };
   }, [addOn.name]);
+  useEffect(() => {
+    if (top) frame.current?.contentWindow?.postMessage({ top: true }, "*");
+  }, [top]);
   return (
     <>
       <iframe ref={frame} class={`frame frame-${within}`} title={title} src={source} sandbox="allow-scripts allow-forms allow-modals" />

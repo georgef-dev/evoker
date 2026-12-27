@@ -17,6 +17,7 @@
   addEventListener("message", ({ source, data }) => {
     if (source !== parent || !data) return;
     if (data.theme) wear(data.theme);
+    if (data.top) scrollTo(0, 0);
     if (data.changed) for (const again of lives) again();
     const one = waiting.get(data.id);
     if (!one) return;

@@ -5,6 +5,7 @@ import { changed, type Me, own } from "./api";
 import { Approve } from "./Approve";
 import { Markdown } from "./Markdown";
 import { Do } from "./parts";
+import { lead } from "./trail";
 import { Answer, type Need } from "./Questions";
 
 export function NeedsDialog({ me, needs, at, close }: { me: Me; needs: Need[]; at?: string; close: () => void }) {
@@ -12,13 +13,16 @@ export function NeedsDialog({ me, needs, at, close }: { me: Me; needs: Need[]; a
   useEffect(() => {
     box.current!.showModal();
     if (at) document.getElementById(`waits-${at}`)?.scrollIntoView({ block: "start" });
-    // Going somewhere leaves it as well.
+    // Going somewhere leaves it as well. A link to the page it is over goes nowhere, so a press on one counts too.
     const leave = () => box.current?.close();
     addEventListener("hashchange", leave);
     return () => removeEventListener("hashchange", leave);
   }, []);
   return (
-    <dialog ref={box} class="leave needs" onClose={close} aria-labelledby="needs-title" onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}>
+    <dialog ref={box} class="leave needs" onClose={close} aria-labelledby="needs-title" onClick={(event) => {
+      const to = event.target as Element;
+      if (to === event.currentTarget || to.closest('a[href^="#"]')) event.currentTarget.close();
+    }}>
       <div class="needs-in">
         <div class="title"><h2 id="needs-title" tabIndex={-1} autoFocus>Needs you</h2><button type="button" class="button" onClick={() => box.current!.close()}>Close</button></div>
         {!needs.length && <p class="lede">Nothing waits for you.</p>}
@@ -50,7 +54,7 @@ function Waits({ me, need: { id, title, text, page, does, addOn, question, work,
                 {repository.url && <a class="button" href={repository.url} target="_blank" rel="noopener">Look there</a>}
                 <Do solid what={() => own({ do: "lookAgain", repository: Number(repository.id) }).then(changed)}>Try again</Do>
               </>
-            ) : <a class="button solid" href={`#${page}`}>{does}</a>}
+            ) : <a class="button solid" href={`#${page}`} onClick={() => lead(page!)}>{does}</a>}
           </div>
         </>
       )}

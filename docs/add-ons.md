@@ -254,7 +254,7 @@ If you have a button that lets a change go in, call it **Approve**, and show wha
 ## A chat beside your page
 
 Something large, that the person steers for days, can have a chat of its own: a thread. Evoker shows it beside your
-page about that thing, or on a phone on a tab before it. Evoker draws the chat itself, so your page neither sees nor
+page about that thing, or on a phone on a tab before it. A press on something you put with `setNeeds` opens your page itself, at its top. Evoker draws the chat itself, so your page neither sees nor
 changes it there, and questions that need the person's yes are safe in it.
 
 ```json

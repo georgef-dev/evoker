@@ -53,6 +53,21 @@ export function openInstead(to: string) {
   dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
+let led: string | undefined;
+
+/** Something that waits leads to this page, where it can be settled. It may be open already. */
+export function lead(to: string) {
+  led = to;
+  dispatchEvent(new Event("led"));
+}
+
+/** Whether the person was just led to this page. It says so once. */
+export function wasLed(to: string): boolean {
+  const is = led === to;
+  if (is) led = undefined;
+  return is;
+}
+
 /** The link above a page. `to` is what the page belongs to, for who came from nowhere. */
 export function Back({ me, to }: { me: Me; to: string }) {
   return (
