@@ -21,9 +21,30 @@ const dollars = (cents, more = {}) => {
   input.wrapper = make("span", { className: "kept-field" }, make("span", { ariaHidden: "true" }, "$"), input);
   return input;
 };
-const centsOf = (text) => {
-  const cents = /^\d+([.,]\d{1,2})?$/.test(text.trim()) ? Math.round(Number(text.trim().replace(",", ".")) * 100) : NaN;
-  if (!(cents >= 100 && cents <= 1000000)) throw new Error("Give a limit from $1 to $10000, like 7.50.");
+// A number, or a sum such as 12+3*2. What begins with a plus is added to the limit there is. Evoker's own fields do it the same way.
+const centsOf = (written, from = 0) => {
+  const text = written.replace(/[\s$]/g, "").replace(/,/g, ".").replace(/×/g, "*").replace(/÷/g, "/").replace(/[−–]/g, "-");
+  const parts = text.match(/\d+\.?\d*|\.\d+|[-+*/()]/g) ?? [];
+  let at = 0;
+  const one = () => {
+    if (parts[at] !== "(") return Number(parts[at++] ?? NaN);
+    at++;
+    const inside = sum();
+    return parts[at++] === ")" ? inside : NaN;
+  };
+  const product = () => {
+    let all = one();
+    while (parts[at] === "*" || parts[at] === "/") all = parts[at++] === "*" ? all * one() : all / one();
+    return all;
+  };
+  const sum = (first = product()) => {
+    let all = first;
+    while (parts[at] === "+" || parts[at] === "-") all += parts[at++] === "+" ? product() : -product();
+    return all;
+  };
+  const all = parts.join("") === text ? Math.round((parts[0] === "+" ? sum(from / 100) : sum()) * 100) : NaN;
+  const cents = at === parts.length ? all : NaN;
+  if (!(cents >= 100 && cents <= 1000000)) throw new Error("Give a limit from $1 to $10000, like 7.50, or a sum, like +10.");
   return cents;
 };
 const stepper = (label, value, change, least = 1, most = 20) => make("div", { className: "stepper", role: "group", ariaLabel: label },

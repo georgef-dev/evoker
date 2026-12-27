@@ -83,8 +83,10 @@ header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: f
 /* Answering in one's own words. */
 .answer { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
 .answer input { flex: 1; }
-.answer:has(.kept-field) { align-items: center; }
+.answer:has(.kept-field) { flex-wrap: wrap; align-items: center; }
+.answer > p { flex: 1 0 100%; margin: 0; }
 .answer .kept-field > input { min-width: 0; }
+.answer > [type="button"] { min-width: var(--tap); padding-inline: var(--space-2); }
 /* What there is to know before a change goes in, and the button for it. */
 .approve { width: 100%; }
 .app-end .approval { margin: 0; }

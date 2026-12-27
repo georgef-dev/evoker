@@ -1,5 +1,6 @@
 // Everything about Evoker itself that is the person's to set. Agents have a screen of their own.
 import { useContext, useEffect, useState } from "preact/hooks";
+import { amount } from "./amount";
 import { type AddOn, changed, invite, type Me, own } from "./api";
 import { Backups } from "./Backups";
 import { Bar } from "./Bar";
@@ -70,7 +71,7 @@ function Limits({ me, renew }: Screen) {
   const dollars = (name: string, words: string, placeholder?: string) => {
     const cents = me.settings[name] as number | null;
     return <Kept number before="$" label={words} placeholder={placeholder} at={cents === null ? "" : String(cents / 100)}
-      keep={(value) => put(name, value && (Number.isFinite(Number(value)) ? String(Math.round(Number(value) * 100)) : value))} />;
+      keep={(value) => put(name, value && String(amount(value, cents ?? 0) ?? value))} />;
   };
   return (
     <Group title="Limits" about={`${money(me.spent.day)} in the last 24 hours, ${money(me.spent.week)} in 7 days. On a subscription, this is what it would have cost.`}>
@@ -123,8 +124,8 @@ function AddOnRow({ me, addOn, renew }: { me: Me; addOn: AddOn; renew: () => Pro
         <Row title="The most it may spend in 24 hours" about={addOn.dayCents !== null && addOn.spentDayCents >= addOn.dayCents
           ? <span class="wrong">Reached. Its new work waits.</span> : `${money(addOn.spentDayCents)} so far. Leave it empty for no limit.`}>
           <Kept number before="$" label={`The most ${addOn.title} may spend in 24 hours, in dollars`} placeholder="None" at={addOn.dayCents === null ? "" : String(addOn.dayCents / 100)}
-            keep={(value) => keep(Number.isFinite(Number(value))
-              ? act({ do: "limitAddOn", name: addOn.name, cents: value ? Math.round(Number(value) * 100) : null })
+            keep={(value) => keep(!value || amount(value) !== undefined
+              ? act({ do: "limitAddOn", name: addOn.name, cents: value ? amount(value, addOn.dayCents ?? 0)! : null })
               : Promise.reject(new Error("write a number, or leave it empty")))} />
         </Row>
       )}

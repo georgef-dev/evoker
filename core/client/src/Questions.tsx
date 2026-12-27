@@ -2,12 +2,13 @@
 // question also comes to them, in the chat, or else as a card in the corner. Only the core shows these.
 import { type ComponentChildren, createContext } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { amount } from "./amount";
 import { changed, type Me, own, useAsk } from "./api";
 import { Markdown } from "./Markdown";
 import { NeedsDialog } from "./Needs";
-import { Do } from "./parts";
+import { Do, money } from "./parts";
 
-export interface Question { id: string; text: string; choices: string[]; /** The limit its work reached, if it asks for more. */ limitCents: number | null; work: { id: string } | null; thread: { id: string; title: string; page: string } | null }
+export interface Question { id: string; text: string; choices: string[]; /** The limit its work reached, if it asks for more. */ limitCents: number | null; work: { id: string; spentCents: number } | null; thread: { id: string; title: string; page: string } | null }
 export interface Need {
   id: string; title: string; text: string; page: string | null; does: string | null; addOn: string | null;
   question: Question | null; work: { id: string } | null; repository: { id: string; url: string | null } | null;
@@ -30,7 +31,7 @@ const LATER = "questions/later";
 /** Around every screen. */
 export function WaitingAround({ me, children }: { me: Me; children: ComponentChildren }) {
   const needs = useAsk<{ needs: Need[] }>(`{ needs { id title text page does addOn work { id } repository { id url }
-    question { id text choices limitCents work { id } thread { id title page } } } }`)?.needs;
+    question { id text choices limitCents work { id spentCents } thread { id title page } } } }`)?.needs;
   const [later, setLater] = useState<string[]>(() => JSON.parse(localStorage.getItem(LATER) ?? "[]"));
   const [isQuiet, quiet] = useState(false);
   const [list, setList] = useState<{ at?: string }>();
@@ -101,8 +102,11 @@ function Asked({ question, within }: { question: Question; within: boolean }) {
   );
 }
 
-export function Answer({ question: { id, text, choices, limitCents } }: { question: Question }) {
-  const [words, setWords] = useState("");
+export function Answer({ question: { id, text, choices, limitCents, work } }: { question: Question }) {
+  const now = limitCents === null ? "" : (limitCents / 100).toFixed(2);
+  const [words, setWords] = useState(now);
+  const limit = limitCents === null ? undefined : amount(words, limitCents);
+  const ready = limitCents === null ? !!words.trim() : limit !== undefined && limit !== limitCents;
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
   const answer = (answer: string) => own({ do: "answer", question: Number(id), answer }).then(changed);
@@ -114,18 +118,21 @@ export function Answer({ question: { id, text, choices, limitCents } }: { questi
       </div>}
       <form class="answer" onSubmit={(event) => {
         event.preventDefault();
-        if (busy || !words.trim()) return;
+        if (busy || !ready) return;
         setBusy(true);
-        void answer(words).then(() => setWhy(""), (error: Error) => setWhy(error.message)).then(() => setBusy(false));
+        void answer(limit === undefined ? words : (limit / 100).toFixed(2)).then(() => setWhy(""), (error: Error) => setWhy(error.message)).then(() => setBusy(false));
       }}>
         {limitCents !== null ? (
           <>
-            <label class="meta" for={`limit-${id}`}>Or a new limit</label>
+            <p class="meta" id={`now-${id}`}>The limit is {money(limitCents)} now{work && <>, and {money(work.spentCents)} is spent</>}. Or set another. You can write a sum, such as +10.</p>
             <span class="kept-field"><span aria-hidden="true">$</span>
-              <input id={`limit-${id}`} value={words} onInput={(event) => setWords(event.currentTarget.value)} inputMode="decimal" placeholder={(limitCents / 100).toFixed(2)} /></span>
+              <input value={words} onInput={(event) => setWords(event.currentTarget.value)} aria-label="New limit in dollars" aria-describedby={`now-${id}`} autoComplete="off"
+                onFocus={({ currentTarget }) => setTimeout(() => currentTarget.select())} /></span>
+            {[1, 5, 10].map((more) => <button key={more} type="button" class="button" aria-label={`Add $${more}`}
+              onClick={() => setWords((((limit ?? limitCents) + more * 100) / 100).toFixed(2))}>+{more}</button>)}
           </>
         ) : <input value={words} onInput={(event) => setWords(event.currentTarget.value)} placeholder={choices.length ? "Or say it yourself" : "Your answer"} aria-label="Your answer" />}
-        <button class="button" disabled={busy || !words.trim()}>{limitCents !== null ? "Set" : "Send"}</button>
+        <button class="button" disabled={busy || !ready}>{limitCents === null ? "Send" : ready ? `Set to ${money(limit!)}` : "Set"}</button>
       </form>
       {why && <p class="wrong" role="alert">{why}</p>}
     </>

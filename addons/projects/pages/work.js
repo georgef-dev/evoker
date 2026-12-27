@@ -127,7 +127,7 @@ const openRework = (o) => opening("rework", o.id, (close) => {
   const limit = least > o.limitCents ? dollars(least + 500) : null;
   return form([field("What should be different?", words, `The lead gets it in your words. ${limit ? `Only ${money(left)} of the limit is left, so it needs a new one.` : `It costs at most the ${money(left)} that is left.`}`, true),
     limit && field("New limit", limit, `At least ${money(least)}.`)].filter(Boolean), async () => {
-    const cents = limit && centsOf(limit.value);
+    const cents = limit && centsOf(limit.value, o.limitCents);
     if (limit && cents < least) throw new Error(`It takes at least ${money(least)} to go on.`);
     if (limit) await changeObjective(o.id, { limitCents: cents });
     const text = words.value.trim() || (stopped ? "Go on with it where it was stopped." : "");
@@ -149,6 +149,7 @@ const enough = (o, run, from = Math.max(o.limitCents + 1, 100)) => {
   }
 };
 
+const raising = new Map(); // What is typed as a new limit, by objective: the page may be drawn anew meanwhile.
 const onObjective = document.title === "Objective"; // There, the chat is beside it.
 const needBox = (need) => {
   const o = need.track?.objective;
@@ -171,17 +172,26 @@ const needBox = (need) => {
       button("Approve", doing(name, () => evoker.ask("mutation($id: ID!) { release(id: $id) { id } }", { id: f.work.id })), { "data-main": "1", ariaLabel: `Approve ${f.title}` })))));
   if (need.kind === "The money is used up") {
     const least = enough(o, run);
-    const input = dollars(null, { ariaLabel: "New limit in dollars", placeholder: (o.limitCents / 100).toFixed(2), id: `raise-${o.id}` });
+    const input = dollars(o.limitCents, { value: raising.get(o.id) ?? (o.limitCents / 100).toFixed(2), oninput: ({ target }) => raising.set(o.id, target.value), inputMode: "text", ariaLabel: "New limit in dollars", id: `raise-${o.id}`, onfocus: ({ target }) => setTimeout(() => target.select()) });
     const raise = doing(name, async () => {
-      const cents = centsOf(get(input.id).value);
+      const cents = centsOf(get(input.id).value, o.limitCents);
       if (cents < least) throw new Error(`That is not enough to go on. It takes at least ${money(least)}.`);
       await changeObjective(o.id, { limitCents: cents });
+      raising.delete(o.id);
     });
     const press = button("Raise the limit", raise, { "data-main": "1", id: `raise-${o.id}-now` });
+    // On a phone it is quicker to press than to write.
+    const adds = [1, 5, 10].map((more) => button(`+${more}`, () => {
+      const box = get(input.id);
+      let cents = o.limitCents;
+      try { cents = centsOf(box.value, cents); } catch { /* What is there is no amount: begin with the limit there is. */ }
+      box.value = ((cents + more * 100) / 100).toFixed(2);
+      raising.set(o.id, box.value);
+    }, { ariaLabel: `Add $${more}`, id: `raise-${o.id}-${more}` }));
     input.onkeydown = ({ key }) => { if (key === "Enter") get(press.id).click(); };
     return box(make("p", {}, title, ` has used up its money: ${spentWords(o, run)}.`),
-      make("p", {}, `Give it a new limit, and it goes on where it stopped.${o.starts === "once" ? "" : " The new limit then counts each time."}`), paused,
-      make("div", { className: "buttons" }, input.wrapper, press, leave()));
+      make("p", {}, `Give it a new limit, and it goes on where it stopped. You can write a sum, such as +10.${o.starts === "once" ? "" : " The new limit then counts each time."}`), paused,
+      make("div", { className: "buttons" }, input.wrapper, ...adds), make("div", { className: "buttons" }, press, leave()));
   }
   if (need.kind === "Does not know when to start") return box(make("p", {}, title, ` will not start by itself any more. ${when(o)}.`),
     opened("when", o.id) ?? make("div", { className: "buttons" }, button("Choose when it starts", openWhen(o), { "data-main": "1" })));
@@ -248,7 +258,7 @@ const settingsOf = (o) => {
       if (!target.value.trim()) throw new Error("Say what should be reached.");
       return changeObjective(o.id, { text: target.value.trim() });
     }) }), "The lead reads it the next time it plans or checks.", true),
-    setting(limit, "Limit", dollars(o.limitCents, { value: now(limit, (o.limitCents / 100).toFixed(2)), onchange: ({ target }) => keep(limit, target.value, () => changeObjective(o.id, { limitCents: centsOf(target.value) })) }),
+    setting(limit, "Limit", dollars(o.limitCents, { value: now(limit, (o.limitCents / 100).toFixed(2)), onchange: ({ target }) => keep(limit, target.value, () => changeObjective(o.id, { limitCents: centsOf(target.value, o.limitCents) })) }),
       o.starts === "once" ? "The most that all work on it may cost." : "The most that all work on it may cost, each time."),
     (lostTrigger(o) ? null : opened("when", o.id)) ?? make("div", { className: "item", key: "when" }, make("div", { className: "item-words" }, make("p", {}, "When it starts"),
       make("p", { className: "meta" }, facts(when(o), o.starts === "schedule" && `time in ${o.zone ?? "UTC"}`))), make("div", { className: "item-end" }, button("Change", change, { id: `when-${o.id}` }))),

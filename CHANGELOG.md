@@ -8,7 +8,7 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 - **One list of what needs you.** A mark at the top says how many things wait, from every page. Press it to see them all: questions, changes that wait for your yes, repositories that cannot be reached, and what your add-ons put there, such as a project whose money is used up. The new add-on **Needs you** shows the same list as a card: `evoker add needs`.
 - **Know what you say yes to.** Beside every **Approve** are three lines: what changes, what was checked, and where it goes.
 - **Your first agent is set up right in the chat.** If a program is not signed in yet, it says what to do, and looks again when you press. Then a few examples show what you can ask for.
-- **Give work the limit you want.** When work reaches its limit, you can write a new one beside Yes and No. Yes gives at least $1 more, and says how much. Anything else you wrote there used to stop the work.
+- **Give work the limit you want.** When work reaches its limit, you see it beside what is spent, and can set another: press +5, or write a number or a sum, such as `+10`. Every field for dollars takes sums. Yes gives at least $1 more, and says how much. Anything else you wrote there used to stop the work.
 - **A Send button** beside answers you write yourself.
 - **An open app says which version it is,** and shows a newer one by itself as soon as it runs.
 - **Point is called Feedback now.** Press the thing you mean, or only write.

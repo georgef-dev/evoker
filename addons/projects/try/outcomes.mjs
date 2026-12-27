@@ -869,8 +869,13 @@ needs: trying(async ({ b, base, send, database }) => {
       await p.says("That is not enough to go on. It takes at least");
       check("a limit that would change nothing is refused, with the least that helps", (await track(money)).objective.limitCents === 100);
       const least = Math.round(Number(/at least \$([\d.]+?)\.?(?:\n|$)/.exec(await p.text())[1]) * 100);
-      await p.ask(`document.querySelector("#raise-${money.o}").select()`);
-      await p.type((least / 100).toFixed(2));
+      const box = `document.querySelector("#raise-${money.o}")`;
+      await p.ask(`${box}.blur()`);
+      await p.click(`#raise-${money.o}-5`);
+      check("a press adds to what is there", (await p.ask(`${box}.value`)) === "6.01", await p.ask(`${box}.value`));
+      await p.ask(`${box}.focus()`);
+      await p.ask(`${box}.select()`);
+      await p.type(`+${((least - 100 + 50) / 100).toFixed(2)}-0.5`); // On top of the limit there is.
       await p.key("Enter");
       await until("it goes on", async () => (await track(money)).run.leading.length > t.run.leading.length);
       check("that least limit makes it go on where it stopped", (await track(money)).objective.limitCents === least && (await track(money)).run.id === t.run.id);
