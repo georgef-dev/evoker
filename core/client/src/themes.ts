@@ -36,6 +36,34 @@ export const themes: Record<string, Theme> = {
     need: "#ffd166", "need-surface": "#2c2639", "need-line": "#54465a", wrong: "#ff8fab",
     scrim: "rgb(8 8 22 / 65%)",
   },
+  "silver-light": {
+    title: "Silver Light", dark: false,
+    page: "#f2f4f7", panel: "#ffffff", raised: "#e7ecf3", line: "#d7dde6", "line-strong": "#798698",
+    ink: "#18212f", "ink-soft": "#4e5c70", live: "#174fc4", "on-live": "#ffffff",
+    need: "#814500", "need-surface": "#fff4e1", "need-line": "#dec19b", wrong: "#ae253e",
+    scrim: "rgb(24 33 47 / 45%)",
+  },
+  "silver-dark": {
+    title: "Silver Dark", dark: true,
+    page: "#12151c", panel: "#1c212b", raised: "#272f3d", line: "#333c4b", "line-strong": "#738198",
+    ink: "#f2f5fb", "ink-soft": "#adbcd0", live: "#8eb5ff", "on-live": "#101e36",
+    need: "#ffcc81", "need-surface": "#30261a", "need-line": "#665033", wrong: "#ff9eac",
+    scrim: "rgb(8 11 17 / 68%)",
+  },
+  "ember-light": {
+    title: "Ember Light", dark: false,
+    page: "#eee9e2", panel: "#fffcf7", raised: "#e8ded4", line: "#d9cbbf", "line-strong": "#89776d",
+    ink: "#302420", "ink-soft": "#63514a", live: "#8f351c", "on-live": "#fffaf4",
+    need: "#6d5100", "need-surface": "#fff2ce", "need-line": "#dac38a", wrong: "#a12447",
+    scrim: "rgb(48 36 32 / 46%)",
+  },
+  "ember-dark": {
+    title: "Ember Dark", dark: true,
+    page: "#181411", panel: "#241d19", raised: "#322821", line: "#493a31", "line-strong": "#8c7668",
+    ink: "#faf0e7", "ink-soft": "#cdb8a9", live: "#efa37b", "on-live": "#2d160f",
+    need: "#ffda90", "need-surface": "#33291b", "need-line": "#705839", wrong: "#ff9cb3",
+    scrim: "rgb(14 10 8 / 68%)",
+  },
 };
 
 let now = "dark";

@@ -36,6 +36,7 @@ main.page { max-width: none; padding-bottom: var(--space-8); }
 .swatch b:nth-child(2) { width: 90%; opacity: 0.6; }
 .swatch b:nth-child(3) { width: 40%; }
 .themes input:checked + .swatch { outline: 2px solid var(--live); outline-offset: 2px; }
+.themes input:focus-visible ~ span:last-child { text-decoration: underline; text-underline-offset: 3px; }
 
 .link-box { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-4); border-top: 1px solid var(--line); }
 .link-box > div:last-child { flex: 1 1 14rem; }
