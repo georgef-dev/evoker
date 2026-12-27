@@ -46,6 +46,7 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
   const [turn, setTurn] = useState(0);
   // Where there is something to go to in the app. Nothing while a page of it cannot say.
   const [moves, setMoves] = useState<{ back: boolean; forward: boolean }>();
+  const steps = useRef(0);
   const frame = useRef<HTMLIFrameElement>(null);
   const asked = useRef(false);
   const door = now?.door ? `${location.protocol}//${location.hostname}:${now.door}` : undefined;
@@ -99,7 +100,10 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
         setPointed({ text: word("text"), way: word("way"), path: word("path"), screen: word("screen") });
         setPicture(undefined);
       }
-      if (data.evoker === "moves") setMoves({ back: data.back === true, forward: data.forward === true });
+      if (data.evoker === "moves") {
+        steps.current = 0;
+        setMoves({ back: data.back === true, forward: data.forward === true });
+      }
       if (data.evoker === "picture") setPicture(data.picture instanceof Blob ? data.picture : null);
     };
     addEventListener("message", hear);
@@ -131,7 +135,12 @@ export function AppPage({ me, at }: { me: Me; at: string }) {
   if (wrong && !now) return <main class="whole app"><p class="lede">{wrong}. <a href="#/">Home</a></p></main>;
   if (!now) return null;
   const up = now.state === "up" && door;
-  const move = (way: "back" | "forward") => (moves ? tell(way) : history[way]());
+  // Safari does not let the app do this itself. A second press waits for the first, or it could lead out of the app.
+  const move = (way: "back" | "forward") => {
+    if (Date.now() < steps.current) return;
+    steps.current = Date.now() + 600;
+    history[way]();
+  };
   return (
     <main class="whole app">
       <header class="app-bar">

@@ -1,5 +1,5 @@
 // In each page of an app that Evoker shows: lets the person point at something. The page of Evoker around it
-// says when, and gets what was pointed at with a picture. Its arrows go back and forward in here, and only here.
+// says when, and gets what was pointed at with a picture. It also says whether there is a page to go back or forward to in here.
 (() => {
   if (window.parent === window) return;
   const root = document.documentElement;
@@ -141,7 +141,7 @@
       if (chosen === node) tell({ evoker: "picture", picture: made }, to);
     });
   };
-  // ---- Back and forward. A browser that cannot say where they lead is asked by the page around it.
+  // ---- Whether the arrows around it lead anywhere in here. Not every browser can say.
   let asker;
   const moves = () => { if (asker && window.navigation) tell({ evoker: "moves", back: navigation.canGoBack, forward: navigation.canGoForward }, asker); };
   window.navigation?.addEventListener("currententrychange", moves);
@@ -150,7 +150,5 @@
     if (event.data.evoker === "point") start(event.origin);
     if (event.data.evoker === "stop") stop();
     if (event.data.evoker === "where") { asker = event.origin; moves(); }
-    if (window.navigation && event.data.evoker === "back" && navigation.canGoBack) navigation.back();
-    if (window.navigation && event.data.evoker === "forward" && navigation.canGoForward) navigation.forward();
   });
 })();

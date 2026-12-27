@@ -245,6 +245,10 @@ async fn ask(
             header::ACCEPT_ENCODING,
             HeaderValue::from_static("identity"),
         );
+        // And it is asked for anew, as one the browser kept has what an Evoker before this one added.
+        for name in [header::IF_NONE_MATCH, header::IF_MODIFIED_SINCE] {
+            head.headers.remove(name);
+        }
     }
     let stream = tokio::net::TcpStream::connect(("127.0.0.1", app.port)).await?;
     let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
