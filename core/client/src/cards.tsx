@@ -71,15 +71,30 @@ function WorkDetail({ id }: { id: string }) {
   );
 }
 
-export interface CardKind { title: string; about: string; size?: [number, number] | null; show: (me: Me, renew: () => Promise<void>) => ComponentChildren }
+export interface CardKind { title: string; about: string; size?: [number, number] | null;
+  /** It can be there any number of times. */ many?: boolean;
+  show: (me: Me, renew: () => Promise<void>) => ComponentChildren }
 export const cards: Record<string, CardKind> = {
   chat: { title: "Chat", about: "Say what you want", show: (me) => <Chat me={me} /> },
   work: { title: "Work", about: "What agents do and did", show: () => <WorkCard /> },
   repositories: { title: "What you’ve made", about: "Your apps and everything else that was built", show: (me) => <Repositories me={me} /> },
 };
 
-const framed = (addOn: AddOn, { name, title, page, size }: AddOn["cards"][number]): CardKind =>
-  ({ title, about: addOn.title, size, show: () => <Frame key={`${addOn.base}${name}`} addOn={addOn} file={page} title={title} within="card" /> });
+const framed = (addOn: AddOn, { name, title, page, size, many }: AddOn["cards"][number], id?: string): CardKind =>
+  ({ title, about: addOn.title, size, many, show: () => <Frame key={`${addOn.base}${name}#${id}`} addOn={addOn} file={page} title={title} within="card" card={id} /> });
+
+/**
+ * What a placed card is, and which of `allCards` that makes it. One that can be there many times has its id after a
+ * `#`. Placed before it could, or under an earlier name, its old name is its id.
+ */
+export function placed(me: Me, all: Record<string, CardKind>, piece: string): { of: string; kind: CardKind } | undefined {
+  const [of, id] = piece.split("#") as [string, string?];
+  const [from, name] = of.split("/") as [string, string?];
+  const addOn = me.addOns.find((one) => one.on && one.name === from);
+  const card = addOn?.cards.find((one) => !one.replaces && (one.name === name || one.was?.includes(name!)));
+  if (addOn && card) return { of: `${from}/${card.name}`, kind: card.many ? framed(addOn, card, id ?? name) : framed(addOn, card) };
+  return all[of] && { of, kind: all[of] };
+}
 
 /** Every card there is now: the core's, or what stands in for them, and those of add-ons that are on. */
 export const allCards = (me: Me): Record<string, CardKind> => Object.fromEntries([

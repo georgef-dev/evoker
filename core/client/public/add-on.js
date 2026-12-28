@@ -37,6 +37,8 @@
     path: given.path ?? "/",
     /** What the page is called that the person came from, in Evoker or in the add-on. Nothing if they came from nowhere. */
     from: given.from,
+    /** Which card this is, when it can be there `many` times. It stays the same wherever the person moves it. */
+    card: given.card,
     /** Asks the API, and gives its data. Throws what went wrong, in words to show. */
     ask: (query, variables) => tell({ ask: { query, variables } }),
     /** Where it stands in for the chat: has the person choose files, and gives `[{ id, name }]` for `say`. */
@@ -48,12 +50,12 @@
     /** Opens what was built in a repository. With `work`, as it is with that change, which is not in yet. What the person
      *  says is wrong goes to `thread`, or else to the chat. */
     openApp: ({ repository, work, thread }) => parent.postMessage({ openApp: { repository: String(repository), work: work && String(work), thread: thread && String(thread) } }, "*"),
-    /** Opens Evoker's own list of all that waits for the person, at one of `needs` if its id is given. */
-    // When something goes on, from seconds since 1970, such as `pausedUntil` of work.
+    /** When something goes on, from seconds since 1970, such as `pausedUntil` of work. */
     time: (seconds) => {
       const at = new Date(seconds * 1000);
       return at.toLocaleString([], { ...(at - Date.now() < 20 * 3600 * 1000 ? {} : { weekday: "long" }), hour: "numeric", minute: "2-digit" });
     },
+    /** Opens Evoker's own list of all that waits for the person, at one of `needs` if its id is given. */
     openNeeds: (id = "") => parent.postMessage({ openNeeds: String(id) }, "*"),
     /** Asks now, and again whenever something changed. `show` gets the data when it is new. */
     live(query, variables, show, failed = (error) => console.error(error)) {

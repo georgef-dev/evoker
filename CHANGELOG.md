@@ -10,7 +10,8 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 - **You see why agents pause.** When Claude Code or Codex is at its limit, the chat says so and when agents go on by themselves. The work says it too, and so do objectives (Projects 0.10.1). Before, it only said "Waiting".
 - **The chat costs about the same however long it gets.** The lead reads your own words in full, its newest answers too, and the start of older ones. All of it is kept, and it looks up the rest when it matters.
 - **What a project has cost** is added up again when another add-on, such as one of your own, has work too. It said $0.00.
-- **For add-ons:** `limitCents` of work is null when it has no limit. `pausedUntil` of work, and `evoker.time`, say when it goes on.
+- **The same card many times.** An add-on can let you put a card on your screens as often as you like, each one set up its own way, such as a chart for each project.
+- **For add-ons:** `"many": true` on a card, and `evoker.card`, which says which one it is. `was` keeps placed cards when you rename or merge them. `limitCents` of work is null when it has no limit. `pausedUntil` of work, and `evoker.time`, say when it goes on.
 
 ## 0.1.6 (2026-12-27)
 

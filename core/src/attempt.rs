@@ -52,7 +52,8 @@ pub fn run(folder: &Path, port: u16, agent: Option<String>, web: Option<String>)
     let (mut y, mut down) = (0, 0);
     for card in manifest.cards.iter().filter(|card| card.replaces.is_none()) {
         let [w, h] = card.size.unwrap_or([8, 24]);
-        let piece = format!("{}/{}", manifest.name, card.name);
+        let id = if card.many { "#tried" } else { "" };
+        let piece = format!("{}/{}{id}", manifest.name, card.name);
         wide.push(json!({ "piece": piece, "x": 8, "y": y, "w": w.min(16), "h": h }));
         narrow.push(json!({ "piece": piece, "x": 0, "y": down, "w": 12, "h": h }));
         y += h;

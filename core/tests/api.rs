@@ -319,6 +319,10 @@ fn a_manifest_that_could_harm_is_refused() {
             r#"{ "Idea": { "x": "Int" }, "IdeaPage": { "x": "Int" } }"#,
         ),
         r#"{ "name": "a", "api": 1 }"#.into(),
+        r#"{ "name": "a", "api": 0, "cards": [{ "name": "b", "title": "B", "page": "b.html", "was": ["b"] }] }"#.into(),
+        r#"{ "name": "a", "api": 0, "cards": [{ "name": "b", "title": "B", "page": "b.html", "many": true, "replaces": "chat" }],
+            "wants": [{ "permission": "replace", "why": "x" }] }"#
+            .into(),
         r#"{ "name": "a", "api": 0, "wants": [{ "permission": "everything", "why": "x" }] }"#
             .into(),
         r#"{ "name": "a", "api": 0, "wants": [{ "permission": "work.read", "why": " " }] }"#.into(),

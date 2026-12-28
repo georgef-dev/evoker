@@ -38,3 +38,6 @@ export function Do({ what, solid, label, children }: { what: () => Promise<unkno
     </>
   );
 }
+
+/** An id for something the person puts on a screen. */
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (one) => one.toString(16).padStart(2, "0")).join("");

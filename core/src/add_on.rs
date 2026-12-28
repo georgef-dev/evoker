@@ -68,6 +68,12 @@ pub struct Card {
     /// A card of the core whose place it can take.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
+    /// The person can put it on their screens as often as they like. Each then has an id of its own.
+    #[serde(default)]
+    pub many: bool,
+    /// Names of cards of an earlier version that this one stands for now.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub was: Vec<String>,
 }
 
 /// The cards of the core, and its page, that something of an add-on can stand in for. What needs the
@@ -169,7 +175,19 @@ impl Manifest {
                     card.name
                 ));
             }
+            if card.many && card.replaces.is_some() {
+                return refused(
+                    "a card that takes a place of Evoker's is there once, so not `many`",
+                );
+            }
             check_file(&card.page)?;
+        }
+        for was in self.cards.iter().flat_map(|card| &card.was) {
+            if !is_word(was, |c| c.is_ascii_lowercase()) || !names.insert(was) {
+                return refused(format!(
+                    "was: {was:?} cannot be the name of a card, or is there twice"
+                ));
+            }
         }
         for page in &self.pages {
             if !page.path.starts_with('/') {

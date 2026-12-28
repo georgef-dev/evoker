@@ -44,14 +44,14 @@ function Leave({ addOn, url, close }: { addOn: AddOn; url: URL; close: () => voi
 }
 
 /** `place` is the screen of the core it stands in for, and `broke` hears why it cannot. Each new `top` shows its beginning. */
-export function Frame({ addOn, file, title, path = "/", within, place, broke, from, back, top }: {
-  addOn: AddOn; file: string; title: string; path?: string; within: "card" | "page"; place?: string; broke?: (why: string) => void;
+export function Frame({ addOn, file, title, path = "/", within, card, place, broke, from, back, top }: {
+  addOn: AddOn; file: string; title: string; path?: string; within: "card" | "page"; /** Which one it is, of a card that can be there many times. */ card?: string; place?: string; broke?: (why: string) => void;
   from?: string; back?: (to: string) => void; top?: number;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [leaving, setLeaving] = useState<URL>();
   const { show } = useWaiting();
-  const [source] = useState(() => `${addOn.base}${file}#${encodeURIComponent(JSON.stringify({ in: within, path, from, theme: worn() }))}`);
+  const [source] = useState(() => `${addOn.base}${file}#${encodeURIComponent(JSON.stringify({ in: within, path, from, card, theme: worn() }))}`);
   // Before anything else runs. The page in it asks as soon as it is there, and a question nobody hears is never answered.
   useLayoutEffect(() => {
     const tell = (what: object) => frame.current?.contentWindow?.postMessage(what, "*");

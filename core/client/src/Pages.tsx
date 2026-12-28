@@ -4,7 +4,7 @@ import { createContext } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { type Me, own } from "./api";
 import { pageOf } from "./Frame";
-import { Do } from "./parts";
+import { Do, newId } from "./parts";
 
 export interface Entry { key: string; title: string; to: string; id?: string; from?: string }
 
@@ -155,7 +155,7 @@ export function PagesDialog({ me, renew, close }: { me: Me; renew: () => Promise
       <form class="line" onSubmit={(event) => {
         event.preventDefault();
         if (!name.trim()) return;
-        const id = Array.from(crypto.getRandomValues(new Uint8Array(6)), (one) => one.toString(16).padStart(2, "0")).join("");
+        const id = newId();
         act({ do: "addPage", id, title: name }).then(() => {
           fresh.id = id;
           location.hash = `#/page/${id}`;

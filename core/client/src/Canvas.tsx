@@ -4,9 +4,10 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact
 import { type Me, own } from "./api";
 import { ways } from "./align";
 import { Bar } from "./Bar";
-import { allCards } from "./cards";
+import { allCards, type CardKind, placed } from "./cards";
 import { bottom, type Card, freeSpot, inOrder, NARROW, ROW, settle, WIDE, within } from "./layout";
 import { Logo } from "./Logo";
+import { newId } from "./parts";
 import { EditPages, fresh } from "./Pages";
 
 const WIDE_FROM = 760;
@@ -49,7 +50,13 @@ const isCards = (value: unknown): value is Card[] =>
 
 /** The first screen, or a page the person made. */
 export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promise<void>; there: boolean; page?: Me["pages"][number] }) {
-  const kinds = allCards(me);
+  const all = allCards(me);
+  const found = new Map<string, ReturnType<typeof placed>>();
+  const find = (piece: string) => {
+    if (!found.has(piece)) found.set(piece, placed(me, all, piece));
+    return found.get(piece);
+  };
+  const kindOf = (piece: string): CardKind => find(piece)!.kind;
   const place = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(innerWidth);
   useLayoutEffect(() => {
@@ -67,9 +74,9 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
     wide: first(WIDE, Math.max(30, Math.floor((innerHeight - 64) / ROW))),
   }));
   const [drafts, setDrafts] = useState<Record<string, Card[]>>({});
-  const cards = (drafts[device] ?? (isCards(kept) ? kept : !page ? start[device] : isCards(elsewhere) ? fitted(elsewhere, columns) : [])).filter(({ piece }) => kinds[piece]);
+  const cards = (drafts[device] ?? (isCards(kept) ? kept : !page ? start[device] : isCards(elsewhere) ? fitted(elsewhere, columns) : [])).filter(({ piece }) => find(piece));
   // What is of an add-on that is off keeps its place.
-  const away = (drafts[device] ?? (isCards(kept) ? kept : [])).filter(({ piece }) => !kinds[piece]);
+  const away = (drafts[device] ?? (isCards(kept) ? kept : [])).filter(({ piece }) => !find(piece));
   const editPages = useContext(EditPages);
   const [editing, setEditing] = useState(() => !!page && fresh.id === page.id);
   useEffect(() => {
@@ -101,7 +108,7 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
   const align = (these: Card[], at: number) => {
     const rows = Math.max(30, Math.floor((innerHeight - 64) / ROW));
     const wishes = these.map(({ piece }) => {
-      const [w, h] = piece === "chat" ? [9, rows] : kinds[piece]!.size ?? [8, 24];
+      const [w, h] = piece === "chat" ? [9, rows] : kindOf(piece).size ?? [8, 24];
       return { piece, w, h: Math.min(h, rows) };
     });
     const all = ways(wishes, { columns, rows, least: Math.ceil((280 / room) * columns) });
@@ -157,7 +164,7 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
   };
 
   const shown = held ? settle(cards, held.card) : cards;
-  const others = Object.entries(kinds).filter(([name]) => !cards.some(({ piece }) => piece === name));
+  const others = Object.entries(all).filter(([name, { many }]) => many || !cards.some(({ piece }) => find(piece)!.of === name));
   return (
     <main class={editing ? "editing" : undefined}>
       <h1 class="sr-only">{page?.title ?? "Evoker"}</h1>
@@ -187,10 +194,10 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
       )}
       {editing && !!others.length && (
         <div class="add-cards" aria-label="Add a card">
-          {others.map(([name, { title, size }]) => (
+          {others.map(([name, { title, size, many }]) => (
             <button key={name} type="button" class="button" onClick={() => {
               const [w, h] = [columns === NARROW ? 12 : Math.min(size?.[0] ?? 8, WIDE), size?.[1] ?? 24];
-              choose([...cards, { piece: name, ...freeSpot(cards, w, h, columns), w, h }]);
+              choose([...cards, { piece: many ? `${name}#${newId()}` : name, ...freeSpot(cards, w, h, columns), w, h }]);
             }}>+ {title}</button>
           ))}
         </div>
@@ -201,20 +208,21 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
         {(editing ? shown : inOrder(shown)).map((card) => {
           const { piece, x, y, w, h } = card;
           const now = cards.find((one) => one.piece === piece)!;
+          const { title, show } = kindOf(piece);
           return (
             <div key={piece} class={held?.card.piece === piece ? "place held" : "place"}
               style={{ left: `${(x / columns) * 100}%`, top: `${y * ROW}px`, width: `${(w / columns) * 100}%`, height: `${h * ROW}px` }}>
-              <section class={`card card-${piece.includes("/") ? "frame" : piece}`} aria-label={kinds[piece]!.title} inert={editing}>
-                <Guard>{kinds[piece]!.show(me, renew)}</Guard>
+              <section class={`card card-${piece.includes("/") ? "frame" : piece}`} aria-label={title} inert={editing}>
+                <Guard>{show(me, renew)}</Guard>
               </section>
               {editing && <>
-                <button type="button" class="grip" aria-label={`Move ${kinds[piece]!.title}`} onPointerDown={hold(now, false)} onKeyDown={keys(now, false)}>
-                  <span>{kinds[piece]!.title}</span>
+                <button type="button" class="grip" aria-label={`Move ${title}`} onPointerDown={hold(now, false)} onKeyDown={keys(now, false)}>
+                  <span>{title}</span>
                 </button>
-                <button type="button" class="remove" aria-label={`Remove ${kinds[piece]!.title}`} onClick={() => choose(cards.filter((one) => one !== now))}>
+                <button type="button" class="remove" aria-label={`Remove ${title}`} onClick={() => choose(cards.filter((one) => one !== now))}>
                   <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
                 </button>
-                <button type="button" class="size" aria-label={`Resize ${kinds[piece]!.title}`} onPointerDown={hold(now, true)} onKeyDown={keys(now, true)}>
+                <button type="button" class="size" aria-label={`Resize ${title}`} onPointerDown={hold(now, true)} onKeyDown={keys(now, true)}>
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 7v9H7" /></svg>
                 </button>
               </>}

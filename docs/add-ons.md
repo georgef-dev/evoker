@@ -48,7 +48,10 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
   one of your own types, or one of the core's (`Work`, `Repository`, `Agent`, `Artifact`, `Question`,
   `Message`). `!` means it must be there, `[Note!]!` is a list. Money is in cents.
 - `cards`: pieces for the person's canvas. `size` is in columns (24 across a wide screen) and rows of 16
-  pixels. The person can make them any size, so they must work narrow and low.
+  pixels. The person can make them any size, so they must work narrow and low. A card is on a screen once,
+  unless it has `"many": true`: see [a card that can be there many times](#a-card-that-can-be-there-many-times).
+  `was` lists the names of cards of an earlier version that this one stands for now. Without it, those the person had
+  placed go from their screens when you rename or merge cards.
 - `pages`: whole pages. The one at `/` gets a link at the top of the screen. A page also gets every path
   below its own that no other page has: with a page at `/project`, `evoker.path` may be `/project/12`.
 - `replaces`: on a card, `"chat"`, `"work"` or `"repositories"`; on a page, `"home"`. It can then stand in
@@ -384,6 +387,26 @@ use `.item.tall`: the control then goes below.
 - **A card is not a small page.** It has an `h2` with its name, the few things that matter now, and opens the page
   for the rest. It has a panel around it already, so put `.item`s straight in it.
 - Nothing scrolls sideways at 390 pixels, and what is pressed is at least `--tap` high.
+
+### A card that can be there many times
+
+```json
+"cards": [{ "name": "chart", "title": "Chart", "page": "chart.html", "size": [8, 19], "many": true }]
+```
+
+The person can put it on their screens as often as they like, each one set up its own way: one chart for each project,
+or a clock for each city. Never make numbered copies of a card for this.
+
+- `evoker.card` is the id of the one your page is drawn as. It stays the same when it is moved, resized, or the
+  add-on is updated.
+- What each is set to is yours to keep. Store it in a type of yours with the id in a field, such as
+  `"Setup": { "card": "String!", "chart": "String!" }`, and look for yours when the card starts. If there is none, it is
+  new: show something useful, or a button that sets it up.
+- To set it up, open a page of yours with the id in its path: `evoker.open(`/setup/${evoker.card}`)`.
+- You are not told when one is taken off. Undo may bring it back, so leave what it was set to.
+- One that was there before the card had `many`, or that has a name in `was`, has that old name as its id.
+
+An Evoker before 0.1.7 refuses an add-on with `many` or `was`.
 
 ### One page, whole
 
