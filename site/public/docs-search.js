@@ -27,6 +27,8 @@ window.DOCS = [["Introduction","index.html","","Everything in Evoker is reached 
 ["evoker.openArtifact","screens.html#artifacts","Cards and pages",""],
 ["evoker.openApp","screens.html#open-app","Cards and pages",""],
 ["evoker.openNeeds","screens.html#open-needs","Cards and pages",""],
+["evoker.card","screens.html#card","Cards and pages",""],
+["evoker.time","screens.html#time","Cards and pages",""],
 ["evoker.back and evoker.from","screens.html#back","Cards and pages",""],
 ["Links to the internet","screens.html#visit","Cards and pages",""],
 ["The look","screens.html#the-look","Cards and pages",""],

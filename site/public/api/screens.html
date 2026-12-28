@@ -62,6 +62,13 @@
 <h2 id="open-needs">evoker.openNeeds<a class="here" href="#open-needs" aria-label="Link to evoker.openNeeds">#</a></h2>
 <p><code>evoker.openNeeds(id)</code> opens Evoker’s list of what waits for the person, at one of its <a href="queries/needs.html"><code>needs</code></a> if you give its id. They answer and say yes there. An add-on puts its own things in the list with <a href="mutations/setNeeds.html"><code>setNeeds</code></a>.</p>
 <p>Evoker has it from version 0.1.6, so look whether it is there.</p>
+<h2 id="card">evoker.card<a class="here" href="#card" aria-label="Link to evoker.card">#</a></h2>
+<figure class="code"><figcaption>Example<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">const</i> setup = notes_setups.nodes.find((one) =&amp;gt; one.card === evoker.card);
+button.onclick = () =&amp;gt; evoker.open(<i class="text">`/setup/${evoker.card}`</i>);</code></pre></figure>
+<p>A card with <a href="evoker-json.html"><code>many</code></a> can be on a person’s screens any number of times, and <code>evoker.card</code> is the id of this one. It stays the same when the card is moved or the add-on is updated. What each is set to is yours to keep: store it with the id. You are not told when a card is taken off, and Undo may bring it back.</p>
+<p>Evoker has it from version 0.1.7. On other cards it is <code>undefined</code>.</p>
+<h2 id="time">evoker.time<a class="here" href="#time" aria-label="Link to evoker.time">#</a></h2>
+<p><code>evoker.time(seconds)</code> says when something goes on, such as “10:20 PM”, from seconds since 1970. Use it for <code>pausedUntil</code> of <a href="objects/Work.html">work</a>, which is set while the account of its agent is at its limit. Evoker has both from version 0.1.7, so look whether it is there.</p>
 <h2 id="back">evoker.back and evoker.from<a class="here" href="#back" aria-label="Link to evoker.back and evoker.from">#</a></h2>
 <figure class="code"><figcaption>Example<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>button.textContent = evoker.<i class="word">from</i> ?? <i class="text">&quot;Projects&quot;</i>; <i class="note">// what the page is called that the person came from</i>
 button.onclick = () =&amp;gt; evoker.back(<i class="text">&quot;/&quot;</i>);         <i class="note">// goes there</i></code></pre></figure>
@@ -91,7 +98,7 @@ button.onclick = () =&amp;gt; evoker.back(<i class="text">&quot;/&quot;</i>);   
 </article>
 <nav class="steps" aria-label="Previous and next"><a href="evoker-json.html"><span>Previous</span>evoker.json</a><a href="design.html"><span>Next</span>Designing a page</a></nav>
 </main>
-<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#ask">evoker.ask</a><a href="#live">evoker.live</a><a href="#open">evoker.open and evoker.path</a><a href="#artifacts">evoker.openArtifact</a><a href="#open-app">evoker.openApp</a><a href="#open-needs">evoker.openNeeds</a><a href="#back">evoker.back and evoker.from</a><a href="#visit">Links to the internet</a><a href="#the-look">The look</a><a href="#standing-in-for-a-screen">Standing in for a screen</a></nav>
+<nav class="toc" aria-label="On this page"><p>On this page</p><a href="#ask">evoker.ask</a><a href="#live">evoker.live</a><a href="#open">evoker.open and evoker.path</a><a href="#artifacts">evoker.openArtifact</a><a href="#open-app">evoker.openApp</a><a href="#open-needs">evoker.openNeeds</a><a href="#card">evoker.card</a><a href="#time">evoker.time</a><a href="#back">evoker.back and evoker.from</a><a href="#visit">Links to the internet</a><a href="#the-look">The look</a><a href="#standing-in-for-a-screen">Standing in for a screen</a></nav>
 </div>
 <dialog id="search" aria-label="Search the docs"><input id="words" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found"></ul></dialog>
 <footer>

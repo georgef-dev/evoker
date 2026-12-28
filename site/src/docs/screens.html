@@ -38,6 +38,13 @@ const id = evoker.path.split("/")[2]; // "12", on that page</pre>
 <h2 id="open-needs">evoker.openNeeds</h2>
 <p><code>evoker.openNeeds(id)</code> opens Evoker’s list of what waits for the person, at one of its <a href="queries/needs.html"><code>needs</code></a> if you give its id. They answer and say yes there. An add-on puts its own things in the list with <a href="mutations/setNeeds.html"><code>setNeeds</code></a>.</p>
 <p>Evoker has it from version 0.1.6, so look whether it is there.</p>
+<h2 id="card">evoker.card</h2>
+<pre data-lang="js" data-title="Example">const setup = notes_setups.nodes.find((one) =&gt; one.card === evoker.card);
+button.onclick = () =&gt; evoker.open(`/setup/${evoker.card}`);</pre>
+<p>A card with <a href="evoker-json.html"><code>many</code></a> can be on a person’s screens any number of times, and <code>evoker.card</code> is the id of this one. It stays the same when the card is moved or the add-on is updated. What each is set to is yours to keep: store it with the id. You are not told when a card is taken off, and Undo may bring it back.</p>
+<p>Evoker has it from version 0.1.7. On other cards it is <code>undefined</code>.</p>
+<h2 id="time">evoker.time</h2>
+<p><code>evoker.time(seconds)</code> says when something goes on, such as “10:20 PM”, from seconds since 1970. Use it for <code>pausedUntil</code> of <a href="objects/Work.html">work</a>, which is set while the account of its agent is at its limit. Evoker has both from version 0.1.7, so look whether it is there.</p>
 <h2 id="back">evoker.back and evoker.from</h2>
 <pre data-lang="js" data-title="Example">button.textContent = evoker.from ?? "Projects"; // what the page is called that the person came from
 button.onclick = () =&gt; evoker.back("/");         // goes there</pre>
