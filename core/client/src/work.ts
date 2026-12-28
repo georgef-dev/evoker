@@ -1,6 +1,6 @@
 // Work as the screens show it.
 export interface Work {
-  id: string; title: string; ask: string; state: string; spentCents: number; limitCents: number; createdAt: string;
+  id: string; title: string; ask: string; state: string; spentCents: number; /** Null is no limit. */ limitCents: number | null; createdAt: string;
   answer: string | null; agent: { name: string } | null; repository: { id: string; name: string } | null; partOf: { id: string } | null;
   waitsFor: string | null; link: string | null;
 }

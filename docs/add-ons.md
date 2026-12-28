@@ -145,7 +145,8 @@ setNeeds(needs: [{ key: "bill-3", title: "The bill of May", text: "It is due on 
 - **Files that work attached** are for agents too: they open them with the tool `open_artifact`. Give the
   numbers in `ask`, such as those of pictures the person approved.
 - **Money is the person's to limit.** They set in Settings what one piece of work may cost and what your
-  add-on may spend in a day. Work that asks for more gets what they set, so read `limitCents` back. Make
+  add-on may spend in a day. Work that asks for more gets what they set, so read `limitCents` back: it is null
+  when they set no limit, and what you start without one then has none. Make
   up no limit of your own; where a limit is part of what you do, let the person set it on your page.
 - **A rule** is kept by Evoker, whatever agents or your program do. All work about the thing, and its
   parts, may cost `limitCents` in all, and at most `atOnce` agents do it at a time. The rest waits. Work

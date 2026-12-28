@@ -26,7 +26,7 @@ let line = Promise.resolve();
 const inLine = (action) => { const mine = line.then(action); line = mine.catch(() => {}); return mine; };
 
 const REPOSITORY = "id name url sends problem";
-const OBJECTIVE = "id name text limitCents removed starts every time day zone project { id } after { id name text removed } repository { id name url sends problem }";
+const OBJECTIVE = "id name text limitCents removed starts every time day zone project { id } after { id name text removed } waitsFor { id name text removed } repository { id name url sends problem }";
 const changeProject = (changes) => inLine(async () => {
   const { it: p } = await evoker.ask("query($id: ID!) { it: projects_project(id: $id) { name about atOnce paused removed unreviewed showFirst reviewer { id } lead { id } repository { id } place { id } } }", { id: projectId });
   if (!p || p.removed) throw new Error("This project is gone.");
@@ -36,7 +36,7 @@ const changeObjective = (id, changes) => inLine(async () => {
   const { it: o } = await evoker.ask(`query($id: ID!) { it: projects_objective(id: $id) { ${OBJECTIVE} } }`, { id });
   if (!o || o.removed) throw new Error("This objective is gone.");
   await putObjective(id, { project: projectId, name: o.name, text: o.text, limitCents: o.limitCents, removed: false, starts: o.starts, every: o.every, time: o.time, day: o.day, zone: o.zone,
-    after: o.after?.id ?? null, repository: o.repository?.id ?? null, ...changes });
+    after: o.after?.id ?? null, waitsFor: (o.waitsFor ?? []).map((x) => x.id), repository: o.repository?.id ?? null, ...changes });
 });
 
 // What a button does. What goes wrong is said beside it, by its name.
@@ -93,15 +93,17 @@ const removeButton = (what) => (removing === what ? null : small("Remove", () =>
 
 const others = (o) => objectives.filter((x) => x.id !== o?.id);
 const trackOf = (o) => tracks.get(o.id) ?? { objective: o, run: null, earlier: [], nextAt: null };
+const isMet = (o) => trackOf(o).run?.state === "met";
+const repeats = (o) => comesBack(o, objectives);
 const every = (o) => ({ hour: `Every hour at :${o.time.slice(3)}`, day: `Every day at ${o.time}`, week: `Every ${DAYS[o.day]} at ${o.time}`, month: `Every month on day ${o.day} at ${o.time}` })[o.every];
 const when = (o) => {
   if (o.starts === "once") return "Once";
-  if (lostTrigger(o)) return o.starts === "after" ? "The objective it followed is gone" : "Its repository is gone";
-  if (o.starts === "after") return `Each time this is met: ${nameOf(o.after)}`;
+  if (lostTrigger(o)) return o.starts === "after" ? "The objective it waited for is gone" : "Its repository is gone";
+  if (o.starts === "after") return `${repeats(o) ? "Each time" : "When"} ${waitsOn(o).map((x) => `“${nameOf(x)}”`).join(" and ")} ${waitsOn(o).length > 1 ? "are" : "is"} met`;
   return o.starts === "repository" ? `Each time ${o.repository.name} changes` : every(o);
 };
 const next = (track) => (track.nextAt && !project.paused ? `next ${day(track.nextAt)}` : null);
-const spentWords = (o, run) => `${money(spentOn(run))} of ${money(o.limitCents)} spent${o.starts === "once" ? "" : run ? " this time" : " each time"}`;
+const spentWords = (o, run) => `${o.limitCents === null ? `${money(spentOn(run))} spent, no limit` : `${money(spentOn(run))} of ${money(o.limitCents)} spent`}${!repeats(o) ? "" : run ? " this time" : " each time"}`;
 const isActive = (o) => {
   const { run } = trackOf(o);
   return run?.state === "going" || going(run) || (!run && o.starts === "once" && !project.paused);
@@ -122,13 +124,14 @@ const openRework = (o) => opening("rework", o.id, (close) => {
   const { run } = trackOf(o);
   const stopped = run.state === "stopped";
   const words = make("textarea", { rows: 3, placeholder: stopped ? "Nothing: go on as it was" : "Leave it empty to have it looked at anew" });
+  const free = o.limitCents === null;
   const left = Math.max(0, o.limitCents - spentOn(run));
-  const least = enough(o, run, o.limitCents);
-  const limit = least > o.limitCents ? dollars(least + 500) : null;
-  return form([field("What should be different?", words, `The lead gets it in your words. ${limit ? `Only ${money(left)} of the limit is left, so it needs a new one.` : `It costs at most the ${money(left)} that is left.`}`, true),
-    limit && field("New limit", limit, `At least ${money(least)}.`)].filter(Boolean), async () => {
-    const cents = limit && centsOf(limit.value, o.limitCents);
-    if (limit && cents < least) throw new Error(`It takes at least ${money(least)} to go on.`);
+  const least = free ? 0 : enough(o, run, o.limitCents);
+  const limit = !free && least > o.limitCents ? limitInput(least + 500) : null;
+  return form([field("What should be different?", words, `The lead gets it in your words. ${limit ? `Only ${money(left)} of the limit is left, so it needs a new one.` : free ? "It has no limit." : `It costs at most the ${money(left)} that is left.`}`, true),
+    limit && field("New limit", limit, `At least ${money(least)}. ${NO_LIMIT}`)].filter(Boolean), async () => {
+    const cents = limit && limitOf(limit.value, o.limitCents);
+    if (limit && cents !== null && cents < least) throw new Error(`It takes at least ${money(least)} to go on.`);
     if (limit) await changeObjective(o.id, { limitCents: cents });
     const text = words.value.trim() || (stopped ? "Go on with it where it was stopped." : "");
     if (text) await putAddition({ objective: o.id, text, at: new Date().toISOString(), by: "person", heard: null });
@@ -136,13 +139,13 @@ const openRework = (o) => opening("rework", o.id, (close) => {
     close();
   }, "Start", close);
 }, "textarea");
-const reworks = (o) => ["met", "unmet", "failed", "stopped"].includes(trackOf(o).run?.state) && (o.starts === "once" || trackOf(o).run.state === "stopped");
+const reworks = (o) => ["met", "unmet", "failed", "stopped"].includes(trackOf(o).run?.state) && (!repeats(o) || trackOf(o).run.state === "stopped");
 const reworkButton = (o, more = {}) => button(trackOf(o).run.state === "stopped" ? "Go on" : "Rework", openRework(o), { id: `rework-${o.id}`, disabled: !mayStart(o), ...more });
 const mayStart = (o) => { const { run } = trackOf(o); return !(run && (run.state === "going" || going(run))) && !project.paused && !waitsForPlace(project); };
 
 // The least limit with which it goes on. The program keeps some back for the lead, and starts nothing for too little.
 const enough = (o, run, from = Math.max(o.limitCents + 1, 100)) => {
-  const used = run.beforeCents + works(run).reduce((a, w) => a + (ended(w) ? w.spentCents : Math.max(w.limitCents, w.spentCents)), 0);
+  const used = run.beforeCents + works(run).reduce((a, w) => a + (ended(w) ? w.spentCents : Math.max(w.limitCents ?? 0, w.spentCents)), 0);
   for (let limit = from; ; limit++) {
     const least = Math.max(10, Math.min(100, Math.round(limit * 0.1)));
     if (limit - used - Math.max(least, Math.round(limit * 0.15)) >= least) return limit;
@@ -172,10 +175,10 @@ const needBox = (need) => {
       button("Approve", doing(name, () => evoker.ask("mutation($id: ID!) { release(id: $id) { id } }", { id: f.work.id })), { "data-main": "1", ariaLabel: `Approve ${f.title}` })))));
   if (need.kind === "The money is used up") {
     const least = enough(o, run);
-    const input = dollars(o.limitCents, { value: raising.get(o.id) ?? (o.limitCents / 100).toFixed(2), oninput: ({ target }) => raising.set(o.id, target.value), inputMode: "text", ariaLabel: "New limit in dollars", id: `raise-${o.id}`, onfocus: ({ target }) => setTimeout(() => target.select()) });
+    const input = limitInput(o.limitCents, { value: raising.get(o.id) ?? (o.limitCents / 100).toFixed(2), oninput: ({ target }) => raising.set(o.id, target.value), inputMode: "text", ariaLabel: "New limit in dollars", id: `raise-${o.id}`, onfocus: ({ target }) => setTimeout(() => target.select()) });
     const raise = doing(name, async () => {
-      const cents = centsOf(get(input.id).value, o.limitCents);
-      if (cents < least) throw new Error(`That is not enough to go on. It takes at least ${money(least)}.`);
+      const cents = limitOf(get(input.id).value, o.limitCents);
+      if (cents !== null && cents < least) throw new Error(`That is not enough to go on. It takes at least ${money(least)}.`);
       await changeObjective(o.id, { limitCents: cents });
       raising.delete(o.id);
     });
@@ -188,9 +191,10 @@ const needBox = (need) => {
       box.value = ((cents + more * 100) / 100).toFixed(2);
       raising.set(o.id, box.value);
     }, { ariaLabel: `Add $${more}`, id: `raise-${o.id}-${more}` }));
+    adds.push(button("No limit", () => { get(input.id).value = ""; raising.set(o.id, ""); }, { id: `raise-${o.id}-none` }));
     input.onkeydown = ({ key }) => { if (key === "Enter") get(press.id).click(); };
     return box(make("p", {}, title, ` has used up its money: ${spentWords(o, run)}.`),
-      make("p", {}, `Give it a new limit, and it goes on where it stopped. You can write a sum, such as +10.${o.starts === "once" ? "" : " The new limit then counts each time."}`), paused,
+      make("p", {}, `Give it a new limit, and it goes on where it stopped. You can write a sum, such as +10.${!repeats(o) ? "" : " The new limit then counts each time."}`), paused,
       make("div", { className: "buttons" }, input.wrapper, ...adds), make("div", { className: "buttons" }, press, leave()));
   }
   if (need.kind === "Does not know when to start") return box(make("p", {}, title, ` will not start by itself any more. ${when(o)}.`),
@@ -229,7 +233,12 @@ const placeBox = (box) => {
 
 // ---- One objective, as it unfolds
 
-const openWhen = (o) => opening("when", o.id, (close) => whenForm(o, Boolean(trackOf(o).run) || project.paused, others(o), async (value) => { await changeObjective(o.id, value); close(); }, close), "select");
+// One that is not at work begins anew when what it is to wait for now is met. The program sees to that.
+const openWhen = (o) => opening("when", o.id, (close) => whenForm(o, () => isActive(o) || project.paused, others(o), isMet, async (value) => {
+  await changeObjective(o.id, value);
+  if (value.starts === "after" && trackOf(o).run && !isActive(o)) await evoker.ask("mutation($id: ID!) { projects_putStart(input: { objective: $id, why: \"wait\" }) { id } }", { id: o.id });
+  close();
+}, close), "select");
 
 const featureItem = (run, f) => {
   const w = f.work;
@@ -258,8 +267,8 @@ const settingsOf = (o) => {
       if (!target.value.trim()) throw new Error("Say what should be reached.");
       return changeObjective(o.id, { text: target.value.trim() });
     }) }), "The lead reads it the next time it plans or checks.", true),
-    setting(limit, "Limit", dollars(o.limitCents, { value: now(limit, (o.limitCents / 100).toFixed(2)), onchange: ({ target }) => keep(limit, target.value, () => changeObjective(o.id, { limitCents: centsOf(target.value, o.limitCents) })) }),
-      o.starts === "once" ? "The most that all work on it may cost." : "The most that all work on it may cost, each time."),
+    setting(limit, "Limit", limitInput(o.limitCents, { value: now(limit, o.limitCents === null ? "" : (o.limitCents / 100).toFixed(2)), onchange: ({ target }) => keep(limit, target.value, () => changeObjective(o.id, { limitCents: limitOf(target.value, o.limitCents) })) }),
+      `The most that all work on it may cost${repeats(o) ? ", each time" : ""}. ${NO_LIMIT}${o.limitCents === null ? " Each piece of work still asks you at the limit in Evoker’s Settings, if there is one." : ""}`),
     (lostTrigger(o) ? null : opened("when", o.id)) ?? make("div", { className: "item", key: "when" }, make("div", { className: "item-words" }, make("p", {}, "When it starts"),
       make("p", { className: "meta" }, facts(when(o), o.starts === "schedule" && `time in ${o.zone ?? "UTC"}`))), make("div", { className: "item-end" }, button("Change", change, { id: `when-${o.id}` }))),
   ];

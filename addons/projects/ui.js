@@ -94,7 +94,9 @@ const spentOn = (run) => (run ? works(run).reduce((a, w) => a + w.spentCents, ru
 // Its new repository is not there yet, and until then its work waits.
 const waitsForPlace = (project) => Boolean(project.place && !project.repository);
 const making = (project) => waitsForPlace(project) && !["failed", "unsure"].includes(project.place.state);
-const lostTrigger = (o) => (o.starts === "after" && (!o.after || o.after.removed)) || (o.starts === "repository" && !o.repository);
+// What has to be met first. Before 0.10 it could be only one, in `after`.
+const waitsOn = (o) => (o.starts !== "after" ? [] : o.waitsFor?.length ? o.waitsFor : [o.after]).filter((x) => x && !x.removed);
+const lostTrigger = (o) => (o.starts === "after" && !waitsOn(o).length) || (o.starts === "repository" && !o.repository);
 
 // Where an objective stands, in words, and the dot that goes with it.
 const standing = (project, o, track) => {
@@ -252,7 +254,7 @@ const overview = (shown, failed) => {
     }).sort((a, b) => (rank[a.kind] ?? 2) - (rank[b.kind] ?? 2)));
   };
   liveList("projects_projects", "id name paused removed place { id state } repository { id name url problem }", 50, (x) => { projects = x; tell(); }, failed);
-  liveList("projects_tracks", `id nextAt objective { id removed starts after { id removed } repository { id } project { id } }
+  liveList("projects_tracks", `id nextAt objective { id removed starts after { id removed } waitsFor { id removed } repository { id } project { id } }
     run { id state settled problem summary startedAt endedAt beforeCents leading { id state spentCents } features { id title work { id state endedAt spentCents waitsFor } } }
     earlier { id summary startedAt endedAt }`, 10, (x) => { tracks = x; tell(); }, failed);
 };

@@ -59,3 +59,9 @@ form > .panel-foot { border-top: 1px solid var(--line); }
 @media (max-width: 40rem) {
   :is(button, summary).item > .item-words > span:first-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 }
+
+/* Which others an objective waits for. */
+.item.tall .item-end > .waits-for { flex: 1; min-width: 0; max-height: 16rem; overflow: auto; }
+.one-of { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-3); min-height: var(--tap); }
+.item.tall .one-of > input { flex: none; padding: 0; width: 1.25rem; height: 1.25rem; min-width: 0; min-height: 0; margin: 0; accent-color: var(--live); }
+.one-of > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

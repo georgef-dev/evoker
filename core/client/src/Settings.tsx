@@ -68,17 +68,18 @@ function Version({ me, renew }: Screen) {
 function Limits({ me, renew }: Screen) {
   const [said, keep] = useKeep();
   const put = (name: string, value: string) => keep(own({ do: "set", name, value }).then(renew));
-  const dollars = (name: string, words: string, placeholder?: string) => {
-    const cents = me.settings[name] as number | null;
-    return <Kept number before="$" label={words} placeholder={placeholder} at={cents === null ? "" : String(cents / 100)}
-      keep={(value) => put(name, value && String(amount(value, cents ?? 0) ?? value))} />;
+  // `none` is what is kept for no limit. Without it, there is always one.
+  const dollars = (name: string, words: string, none?: string) => {
+    const cents = (me.settings[name] as number | null) || null;
+    return <Kept number before="$" label={words} placeholder={none === undefined ? undefined : "None"} at={cents === null ? "" : String(cents / 100)}
+      keep={(value) => put(name, value ? String(amount(value, cents ?? 0) ?? value) : none ?? "")} />;
   };
   return (
     <Group title="Limits" about={`${money(me.spent.day)} in the last 24 hours, ${money(me.spent.week)} in 7 days. On a subscription, this is what it would have cost.`}>
-      <Row title="One piece of work" about="It stops there and asks you.">{dollars("limit.work", "One piece of work, in dollars")}</Row>
+      <Row title="One piece of work" about="It stops there and asks you. Leave it empty for no limit.">{dollars("limit.work", "One piece of work, in dollars", "0")}</Row>
       <Row title="One answer in the chat" about="It is cut off there.">{dollars("limit.chat", "One answer in the chat, in dollars")}</Row>
       <Row title="Everything in 24 hours" about={me.waits === "day" ? <span class="wrong">Reached. New work waits, and the chat still answers.</span> : "After that new work waits. The chat still answers."}>
-        {dollars("limit.day", "Everything in 24 hours, in dollars", "None")}</Row>
+        {dollars("limit.day", "Everything in 24 hours, in dollars", "")}</Row>
       <Row title="One stretch of work" about="An agent that goes on longer is ended, and tries again.">
         <select aria-label="One stretch of work" value={String(me.settings["time.work"])} onChange={(event) => void put("time.work", event.currentTarget.value)}>
           {[["30", "30 minutes"], ["60", "1 hour"], ["180", "3 hours"], ["360", "6 hours"], ["720", "12 hours"]].map(([minutes, words]) => <option key={minutes} value={minutes}>{words}</option>)}

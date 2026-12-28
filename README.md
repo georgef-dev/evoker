@@ -80,7 +80,7 @@ Try it on its own with `evoker try .`, and put it on your screen with `evoker of
 You let agents work alone here, so some things are not up to them. The core enforces these, and no agent, add-on or setting gets past them.
 
 - **Agents work in a sandbox.** They have the internet, but not your files, your keys or Evoker's data. Add-ons have neither, except for the sites you allow.
-- **Every piece of work has a limit** on what it may cost, and stops there.
+- **Every piece of work has a limit** on what it may cost, and stops there. Only you can raise it, or do without one.
 - **Your yes is yours.** It is not in the API, so nothing can give it for you.
 - **You can go back.** Evoker keeps copies of everything, and makes one before an add-on goes in.
 - **You see what was proved**, and what was not. Formal checks are run again by Evoker itself, not believed.

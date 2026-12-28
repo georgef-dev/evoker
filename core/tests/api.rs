@@ -463,6 +463,14 @@ async fn money_is_the_persons_to_limit_and_not_the_add_ons() {
         let work = fine(&api, &one, &start(more)).await;
         assert_eq!(work["startWork"]["limitCents"], 2500);
     }
+    // The person can do without a limit. Then only one that it asks for itself holds.
+    let limit = |to: &str| api.store().change_setting(&me, "limit.work", to).unwrap();
+    limit("0");
+    for (more, held) in [("", json!(null)), (", limitCents: 999999", json!(999_999))] {
+        let work = fine(&api, &one, &start(more)).await;
+        assert_eq!(work["startWork"]["limitCents"], held);
+    }
+    limit("");
     let mut store = api.store();
     store.add_agent(&me, "opus", 1, "opus", None, 4).unwrap();
     let due = store.due().unwrap().unwrap();

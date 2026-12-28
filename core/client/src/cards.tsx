@@ -51,7 +51,7 @@ function WorkDetail({ id }: { id: string }) {
   const how: Record<string, string> = { TESTS: "Tested", REVIEW: "Reviewed", MODEL: "Proven", NONE: "Not checked" };
   return (
     <div class="detail">
-      <p class="meta">{[work.agent?.name, work.repository?.name, `${money(work.spentCents)} of ${money(work.limitCents)}`, when(work.createdAt)].filter(Boolean).join(" · ")}</p>
+      <p class="meta">{[work.agent?.name, work.repository?.name, work.limitCents === null ? money(work.spentCents) : `${money(work.spentCents)} of ${money(work.limitCents)}`, when(work.createdAt)].filter(Boolean).join(" · ")}</p>
       {OPEN.includes(work.state) && <Do what={() => own({ do: "stopWork", id: Number(id) }).then(changed)}>Stop</Do>}
       {work.state === "HELD" && work.waitsFor !== "RELEASE" && work.repository && <p><a class="button" href={appAt(work.repository.id, id)}>Try it</a></p>}
       {work.waitsFor === "RELEASE" && <Approve work={id} />}

@@ -9,8 +9,8 @@ use crate::error::{Result, refused};
 
 /// The numbers: a name, the least and most, and what holds when nothing is set.
 const NUMBERS: [(&str, i64, i64, Option<i64>); 14] = [
-    // The most one piece of work may cost before it asks, in cents.
-    ("limit.work", 1, 10_000_000, Some(2500)),
+    // The most one piece of work may cost before it asks, in cents. With 0 there is no such limit.
+    ("limit.work", 0, 10_000_000, Some(2500)),
     // The most one answer in the chat may cost.
     ("limit.chat", 1, 10_000_000, Some(200)),
     // The most everything may cost within 24 hours.
@@ -121,7 +121,10 @@ impl Store {
 
     /// The most work may cost before a person is asked, in cents.
     pub fn limit_cents(&self) -> Result<i64> {
-        Ok(self.number("limit.work")?.unwrap_or(2500))
+        Ok(match self.number("limit.work")?.unwrap_or(2500) {
+            0 => work::NO_LIMIT,
+            limit => limit,
+        })
     }
 
     pub fn settings(&self) -> Result<Value> {

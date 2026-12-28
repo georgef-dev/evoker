@@ -134,6 +134,10 @@ fn the_person_sets_the_limit_that_was_reached() {
     store.answer(&ME, question, "Yes").unwrap();
     let (left, question, _) = reach(&mut store, 500);
     assert_eq!(left, 500);
+    store.answer(&ME, question, "No limit").unwrap();
+    // Nor has what it is a part of, or it would stop there.
+    let (left, question, _) = reach(&mut store, 10_000_000);
+    assert!(left > 100_000_000_000, "{left}");
     store.answer(&ME, question, "no").unwrap();
     assert!(store.due().unwrap().is_none());
     assert!(store.is_stopped(Some(part)).unwrap());

@@ -1,7 +1,7 @@
 {
   "name": "projects",
   "title": "Projects",
-  "version": "0.9.2",
+  "version": "0.10.0",
   "api": 0,
   "stores": {
     "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!", "reviewer": "Agent", "unreviewed": "Boolean", "showFirst": "Boolean" },
@@ -9,7 +9,7 @@
       "project": "Project",
       "name": "String",
       "text": "String!",
-      "limitCents": "Int!",
+      "limitCents": "Int",
       "removed": "Boolean!",
       "starts": "String!",
       "every": "String",
@@ -17,6 +17,7 @@
       "day": "Int",
       "zone": "String",
       "after": "Objective",
+      "waitsFor": "[Objective!]",
       "repository": "Repository"
     },
     "Addition": {
@@ -152,11 +153,20 @@
     },
     {
       "name": "newObjective",
-      "does": "For the main chat: gives a project something new to reach, with a lead and a chat of its own, when no objective it has fits. What is about one it has goes there with pass_on. Use it, and not start_work, for all that belongs to a project. Give what the person wants in their own words and nothing before them, and a name of two to five words. Find projects with projects_projects",
+      "does": "For the main chat: gives a project something new to reach, with a lead and a chat of its own, when no objective it has fits. What is about one it has goes there with pass_on. Use it, and not start_work, for all that belongs to a project. Give what the person wants in their own words and nothing before them, and a name of two to five words. Find projects with projects_projects. If others have to be met first, such as when they should be done one after another, give their numbers in after: it waits, and starts by itself when they are met. Never write into the text that it should wait",
       "input": {
         "project": "ID!",
         "name": "String",
-        "text": "String!"
+        "text": "String!",
+        "after": "[ID!]"
+      }
+    },
+    {
+      "name": "waitFor",
+      "does": "For the main chat, and the chat about an objective: has an objective wait until others of its project are met, and start by itself then. Give their numbers in after. With nothing in after it waits no more, and starts now. In the main chat, say which one with objective. Find them with projects_objectives",
+      "input": {
+        "objective": "ID",
+        "after": "[ID!]!"
       }
     },
     {

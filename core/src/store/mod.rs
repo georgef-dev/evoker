@@ -94,7 +94,7 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
             "json_object('title', title, 'ask', ask, 'state', state, 'may', may, 'by', by, 'agent', agent,
               'repository', repository, 'about', CASE WHEN about IS NULL THEN NULL
                 ELSE json_object('type', about_type, 'id', about) END,
-              'partOf', part_of, 'limitCents', limit_cents, 'spentCents', spent_cents,
+              'partOf', part_of, 'limitCents', iif(limit_cents < 500000000000, limit_cents, NULL), 'spentCents', spent_cents,
               'answer', answer, 'createdAt', created_at, 'startedAt', started_at,
               'endedAt', ended_at, 'link', link, 'reviews', reviews, 'continues', continues, 'thread', thread, 'says', json(iif(says, 'true', 'false')),
               'waitsFor', iif(state = 'HELD', CASE stage WHEN 'REVIEW' THEN 'REVIEW' WHEN 'HOLD' THEN 'RELEASE' END, NULL))",
@@ -119,7 +119,7 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
             "questions",
             "json_object('work', work, 'by', by, 'text', text, 'choices', json(choices),
               'needsYes', json(iif(does IS NULL, 'false', 'true')), 'answer', answer,
-              'limitCents', iif(answer IS NULL AND does LIKE 'limit%', (SELECT limit_cents FROM work WHERE id = questions.work), NULL),
+              'limitCents', iif(answer IS NULL AND does LIKE 'limit%', (SELECT iif(limit_cents < 500000000000, limit_cents, NULL) FROM work WHERE id = questions.work), NULL),
               'createdAt', created_at, 'answeredAt', answered_at, 'thread', thread)",
         ),
         "Proof" => (

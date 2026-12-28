@@ -75,7 +75,7 @@
           const { title, state, agent, repository, spentCents, limitCents, answer, ask, link, parts, proof, partOf } = work;
           get("detail").replaceChildren(...[
             el("button", { type: "button", className: "button", textContent: "Back", on: { click: () => (partOf ? open(partOf.id) : board()) } }),
-            el("div", {}, el("h2", { textContent: title }), el("p", { className: "meta", textContent: [STATE[state], agent?.name, repository?.name, `${money(spentCents)} of ${money(limitCents)}`].filter(Boolean).join(" · ") })),
+            el("div", {}, el("h2", { textContent: title }), el("p", { className: "meta", textContent: [STATE[state], agent?.name, repository?.name, limitCents === null ? money(spentCents) : `${money(spentCents)} of ${money(limitCents)}`].filter(Boolean).join(" · ") })),
             OPEN.includes(state) && el("button", { type: "button", className: "button", textContent: "Stop it", on: { click: ({ currentTarget }) => {
               if (currentTarget.dataset.sure) return void evoker.ask("mutation ($id: ID!) { stopWork(id: $id) { id } }", { id }).catch(wrong);
               currentTarget.dataset.sure = "yes";

@@ -104,7 +104,7 @@ pub fn core() -> Vec<Shape> {
                         field: "partOf",
                     },
                 ),
-                ("limitCents", kept("Int!")),
+                ("limitCents", kept("Int")),
                 ("spentCents", kept("Int!")),
                 ("answer", kept("String")),
                 (

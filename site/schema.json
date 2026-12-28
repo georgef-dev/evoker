@@ -3408,13 +3408,9 @@
     "name": "limitCents",
     "args": [],
     "type": {
-     "kind": "NON_NULL",
-     "name": null,
-     "ofType": {
-      "kind": "SCALAR",
-      "name": "Int",
-      "ofType": null
-     }
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
     }
    },
    {

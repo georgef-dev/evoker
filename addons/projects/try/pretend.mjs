@@ -21,6 +21,12 @@ if (thread) {
   else if (last.includes("wrong place")) console.log(await use("newObjective", { project: 1, text: "x" }));
   else console.log(/^How it stands: (.*)$/m.exec(ask)?.[1] ?? "I do not know.");
 } else if (!work) {
+  const last = ask.split("\n[").at(-1);
+  const numbers = (text) => text.match(/\d+/g) ?? [];
+  const [, one, first] = /objective (\d+) waits for ([\d ]*)\./.exec(last) ?? [];
+  const [, p, before] = /barn for project (\d+) once (.*) is there/.exec(last) ?? [];
+  if (one) { console.log(await use("waitFor", { objective: one, after: numbers(first) })); process.exit(); }
+  if (p) { console.log(await use("newObjective", { project: p, text: "A quick barn", after: numbers(before) })); process.exit(); }
   const made = /shed for project (\d+)/.exec(ask.split("\n[").at(-1))?.[1];
   console.log(made ? await use("newObjective", { project: made, text: "A quick shed" }) : "Hello.");
 } else if (ask.includes("You do one feature of a project.")) {

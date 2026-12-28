@@ -32,7 +32,7 @@ export const fields = {
     id: "", title: "A few plain words.", ask: "All that was asked, as the agent reads it.", state: "How it stands.",
     may: "Whether it may change its repository.", by: "Who started it, such as person:1, lead or add-on:notes.",
     agent: "Who does it.", repository: "What it is done in.", about: "The thing it was started for, of any type.",
-    partOf: "The work it is a part of.", parts: "Its own parts.", limitCents: "The most it may cost, with its parts.",
+    partOf: "The work it is a part of.", parts: "Its own parts.", limitCents: "The most it may cost, with its parts. Null when the person set no limit.",
     spentCents: "What it cost so far.", answer: "What the agent said at the end, in Markdown.",
     proof: "What was checked about it.", artifacts: "The files it handed back.", questions: "What it asked a person.",
     createdAt: "", startedAt: "", endedAt: "", link: "Its pull request, if it has one.",

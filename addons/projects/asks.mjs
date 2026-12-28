@@ -1,5 +1,7 @@
 // What the agents are told. They see nothing else, so the page of the project is in all of it.
 const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
+// What is left of a limit. Without one, it never ends.
+const mayCost = (cents) => (cents === Infinity ? "The person set no limit on what it may cost: spend what it needs, and no more." : `All work on this objective may still cost ${dollars(cents)} together, with your own. Keep to that.`);
 const cut = (text, most) => (!text ? "(nothing)" : text.length > most ? `${text.slice(0, most)}\n(cut off here)` : text);
 const list = (lines, none = "- nothing yet") => lines.join("\n") || none;
 
@@ -67,8 +69,8 @@ const talk = (said, chat) => {
 const stands = (o) => (!o.run ? "not begun" : o.run.state === "met" ? `met. ${cut(o.run.summary, 400)}` : o.run.state === "going" ? "being worked on" : "ended, not met");
 
 // What the lead knows when it answers in the chat. It is quick there, and plans in work of its own.
-export const lead = ({ project: p, objective, run, notes, limit, waits }) => {
-  const stand = !run ? "It has not begun." : { going: "It is being worked on.", met: "It is met. The person can still ask for more.", unmet: "It ended, and is not met.", limit: "The money of it is used up. The person can raise the limit on the page beside this chat.", failed: "It failed.", stopped: "The person stopped it. It goes on when they say here what they want: hand that on." }[run.state];
+export const lead = ({ project: p, objective, run, notes, limit, waits, first }) => {
+  const stand = !run ? first.length ? `It has not begun. It waits for ${first.map((name) => `"${name}"`).join(" and ")} to be met, and starts by itself then. If the person wants it now, or to wait for something else, use \`projects_waitFor\`.` : "It has not begun." : { going: "It is being worked on.", met: "It is met. The person can still ask for more.", unmet: "It ended, and is not met.", limit: "The money of it is used up. The person can raise the limit on the page beside this chat.", failed: "It failed.", stopped: "The person stopped it. It goes on when they say here what they want: hand that on." }[run.state];
   return cut(`You lead one objective of the project "${p.name}": the person steers it here.
 
 What you do with what they say:
@@ -83,7 +85,7 @@ Do not say that something is done when it is only handed on.
 
 ${objective.text}
 
-How it stands: ${stand}${p.paused ? " The project is paused: nothing starts until the person goes on with it." : ""}${waits ? " Its repository is not there yet, and nothing starts before." : ""} It may still cost ${dollars(Math.max(0, limit))}.
+How it stands: ${stand}${p.paused ? " The project is paused: nothing starts until the person goes on with it." : ""}${waits ? " Its repository is not there yet, and nothing starts before." : ""}${limit === Infinity ? " It has no limit on what it may cost." : ` It may still cost ${dollars(Math.max(0, limit))}.`}
 ${run?.understood ? `\nHow you understood it: ${run.understood}\n` : ""}${run?.summary ? `\nHow it went: ${run.summary}\n` : ""}
 Its features:
 ${run ? list(run.features.map((f) => `- ${f.title}: ${f.work ? `work ${f.work.id}, ${f.work.state}${f.work.answer ? `. ${cut(f.work.answer, 700)}` : ""}` : `not started${f.after.length ? `, waits for ${f.after.map((a) => a.title).join(", ")}` : ""}`}`), "- none yet") : "- none yet"}
@@ -91,18 +93,18 @@ ${run ? list(run.features.map((f) => `- ${f.title}: ${f.work ? `work ${f.work.id
 ${page(p, notes)}`, 28000);
 };
 
-export const plan = ({ project: p, objective, others, earlier, limit, notes, said, chat }) => `You lead one objective of a project, from the first plan until it is met. Your part now is to understand it and define the features that serve it.
+export const plan = ({ project: p, objective, others, earlier, limit, notes, said, chat, again }) => `You lead one objective of a project, from the first plan until it is met. Your part now is to understand it and define the features that serve it.
 
 ${page(p, notes)}
 # The objective
 
 The objective: ${objective.text}
 ${talk(said, chat)}
-${objective.starts === "once" ? "It is to be met once. The person can add to it later, and then you go on with it." : "It comes back again and again. This is one time of many: plan only what this time needs."}
+${again ? "It comes back again and again. This is one time of many: plan only what this time needs." : "It is to be met once. The person can add to it later, and then you go on with it."}
 ${others.length ? `\nThe other objectives, which have leads of their own:\n${others.map((o) => `- ${cut(o.text, 600)}\n  How it stands: ${stands(o)}`).join("\n")}\n` : ""}${earlier.length ? `\nHow it went the times before, newest first:\n${earlier.map((r) => `- ${cut(r.summary || r.problem, 1000)} (features: ${r.features.map((f) => f.title).join(", ") || "none"})`).join("\n")}\n` : ""}
 First look at what there is. Then use the tool \`projects_understood\` to say in a few plain sentences what the objective means and how to tell that it is met, and to name it in two to five words. Ask the person only if you cannot go on without them.
 
-All work on this objective may still cost ${dollars(limit)} together, with your own. Keep the plan within that. What you say last goes to the person, in the chat you have with them about this objective: say in a few plain sentences what comes now.
+${mayCost(limit)} What you say last goes to the person, in the chat you have with them about this objective: say in a few plain sentences what comes now.
 
 ${how(p, notes)}`;
 
@@ -125,7 +127,7 @@ Check in what there is whether the objective is really met. Where there are scre
 ${objective.name ? "" : "\nIt has no short name yet. Use `projects_understood` once more, with a `name` of two to five words that makes a good heading on a phone.\n"}
 Before you finish, read the page of the project once more against what there is now: what goes against something else on it, what is no longer so, what was settled. Put it right.
 
-All work on this objective may still cost ${dollars(limit)} together, with your own. A feature that was not started either waited for one that failed or had no money left. What you say last is your answer in the chat with the person: say it to them, short and in plain words.
+${mayCost(limit)} A feature that was not started either waited for one that failed or had no money left. What you say last is your answer in the chat with the person: say it to them, short and in plain words.
 
 ${how(p, notes)}`;
 

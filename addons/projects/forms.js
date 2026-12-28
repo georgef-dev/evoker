@@ -21,6 +21,10 @@ const dollars = (cents, more = {}) => {
   input.wrapper = make("span", { className: "kept-field" }, make("span", { ariaHidden: "true" }, "$"), input);
   return input;
 };
+// The field for the limit of an objective. Empty is no limit, which is null.
+const limitInput = (cents, more = {}) => dollars(cents, { placeholder: "No limit", ...more });
+const limitOf = (written, from) => (written.trim() ? centsOf(written, from ?? 0) : null);
+const NO_LIMIT = "Leave it empty for no limit.";
 // A number, or a sum such as 12+3*2. What begins with a plus is added to the limit there is. Evoker's own fields do it the same way.
 const centsOf = (written, from = 0) => {
   const text = written.replace(/[\s$]/g, "").replace(/,/g, ".").replace(/×/g, "*").replace(/÷/g, "/").replace(/[−–]/g, "-");
@@ -290,23 +294,31 @@ const projectForm = async (saved, cancel) => {
 const atOnceItem = (control) => make("div", { className: "item" }, make("div", { className: "item-words" }, make("p", {}, "At the same time"),
   make("p", { className: "meta" }, "How many things agents may do at once in this project.")), make("div", { className: "item-end" }, control));
 
-// When an objective starts. `others` are those it can follow.
-const whenFields = (objective, others, repositories, changed) => {
+// Whether it starts again and again: by itself, or because one that it waits for does.
+const comesBack = (o, all, seen = []) => ["schedule", "repository"].includes(o.starts) || (!seen.includes(o.id) && waitsOn(o).some((x) => { const it = all.find((y) => y.id === x.id); return it && comesBack(it, all, [...seen, o.id]); }));
+
+// When an objective starts. `others` are those it can wait for, and `isMet` says which of them are met.
+const whenFields = (objective, others, isMet, repositories, changed) => {
   const starts = select([["once", "Once, right away"], ["schedule", "Again and again, on a schedule"],
-    ...(others.length ? [["after", "Each time another objective is met"]] : []),
+    ...(others.length ? [["after", "When another objective is met"]] : []),
     ...(repositories.length ? [["repository", "Each time a repository changes"]] : [])], objective?.starts);
   const every = select([["hour", "Every hour"], ["day", "Every day"], ["week", "Every week"], ["month", "Every month"]], objective?.every ?? "week");
   const time = make("input", { type: "time", required: true, value: objective?.time ?? "09:00" });
   const minute = make("input", { type: "number", min: 0, max: 59, step: 1, required: true, value: Number((objective?.time ?? "09:00").split(":")[1]) });
   const weekday = select([1, 2, 3, 4, 5, 6, 0].map((d) => [String(d), DAYS[d]]), objective?.every === "week" ? objective.day : 1);
   const date = make("input", { type: "number", min: 1, max: 28, step: 1, required: true, value: objective?.every === "month" ? objective.day : 1 });
-  const after = select(others.map((o) => [o.id, nameOf(o)]), objective?.after?.id);
+  // The newest is the most likely one: they are often done one after another.
+  const first = new Set(objective && waitsOn(objective).length ? waitsOn(objective).map((o) => o.id) : others.slice(-1).map((o) => o.id));
+  const boxes = others.toReversed().map((o) => make("label", { className: "one-of" }, make("input", { type: "checkbox", value: o.id, checked: first.has(o.id), onchange: ({ target }) => { if (target.checked) first.add(o.id); else first.delete(o.id); refresh(); } }), make("span", {}, nameOf(o))));
+  const after = make("div", { className: "waits-for", role: "group", ariaLabel: "Waits for" }, boxes);
+  const chosen = () => others.filter((o) => first.has(o.id));
+  const again = () => chosen().some((o) => comesBack(o, others));
   const repository = select(repositories.map((r) => [r.id, r.name]), objective?.repository?.id);
   const zone = objective?.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const fields = {
     every: field("How often", every), weekday: field("On", weekday), date: field("On day of the month", date),
     time: field("At", time, `Time in ${zone}.`), minute: field("Minutes past the hour", minute),
-    after: field("After", after, null, true), repository: field("Which repository", repository, "Changes made by projects themselves do not count.", true),
+    after: field("Waits for", after, " ", true), repository: field("Which repository", repository, "Changes made by projects themselves do not count.", true),
   };
   const refresh = () => {
     const scheduled = starts.value === "schedule";
@@ -314,9 +326,12 @@ const whenFields = (objective, others, repositories, changed) => {
       time: scheduled && every.value !== "hour", minute: scheduled && every.value === "hour", after: starts.value === "after", repository: starts.value === "repository" };
     for (const [name, node] of Object.entries(fields)) {
       node.hidden = !shown[name];
-      node.querySelector("input, select").disabled = !shown[name]; // So that a hidden field cannot stop the form.
+      for (const input of node.querySelectorAll("input, select")) input.disabled = !shown[name]; // So that a hidden field cannot stop the form.
     }
-    changed(starts.value);
+    const names = chosen().filter((o) => !isMet(o)).map(nameOf).join(" and ");
+    const now = starts.value === "once" || (starts.value === "after" && first.size > 0 && !again() && !names);
+    fields.after.say(!first.size ? "Choose at least one." : again() ? "It starts each time they are met, as one of them comes back." : names ? "It starts by itself, once, when all you chose are met." : "What you chose is met already, so it starts right away.");
+    changed({ now, again: starts.value === "after" ? again() : starts.value !== "once" });
   };
   starts.onchange = every.onchange = refresh;
   return {
@@ -325,11 +340,15 @@ const whenFields = (objective, others, repositories, changed) => {
     value: () => {
       const kind = starts.value;
       if (kind === "after") {
-        for (let id = after.value; id;) {
-          if (id === objective?.id) throw new Error("These objectives would start each other forever. Choose another one.");
-          const o = others.find((x) => x.id === id);
-          id = o?.starts === "after" ? o.after?.id : null;
-        }
+        if (!first.size) throw new Error("Choose what it waits for.");
+        const seen = new Set();
+        for (const id of [...first]) (function look(at) {
+          if (at === objective?.id) throw new Error("These objectives would wait for each other forever. Choose another one.");
+          if (seen.has(at)) return;
+          seen.add(at);
+          const o = others.find((x) => x.id === at);
+          if (o) for (const x of waitsOn(o)) look(x.id);
+        })(id);
       }
       const scheduled = kind === "schedule";
       return {
@@ -337,31 +356,31 @@ const whenFields = (objective, others, repositories, changed) => {
         time: !scheduled ? null : every.value === "hour" ? `00:${minute.value.padStart(2, "0")}` : time.value,
         day: !scheduled ? null : every.value === "week" ? Number(weekday.value) : every.value === "month" ? Number(date.value) : null,
         zone: scheduled ? zone : null,
-        after: kind === "after" ? after.value : null, repository: kind === "repository" ? repository.value : null,
+        after: null, waitsFor: kind === "after" ? [...first] : [], repository: kind === "repository" ? repository.value : null,
       };
     },
   };
 };
 // Its parts belong together, and it can start work. So this is not kept until the person presses the button.
-const whenForm = async (objective, begun, others, save, cancel) => {
+const whenForm = async (objective, begun, others, isMet, save, cancel) => {
   let node;
-  const when = whenFields(objective, others, await everything("repositories", "id name"), (kind) => { if (node) node.submitButton.textContent = kind === "once" && !begun ? "Use this and start" : "Use this"; });
+  const when = whenFields(objective, others, isMet, await everything("repositories", "id name"), ({ now }) => { if (node) node.submitButton.textContent = now && !begun() ? "Use this and start" : "Use this"; });
   node = form(when.nodes, () => save(when.value()), "Use this", cancel, false);
   when.refresh();
   return node;
 };
 
-const objectiveForm = async (projectId, others, saved, cancel) => {
+const objectiveForm = async (projectId, others, isMet, saved, cancel) => {
   const text = make("textarea", { rows: 3, required: true });
-  const limit = dollars(1000, { required: true });
+  const limit = limitInput(1000);
   const limitField = field("Limit in dollars", limit, " ");
   let node;
-  const when = whenFields(null, others, await everything("repositories", "id name"), (kind) => {
-    limitField.say(kind === "once" ? "The most that all work on it may cost." : "The most that all work on it may cost, each time.");
-    if (node) node.submitButton.textContent = kind === "once" ? "Add and start" : "Add";
+  const when = whenFields(null, others, isMet, await everything("repositories", "id name"), ({ now, again }) => {
+    limitField.say(`The most that all work on it may cost${again ? ", each time" : ""}. ${NO_LIMIT}`);
+    if (node) node.submitButton.textContent = now ? "Add and start" : "Add";
   });
   node = form([field("What should be reached", text, "The lead works out the features for it.", true), ...when.nodes, limitField], async () => {
-    await putObjective(null, { project: projectId, text: text.value.trim(), limitCents: centsOf(limit.value), removed: false, ...when.value() });
+    await putObjective(null, { project: projectId, text: text.value.trim(), limitCents: limitOf(limit.value), removed: false, ...when.value() });
     await saved();
   }, "Add", cancel);
   when.refresh();

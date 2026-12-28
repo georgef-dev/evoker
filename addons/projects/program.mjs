@@ -15,7 +15,9 @@ import { connect, forgetKey, makeRepository, unfinished } from "./places.mjs";
 const MOST = 1000; // The most one piece of work may cost: what evoker.json asks for.
 // With less than this left, nothing is started: one new limit for the objective is better than each piece of work
 // stopping to ask for a little more. The page works it out in the same way.
-const least = (objective) => Math.max(10, Math.min(100, Math.round(objective.limitCents * 0.1)));
+// An objective without a limit has null there.
+const limitOf = (objective) => objective.limitCents ?? Infinity;
+const least = (objective) => Math.max(10, Math.min(100, Math.round(limitOf(objective) * 0.1)));
 const KEEP_RUNS = 10; // How many earlier runs of an objective are kept.
 
 const WORK = "id state answer limitCents spentCents";
@@ -33,7 +35,7 @@ let projects, objectives, tracks, starts, asks, notes, additions, threads;
 const load = () => {
   // Objectives before projects. The other way around, one that is made with its project just now would seem to have
   // none, and would be tidied away.
-  objectives = all("projects_objectives", "id name text limitCents removed starts every time day zone project { id } after { id } repository { id }").reverse();
+  objectives = all("projects_objectives", "id name text limitCents removed starts every time day zone project { id } after { id } waitsFor { id } repository { id }").reverse();
   projects = all("projects_projects", "id name about atOnce paused removed unreviewed showFirst reviewer { id retired } lead { id retired } repository { id name } place { id owner name about state url problem triedAt }");
   for (const o of objectives) o.project = projects.find((p) => p.id === o.project?.id) ?? null;
   starts = all("projects_starts", "id why key objective { id }").reverse();
@@ -50,6 +52,19 @@ const trackOf = (objective) => tracks.find((t) => t.objective?.id === objective.
 const waits = (project) => Boolean(project.place && !project.repository);
 const threadOf = (objective) => threads.find((t) => t.about?.id === objective.id);
 const live = (objective) => !objective.removed && objective.project && !objective.project.removed;
+
+// ---- What an objective waits for: others that have to be met first
+
+// Before 0.10 it could be only one, in `after`.
+const waitsOn = (o) => (o.starts !== "after" ? [] : o.waitsFor?.length ? o.waitsFor : [o.after]).map((x) => objectives.find((y) => y.id === x?.id && !y.removed)).filter(Boolean);
+const isMet = (o) => trackOf(o)?.run?.state === "met";
+const unmet = (o) => waitsOn(o).filter((x) => !isMet(x));
+const lost = (o) => (o.starts === "after" && !waitsOn(o).length) || (o.starts === "repository" && !o.repository);
+// Whether it starts again and again: by itself, or because what it waits for does.
+const comesBack = (o, seen = []) => ["schedule", "repository"].includes(o.starts) || (!seen.includes(o) && waitsOn(o).some((x) => comesBack(x, [...seen, o])));
+const leadsBack = (o, to = o, seen = []) => waitsOn(o).some((x) => (x === to || (!seen.includes(x) && leadsBack(x, to, [...seen, o]))));
+const mayFollow = (o) => o.starts === "after" && !lost(o) && !unmet(o).length && !leadsBack(o);
+const followKey = (o) => `after-${waitsOn(o).map((x) => trackOf(x).run.id).join("-")}`;
 
 // ---- The chat about an objective. Evoker shows it beside the page of the objective, and its lead answers there.
 
@@ -81,7 +96,7 @@ const openChat = (objective, fromChat = false) => {
   const there = threadOf(objective);
   const { project } = objective;
   const run = trackOf(objective)?.run;
-  const knows = leadAsk({ project, objective, run, notes: notesOf(project), waits: waits(project), limit: run ? left(run, objective) : objective.limitCents });
+  const knows = leadAsk({ project, objective, run, notes: notesOf(project), waits: waits(project), limit: run ? left(run, objective) : limitOf(objective), first: run ? [] : unmet(objective).map(nameOf) });
   if (there?.knows === knows && there.title === nameOf(objective)) return;
   const { it } = ask("mutation($input: OpenThread!) { it: openThread(input: $input) { id } }", { input: {
     about: { type: "projects_Objective", id: objective.id }, title: nameOf(objective), page: `/objective/${objective.id}`,
@@ -95,10 +110,12 @@ const tellChats = () => { for (const o of objectives.filter(live)) openChat(o); 
 
 const works = (run) => [...run.leading, ...run.features.map((f) => f.work).filter(Boolean)];
 const active = (run) => (run ? works(run).filter((w) => !ended(w)) : []);
-const spent = (run) => run.beforeCents + sum(works(run).map((w) => (ended(w) ? w.spentCents : Math.max(w.limitCents, w.spentCents))));
-const left = (run, objective) => objective.limitCents - spent(run);
+const spent = (run) => run.beforeCents + sum(works(run).map((w) => (ended(w) ? w.spentCents : Math.max(w.limitCents ?? 0, w.spentCents))));
+const left = (run, objective) => limitOf(objective) - spent(run);
 // Kept back so that the lead can still look at the features when they are done.
-const kept = (objective) => Math.max(least(objective), Math.round(objective.limitCents * 0.15));
+const kept = (objective) => (objective.limitCents === null ? 0 : Math.max(least(objective), Math.round(objective.limitCents * 0.15)));
+// What one piece of work may cost. Without a limit, it gets what the person lets any work cost, in Evoker's settings.
+const most = (cents) => (cents === Infinity ? null : Math.min(MOST, cents));
 
 const dead = (run, f) => {
   if (f.work) return ended(f.work) && f.work.state !== "DONE";
@@ -133,9 +150,9 @@ const startLead = (objective, run, limitCents) => {
   const { project } = objective;
   // One that was stopped before it had planned anything plans once more.
   const first = !run.leading.length || (!run.features.length && (!run.understood || run.leading.at(-1).state === "STOPPED"));
-  const about = { project, objective, run, limit: left(run, objective), notes: notesOf(project), said: said(objective), chat: chatOf(objective) };
+  const about = { project, objective, run, limit: left(run, objective), notes: notesOf(project), said: said(objective), chat: chatOf(objective), again: comesBack(objective) };
   // One that comes back again and again is looked at with fresh eyes each time.
-  const before = objective.starts === "once" ? trackOf(objective).earlier[0] : null;
+  const before = comesBack(objective) ? null : trackOf(objective).earlier[0];
   const lead = run.leading.at(-1) ??
     (before && ask("query($id: ID!) { it: projects_run(id: $id) { leading { id } } }", { id: before.id }).it?.leading.at(-1));
   if (first) {
@@ -179,12 +196,12 @@ const step = (objective, run) => {
   const money = left(run, objective);
   if (!lead) {
     if (money < LEAST) return void end(run, "limit");
-    startLead(objective, run, Math.min(MOST, money, Math.max(LEAST, Math.round(money * 0.3))));
+    startLead(objective, run, most(Math.min(money, Math.max(LEAST, Math.round(money * 0.3)))));
     return true;
   }
   if (unheard(objective).length) {
     if (money < LEAST) return void end(run, "limit");
-    startLead(objective, run, Math.min(MOST, money));
+    startLead(objective, run, most(money));
     return true;
   }
   const forFeatures = money - kept(objective);
@@ -194,14 +211,14 @@ const step = (objective, run) => {
     // to ask for money that is there. What it leaves goes to the others.
     const share = Math.floor(forFeatures / pending(run).length);
     const alone = ready(run).length === 1 && !active(run).length;
-    startFeature(objective, run, f, Math.min(MOST, forFeatures, Math.max(LEAST, alone ? share * 2 : share)));
+    startFeature(objective, run, f, most(Math.min(forFeatures, Math.max(LEAST, alone ? share * 2 : share))));
     return true;
   }
   if (active(run).length) return false;
   // Nothing runs and nothing can start. If features ended since the lead last looked, it looks again.
   if (run.features.some((x) => x.work && Number(x.work.id) > Number(lead.id))) {
     if (money < LEAST) return void end(run, "limit");
-    startLead(objective, run, Math.min(MOST, money));
+    startLead(objective, run, most(money));
     return true;
   }
   if (forFeatures < LEAST) return void end(run, "limit");
@@ -221,7 +238,7 @@ const begin = (objective, track, key, why, more = {}) => {
   const run = put("Run", {
     objective, key, why, state: "going", startedAt: now(), leading: [], features: [],
     // An objective that is met once has one limit for all its runs. One that comes back has it each time.
-    beforeCents: last && objective.starts === "once" ? spent(last) : 0,
+    beforeCents: last && !comesBack(objective) ? spent(last) : 0,
   });
   put("Track", track, { run, earlier: last ? [last, ...track.earlier] : track.earlier, ...more });
   while (track.earlier.length > KEEP_RUNS) {
@@ -247,18 +264,16 @@ const request = (objective, key, why) => {
   starts.push(put("Start", { objective, key, why }));
 };
 
-const leadsBack = (objective) => {
-  const seen = new Set();
-  for (let o = objective; o?.starts === "after" && o.after; o = objectives.find((x) => x.id === o.after.id)) {
-    if (seen.has(o.id)) return true;
-    seen.add(o.id);
-  }
-  return false;
+// One was met just now. What comes back with it starts again. What starts only once is looked for each time, in `tick`,
+// so that it also starts when the project was paused at this moment, or when all it waits for was met long ago.
+const afterMet = (objective) => {
+  for (const o of objectives) if (waitsOn(o).includes(objective) && comesBack(o) && mayFollow(o)) request(o, followKey(o), "after");
 };
 
-const afterMet = (objective, run) => {
-  for (const o of objectives)
-    if (o.starts === "after" && o.after?.id === objective.id && !leadsBack(o)) request(o, `after-${run.id}`, "after");
+// It begins anew when what it waits for is met. What was so far is an earlier time.
+const setAside = (objective) => {
+  const track = trackOf(objective);
+  if (track?.run && !busy(track)) put("Track", track, { run: null, earlier: [track.run, ...track.earlier] });
 };
 
 // Work of ours in a repository must not start an objective that waits for changes there, or it would go round forever.
@@ -280,7 +295,6 @@ const halt = (objective, track, stop) => {
 
 const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
 const shorter = (text, most = 300) => { const plain = String(text ?? "").trim(); return plain.length > most ? `${plain.slice(0, most).trimEnd()}…` : plain; };
-const lost = (o) => (o.starts === "after" && !objectives.some((x) => x.id === o.after?.id && !x.removed)) || (o.starts === "repository" && !o.repository);
 
 const needs = () => {
   const list = [];
@@ -291,11 +305,14 @@ const needs = () => {
   }
   for (const o of objectives.filter(live)) {
     const run = trackOf(o)?.run;
+    // What waits for it stands still as well.
+    const behind = objectives.filter((x) => live(x) && !trackOf(x)?.run && waitsOn(x).includes(o)).map((x) => `“${nameOf(x)}”`);
+    const held = behind.length ? ` ${behind.join(" and ")} ${behind.length > 1 ? "wait" : "waits"} for it.` : "";
     const add = (kind, does, text, tell = true) => list.push({ key: `${kind}-${o.id}`, title: nameOf(o).slice(0, 80), page: `/objective/${o.id}`, does, text: `${o.project.name}: ${text}`.slice(0, 600), tell });
-    if (run && !run.settled && run.state === "limit") add("limit", "Raise the limit", `the money is used up. It has a limit of ${dollars(o.limitCents)}.`);
+    if (run && !run.settled && run.state === "limit") add("limit", "Raise the limit", `the money is used up. It has a limit of ${dollars(limitOf(o))}.${held}`);
     // The chat about the objective told these already.
-    else if (run && !run.settled && run.state === "unmet") add("unmet", "See what happened", `ended, but not met. ${shorter(run.summary)}`, false);
-    else if (run && !run.settled && run.state === "failed") add("failed", "See what happened", `failed. ${shorter(run.problem)}`, false);
+    else if (run && !run.settled && run.state === "unmet") add("unmet", "See what happened", `ended, but not met.${held} ${shorter(run.summary)}`, false);
+    else if (run && !run.settled && run.state === "failed") add("failed", "See what happened", `failed.${held} ${shorter(run.problem)}`, false);
     else if (run?.state === "going" && run.problem) add("stuck", "See why", `has work that could not start. Evoker tries again by itself. ${shorter(run.problem)}`, false);
     else if (lost(o)) add("lost", "Choose when it starts", "will not start by itself any more: what it waited for is gone.");
   }
@@ -386,6 +403,15 @@ const tick = (wake) => {
       for (const s of starts.filter((x) => x.objective?.id === o.id)) remove("Start", s);
       starts = starts.filter((x) => x.objective?.id !== o.id);
     }
+
+    // The person chose anew what it waits for.
+    const waitAgain = starts.filter((x) => x.objective?.id === o.id && x.why === "wait");
+    if (waitAgain.length) {
+      setAside(o);
+      for (const s of waitAgain) remove("Start", s);
+      starts = starts.filter((x) => !waitAgain.includes(x));
+    }
+    if (!track.run && !paused && !comesBack(o) && mayFollow(o)) begin(o, track, followKey(o), "after");
 
     for (const s of starts.filter((x) => x.objective?.id === o.id)) {
       if (!paused && busy(track)) continue;
@@ -549,25 +575,64 @@ const goOn = (o, input) => {
   if (unheard(o).some((a) => a.text === text)) refuse("That is handed on already.");
   additions.push(put("Addition", { objective: o, text, at: now(), by: "chat", heard: null }));
   tick([]);
+  const first = trackOf(o)?.run ? [] : unmet(o).map((x) => `“${nameOf(x)}”`);
+  if (first.length) return { say: `Kept. It is planned with this when ${first.join(" and ")} ${first.length > 1 ? "are" : "is"} met, and starts by itself then. If they want it now, use projects_waitFor with nothing in after.`, did: "Kept for when it starts" };
   if (o.project.paused) return { say: "Kept. The project is paused, so nothing starts before the person goes on with it. Tell them.", did: "Kept for when the project goes on" };
   if (trackOf(o)?.run?.state === "limit") return { say: "Kept, but the money of this objective is used up. It goes on when the person raises the limit, on the page beside this chat. Tell them.", did: "Kept until the limit is raised" };
   return { say: "Handed on in their words. The plan is made anew with it, and what comes of it is said in this chat. Do not wait for it.", did: "Planning it now" };
 };
 
+// The others of its project that have to be met first, by their numbers.
+const firstOnes = (project, ids, o) => [...new Set(ids.map(String))].map((id) => {
+  const x = objectives.find((y) => y.id === id && y.project === project && !y.removed);
+  if (!x || x === o) refuse(`${x ? "It cannot wait for itself" : `This project has no objective ${id}`}. It has: ${objectives.filter((y) => y.project === project && live(y) && y !== o).map((y) => `${y.id} (${nameOf(y)})`).join(", ") || "no other"}.`);
+  return x;
+});
+const waitsWords = (o) => {
+  if (comesBack(o)) return `It starts each time ${waitsOn(o).map((x) => `“${nameOf(x)}”`).join(" and ")} is met.`;
+  if (trackOf(o)?.run) return "It waits for nothing from now on. More of it begins when it is handed on in its chat.";
+  const first = unmet(o).map((x) => `“${nameOf(x)}”`).join(" and ");
+  return first ? `It waits for ${first}, and starts by itself when ${unmet(o).length > 1 ? "those are" : "that is"} met.` : "Nothing holds it back, so it starts now.";
+};
+const waitFor = (o, input) => {
+  if (busy(trackOf(o) ?? {})) refuse("It is being worked on already, so it cannot wait. Stop it first if the person wants that.");
+  const first = firstOnes(o.project, input.after, o);
+  const was = { starts: o.starts, waitsFor: o.waitsFor, after: o.after };
+  if (!first.length && o.starts !== "after") refuse("It waits for no other objective.");
+  Object.assign(o, first.length ? { starts: "after", waitsFor: first, after: null } : { starts: "once", waitsFor: [], after: null });
+  if (leadsBack(o)) {
+    Object.assign(o, was);
+    refuse("They would wait for each other forever.");
+  }
+  put("Objective", o, { every: null, time: null, day: null, zone: null, repository: null });
+  if (first.length) setAside(o);
+  const say = waitsWords(o);
+  tick([]);
+  return { say: `${say}${o.project.paused ? " The project is paused, so nothing starts before the person goes on with it." : ""}`, did: first.length ? `“${nameOf(o)}” waits for ${first.map((x) => `“${nameOf(x)}”`).join(" and ")}` : `“${nameOf(o)}” waits no more`, open: `/objective/${o.id}` };
+};
+
 const use = ({ ability, input, work, thread }) => {
   if (ability === "made") return handIn({ input, work });
+  if (ability === "waitFor") {
+    if (work) refuse("Only the main chat and the chat about an objective can use this.");
+    const o = objectives.find((x) => x.id === String(thread ? thread.about.id : input.objective));
+    if (!o || !live(o)) refuse("There is no such objective. Find its number with projects_objectives.");
+    return waitFor(o, input);
+  }
   if (ability === "newObjective") {
     if (work || thread) refuse("Only the main chat can use this.");
     const p = projects.find((x) => x.id === String(input.project) && !x.removed);
     if (!p) refuse("There is no such project.");
     if (!input.text.trim()) refuse("Say what should be reached.");
     const limitCents = 1000; // As the form for one has it. The person can change it there.
-    const o = put("Objective", { project: p, name: asName(input.name), text: input.text.trim(), limitCents, removed: false, starts: "once" });
+    const first = firstOnes(p, input.after ?? []);
+    const o = put("Objective", { project: p, name: asName(input.name), text: input.text.trim(), limitCents, removed: false, starts: first.length ? "after" : "once", waitsFor: first });
     objectives.push(o);
     openChat(o, true);
+    const waits = waitsWords(o);
     tick([]);
     return {
-      say: `Added as objective ${o.id}, with a limit of $${limitCents / 100}, which the person can change on its page. It has a chat of its own there, that begins with what they said here.${p.paused ? " The project is paused, so it starts when they go on with it." : ""}`,
+      say: `Added as objective ${o.id}, with a limit of $${limitCents / 100}, which the person can change or take away on its page.${first.length ? ` ${waits}` : ""} It has a chat of its own there, that begins with what they said here.${p.paused ? " The project is paused, so it starts when they go on with it." : ""}`,
       did: `New objective “${nameOf(o)}”`, open: `/objective/${o.id}`,
     };
   }
@@ -599,7 +664,7 @@ const use = ({ ability, input, work, thread }) => {
     put("Run", run, { understood: input.text.trim() });
     if (!objective.name && asName(input.name)) {
       // As it is now: the person may have changed it meanwhile, and all of it is written.
-      const { it } = ask("query($id: ID!) { it: projects_objective(id: $id) { name text limitCents removed starts every time day zone after { id } repository { id } } }", { id: objective.id });
+      const { it } = ask("query($id: ID!) { it: projects_objective(id: $id) { name text limitCents removed starts every time day zone after { id } waitsFor { id } repository { id } } }", { id: objective.id });
       if (it && !it.name) put("Objective", Object.assign(objective, it), { name: asName(input.name) });
     }
     return "Kept. Now define the features, or finish if there is nothing to do.";
@@ -632,8 +697,8 @@ const use = ({ ability, input, work, thread }) => {
     const open = pending(run);
     if (input.met && open.length) refuse(`These features are not done: ${open.map((f) => f.title).join(", ")}. End your turn to let them run, or finish with met false.`);
     if (!input.summary.trim()) refuse("Say how it went.");
-    if (input.met) afterMet(objective, run);
     end(run, input.met ? "met" : "unmet", { summary: input.summary.trim() });
+    if (input.met) afterMet(objective);
     tick([]);
     return "Finished. End your turn now.";
   }

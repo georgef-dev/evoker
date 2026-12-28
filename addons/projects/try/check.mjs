@@ -226,6 +226,60 @@ stop: async ({ project, objective, track, over, until, check, send, wait }) => {
   check("and leaves it with its objective", await until("the list is empty", async () => !(await waiting()).length));
 },
 
+chain: async ({ project, objective, track, over, until, check, allWork, send, wait }) => {
+  const p = await project("One after another", 3);
+  const say = async (text) => {
+    const had = (await send("{ messages(first: 1) { nodes { id } } }", false)).messages.nodes[0]?.id ?? 0;
+    await send(`mutation { say(text: "${text}", files: [], thread: null) }`, false);
+    return until(`an answer to ${text}`, async () => { const [m] = (await send("{ messages(first: 1) { nodes { id by text } } }", false)).messages.nodes; return m && m.by === "lead" && Number(m.id) > Number(had) && m.text; });
+  };
+  const paused = (yes) => send(`mutation { projects_putProject(id: ${p}, input: { name: "One after another", lead: 1, atOnce: 3, repository: 1, paused: ${yes}, removed: false }) { id } }`);
+  const goals = async () => (await send("{ projects_objectives(first: 20) { nodes { id text starts limitCents waitsFor { id } } } }")).projects_objectives.nodes;
+  const a = await objective(p, "Build one with 1 features", null);
+  const b = await objective(p, "Build two with 1 features", 500, `starts: "after", waitsFor: [${a}]`);
+  const told = await say(`A barn for project ${p} once ${a} and ${b} is there`);
+  check("the main chat can add one that waits for others", /waits for .* and .*starts by itself/.test(told), told);
+  const c = (await goals()).find((x) => x.text.includes("barn")).id;
+  check("and it is kept as that", (await goals()).find((x) => x.id === c).waitsFor.map((x) => x.id).join() === `${a},${b}`);
+  check("what waits has not begun", !(await track(b))?.run && !(await track(c))?.run);
+  const loop = await say(`objective ${a} waits for ${c}.`);
+  check("one at work cannot be made to wait", /worked on already/.test(loop), loop);
+  const ta = await until("the first is met", async () => { const t = await track(a); return t?.run?.state === "met" && t; });
+  const limits = [...ta.run.leading, ...ta.run.features.map((f) => f.work)].map((w) => w.limitCents);
+  check("without a limit of its own, its work gets what the person lets any work cost", limits.length === 3 && limits.every((x) => x === 2500), limits.join());
+  const tb = await over(b);
+  check("the next one starts by itself", tb.run.state === "met" && tb.run.why === "after");
+  check("the last one starts when both are met", (await over(c)).run.why === "after");
+  const began = async (o) => Date.parse((await track(o)).run.leading[0].startedAt);
+  check("one after another", await began(a) < await began(b) && await began(b) < await began(c));
+
+  const round = await say(`objective ${a} waits for ${c}.`);
+  check("they cannot wait for each other", /forever/.test(round) && (await goals()).find((x) => x.id === a).starts === "once", round);
+  await paused(true);
+  const d = await objective(p, "quick late", 100, `starts: "after", waitsFor: [${a}]`);
+  await wait(1500);
+  check("nothing starts while the project is paused", !(await track(d))?.run);
+  await paused(false);
+  check("one that waits for what is met already starts, as soon as it may", (await over(d)).run.state === "met");
+
+  // What was told to wait in words has ended, not met. It waits for real from now on, and begins anew.
+  const e = await objective(p, "silent with 1 features", 500);
+  await over(e);
+  const slow = await objective(p, "Build three with 1 features", 500);
+  const held = await say(`objective ${e} waits for ${slow}.`);
+  const te = await until("it is set aside", async () => { const t = await track(e); return !t.run && t; });
+  check("one that ended can wait, and what it did is an earlier time", /starts by itself/.test(held) && te.earlier.length === 1, held);
+  const free = await say(`objective ${e} waits for .`);
+  await until("it starts", async () => (await track(e)).run);
+  check("and with nothing to wait for it starts now", /starts now/.test(free) && (await goals()).find((x) => x.id === e).starts === "once", free);
+  await over(slow);
+  await send(`mutation { projects_putStart(input: { objective: ${a}, why: "person" }) { id } }`);
+  await until("the first is met once more", async () => { const t = await track(a); return t.earlier.length === 1 && t.run?.state === "met"; });
+  await wait(1500);
+  check("doing the first once more does not start the others again", !(await track(b)).earlier.length && !(await track(d)).earlier.length);
+  check("a list of what waits is empty but for what failed", (await send("{ needs { title } }")).needs.length === 1);
+},
+
 pause: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, worst, wait }) => {
   const p4 = await project("Paused", 1, "").then(async (id) => { await send(`mutation { projects_putProject(id: ${id}, input: { name: "Paused", lead: 1, atOnce: 1, paused: true, removed: false }) { id } }`); return id; });
   const q = await objective(p4, "Wait with 2 features", 200);

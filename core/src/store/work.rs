@@ -10,6 +10,9 @@ use super::{NOW, Store, Waits, check_text, record, threads, title};
 use crate::caller::{Caller, Permission};
 use crate::error::{Error, Result, refused};
 
+/// What stands for no limit, in cents: more than anything will cost. What is left of it, which a part or a review gets,
+/// is no limit either, so all from half of it on is told as none.
+pub(super) const NO_LIMIT: i64 = 1_000_000_000_000;
 /// The least a yes gives work that reached its limit, in cents.
 const LEAST_MORE: i64 = 100;
 /// After this many turns in a row that broke, work has failed.
@@ -575,8 +578,13 @@ impl Store {
                     no if no.eq_ignore_ascii_case("no") => return stop(tx, by, work),
                     // Before 0.1.6 the question did not say how much, but "as much again".
                     word if word.eq_ignore_ascii_case("yes") => yes.trim().parse().unwrap_or(limit),
+                    none if none.eq_ignore_ascii_case("no limit") => NO_LIMIT,
                     amount => match cents(amount) {
-                        None => return refused("say Yes, No, or a new limit in dollars, such as 5"),
+                        None => {
+                            return refused(
+                                "say Yes, No, No limit, or a new limit in dollars, such as 5",
+                            );
+                        }
                         Some(limit) if limit <= spent => {
                             return refused(format!(
                                 "it has spent {} already, so the new limit has to be more than that",
@@ -956,7 +964,7 @@ fn settle(
                 tx,
                 Some(work),
                 &text,
-                &["Yes".into(), "No".into()],
+                &["Yes".into(), "No limit".into(), "No".into()],
                 Some(&format!("limit {more}")),
             )?;
             set("ASKING")

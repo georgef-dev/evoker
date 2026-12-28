@@ -51,7 +51,7 @@ These protect you. No agent, add-on or setting can get past them, and the core e
 without relying on an agent to behave.
 
 1. Agents work only in the sandbox. They do not see your files, your accounts or Evoker's data.
-2. Every piece of work has a spending limit, and stops when it reaches it.
+2. Every piece of work has a spending limit, and stops when it reaches it. Only a person can raise it, or do without one.
 3. Nothing is published, bought or sent to anyone without your yes.
 4. Nothing is deleted for good without your yes.
 5. A change to stored data asks first, and makes a backup.

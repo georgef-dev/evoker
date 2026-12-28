@@ -1,7 +1,7 @@
 {
   "name": "board",
   "title": "Board",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": 0,
   "cards": [{ "name": "work", "title": "Board", "page": "board.html", "size": [12, 34], "replaces": "work" }],
   "wants": [

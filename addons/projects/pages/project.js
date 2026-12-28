@@ -176,7 +176,7 @@ function render() {
   const inOrder = [...objectives.filter(isActive), ...objectives.filter((o) => !isActive(o))];
   const [word, kind] = stands(project, all);
   const adding = opened("objective", "new");
-  const add = () => button("Add objective", opening("objective", "new", (close) => objectiveForm(projectId, others(), close, close), "textarea"), { id: "add" });
+  const add = () => button("Add objective", opening("objective", "new", (close) => objectiveForm(projectId, others(), isMet, close, close), "textarea"), { id: "add" });
   show(...[
     back(),
     make("div", { className: "title", key: "title" }, make("h1", {}, project.name), make("div", { className: "buttons" },

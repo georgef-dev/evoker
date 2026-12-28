@@ -779,8 +779,8 @@ settings: trying(async ({ b, base, send, project }) => {
   await p.click(`#when-${first.id}`);
   await p.fill("When", "after");
   await p.press("Use this");
-  await p.says("These objectives would start each other forever.");
-  check("two that would start each other are refused", (await goals()).find((g) => g.id === first.id).starts === "schedule");
+  await p.says("These objectives would wait for each other forever.");
+  check("two that would wait for each other are refused", (await goals()).find((g) => g.id === first.id).starts === "schedule");
   for (const [often, more, words] of [["hour", ["Minutes past the hour", "7"], "Every hour at :07"], ["day", ["At", "07:30"], "Every day at 07:30"], ["week", ["On", "3"], "Every Wednesday at 07:30"]]) {
     if (often !== "hour") await p.click(`#when-${first.id}`);
     await p.fill("When", "schedule");
@@ -819,7 +819,7 @@ settings: trying(async ({ b, base, send, project }) => {
   await p.key("Enter");
   await p.press("Remove this objective");
   await until("one is gone", async () => (await goals()).length === 1);
-  await p.says("The objective it followed is gone.");
+  await p.says("The objective it waited for is gone.");
   check("what followed it now needs the person, and says so", await p.ask("document.querySelector('[data-key=needs] button').textContent === 'Choose when it starts'"));
   await p.press("Choose when it starts");
   check("and the button opens the choice", await p.until("document.activeElement?.tagName === 'SELECT' && Boolean(document.activeElement.offsetParent)", 5000).catch(() => false));
