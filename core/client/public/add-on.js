@@ -49,6 +49,11 @@
      *  says is wrong goes to `thread`, or else to the chat. */
     openApp: ({ repository, work, thread }) => parent.postMessage({ openApp: { repository: String(repository), work: work && String(work), thread: thread && String(thread) } }, "*"),
     /** Opens Evoker's own list of all that waits for the person, at one of `needs` if its id is given. */
+    // When something goes on, from seconds since 1970, such as `pausedUntil` of work.
+    time: (seconds) => {
+      const at = new Date(seconds * 1000);
+      return at.toLocaleString([], { ...(at - Date.now() < 20 * 3600 * 1000 ? {} : { weekday: "long" }), hour: "numeric", minute: "2-digit" });
+    },
     openNeeds: (id = "") => parent.postMessage({ openNeeds: String(id) }, "*"),
     /** Asks now, and again whenever something changed. `show` gets the data when it is new. */
     live(query, variables, show, failed = (error) => console.error(error)) {

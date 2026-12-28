@@ -87,6 +87,13 @@ const works = (run) => (run ? [...run.leading, ...run.features.map((f) => f.work
 const asking = (run) => works(run).filter((w) => w.state === "ASKING");
 // Changes that are done, and wait for the person to let them in.
 const waiting = (run) => (run?.features ?? []).filter((f) => f.work?.state === "HELD" && f.work.waitsFor === "RELEASE");
+// Agents whose account is at its limit go on by themselves. An Evoker before 0.1.7 does not tell of it.
+const PAUSED = typeof evoker.time === "function" ? " pausedUntil" : "";
+const pausedWord = (w) => (w?.pausedUntil ? `Agents are at their limit until ${evoker.time(w.pausedUntil)}` : null);
+const allPaused = (run) => {
+  const left = works(run).filter((w) => !ended(w));
+  return left.length && left.every((w) => w.pausedUntil) ? left.reduce((a, b) => (b.pausedUntil < a.pausedUntil ? b : a)) : null;
+};
 const going = (run) => works(run).some((w) => !ended(w));
 const isDone = (f) => f.work?.state === "DONE";
 const spentOn = (run) => (run ? works(run).reduce((a, w) => a + w.spentCents, run.beforeCents) : 0);
@@ -112,6 +119,7 @@ const standing = (project, o, track) => {
   if (lostTrigger(o)) return ["Does not know when to start", "need"];
   if (run?.state === "met") return ["Done", ""];
   if (run?.state === "stopped") return [going(run) ? "Stopping" : "Stopped", ""];
+  if (allPaused(run)) return [pausedWord(allPaused(run)), ""];
   if (going(run)) {
     const lead = run.leading.at(-1);
     if (lead && !ended(lead)) return [run.leading.length === 1 ? "The lead is planning" : "The lead is checking", "live"];
@@ -153,8 +161,8 @@ const stands = (project, tracks) => {
   if (needs.length) return [needs.length === 1 ? needs[0].word : `${needs.length} things need you`, "need"];
   if (tracks.some((t) => going(t.run))) {
     if (project.paused) return ["Paused, but what runs is finished first", "live"];
-    const live = tracks.filter((t) => going(t.run));
-    return live.length === 1 ? standing(project, live[0].objective, live[0]) : ["Being worked on", "live"];
+    const live = tracks.filter((t) => going(t.run)).map((t) => standing(project, t.objective, t));
+    return live.every(([word]) => word === live[0][0]) ? live[0] : ["Being worked on", "live"];
   }
   if (project.paused) return ["Paused", ""];
   if (making(project)) return ["Its repository is being made", "live"];
@@ -255,7 +263,7 @@ const overview = (shown, failed) => {
   };
   liveList("projects_projects", "id name paused removed place { id state } repository { id name url problem }", 50, (x) => { projects = x; tell(); }, failed);
   liveList("projects_tracks", `id nextAt objective { id removed starts after { id removed } waitsFor { id removed } repository { id } project { id } }
-    run { id state settled problem summary startedAt endedAt beforeCents leading { id state spentCents } features { id title work { id state endedAt spentCents waitsFor } } }
+    run { id state settled problem summary startedAt endedAt beforeCents leading { id state spentCents${PAUSED} } features { id title work { id state endedAt spentCents waitsFor${PAUSED} } } }
     earlier { id summary startedAt endedAt }`, 10, (x) => { tracks = x; tell(); }, failed);
 };
 

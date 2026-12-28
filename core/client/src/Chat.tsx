@@ -6,7 +6,7 @@ import { FirstAgent } from "./AddAgent";
 import { ask, changed, type Me, useAsk } from "./api";
 import { Files, type Given, Going, Made, useFiles } from "./Files";
 import { Markdown } from "./Markdown";
-import { money, when } from "./parts";
+import { money, time, when } from "./parts";
 import { Questions } from "./Questions";
 import { OPEN, state, WORK, type Work } from "./work";
 
@@ -138,7 +138,8 @@ export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: s
       <p key="waits" class="meta going"><span class="dot need" />Work waits, as you set it: {me.waits === "day" ? <>{money(me.settings["limit.day"] as number)} in 24 hours is reached. <a href="#/settings">Change that</a></>
         : <>what is left of your week is yours. <a href="#/agents">Change that</a></>}</p>
     ),
-    answering && <p key="answering" class="meta going"><span class="dot live" />Answering…</p>,
+    me.paused && <p key="paused" class="meta going"><span class="dot" />{me.paused.by} is at its limit. {answering ? "Your answer comes" : "Agents go on by themselves"} at {time(me.paused.until)}.</p>,
+    answering && !me.paused && <p key="answering" class="meta going"><span class="dot live" />Answering…</p>,
     <Questions key="questions" thread={thread} />,
   ];
   const write = (

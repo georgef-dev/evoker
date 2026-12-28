@@ -11,6 +11,27 @@ use crate::error::{Error, Result, refused};
 /// How many answers are given in threads at the same time.
 pub(super) const AT_ONCE: i64 = 4;
 const MAX_KNOWS: usize = 60_000;
+/// Who answers begins anew each time, and reads this much of what was said. So a chat costs the same however
+/// long it is. What the person said stays whole, and so do the newest answers.
+pub(super) const BRIEFLY: &str = "(CASE
+    WHEN length(text) > 4000 AND (by LIKE 'person:%' OR row_number() OVER (ORDER BY id DESC) <= 10)
+        THEN substr(text, 1, 4000) || '… (cut short)'
+    WHEN length(text) > 600 AND by NOT LIKE 'person:%' AND row_number() OVER (ORDER BY id DESC) > 10
+        THEN substr(text, 1, 500) || '… (cut short)'
+    ELSE text END)";
+/// What comes before the newest messages, and how whoever answers reads the rest.
+pub(super) fn oldest_first(thread: Option<i64>) -> String {
+    let before = "messages(first: 50, after: 12) { nodes { id by text } }";
+    let before = match thread {
+        None => format!("{{ {before} }}"),
+        Some(id) => format!("{{ thread(id: {id}) {{ {before} }} }}"),
+    };
+    format!(
+        "The chat, oldest first. These are the newest 40 messages, and long ones are cut short. Evoker \
+         keeps them all. When something said earlier matters, read it with `query` before you answer: \
+         {{ message(id: 12) {{ text }} }} is one of them, and {before} those before it."
+    )
+}
 
 /// What a thread is opened with, or changed to.
 pub struct OpenThread {
@@ -486,13 +507,14 @@ pub(super) fn prompt(tx: &Transaction, thread: i64, note: &str) -> Result<String
             rows.join("\n")
         })
     };
+    let spoken = list(&SPOKEN.replace("{BRIEFLY}", BRIEFLY))?;
     let work = list(&format!(
         "SELECT id || ' ' || state || ': ' || title FROM work WHERE thread = ? AND state IN {OPEN} ORDER BY id"
     ))?;
     Ok(format!(
         "{ABOUT_THREAD}{note}\nThis chat is about: {title}\n\n{knows}\n\nWork that is not done yet:\n{work}\n\n\
-         The chat, oldest first:\n{}{}",
-        list(SPOKEN)?,
+         {}\n{spoken}{}",
+        oldest_first(Some(thread)),
         super::files::listed(tx, Some(thread))?
     ))
 }
@@ -502,7 +524,7 @@ const SPOKEN: &str = "SELECT text FROM (SELECT at, id, text FROM (
     SELECT created_at AS at, id, '[' || CASE WHEN by LIKE 'person:%' THEN 'the person'
                 WHEN by = 'lead' AND from_chat THEN 'the lead of the main chat'
                 WHEN by = 'lead' THEN 'you' ELSE by END
-            || iif(copy_of IS NULL, '', ', in the main chat') || '] ' || substr(text, 1, 4000)
+            || iif(copy_of IS NULL, '', ', in the main chat') || ', message ' || id || '] ' || {BRIEFLY}
             || coalesce((SELECT ' (with ' || group_concat('file ' || f.id, ', ') || ')'
                            FROM files f WHERE f.message = coalesce(copy_of, messages.id)), '') AS text
       FROM messages WHERE thread = ?1

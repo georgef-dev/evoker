@@ -15,6 +15,13 @@ export function when(at: string): string {
   return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
+/** When something begins again, in seconds since 1970. */
+export const time = (seconds: number) => {
+  const at = new Date(seconds * 1000);
+  const near = at.getTime() - Date.now() < 20 * 3600 * 1000;
+  return at.toLocaleString([], near ? { hour: "numeric", minute: "2-digit" } : { weekday: "long", hour: "numeric", minute: "2-digit" });
+};
+
 /** A button that waits for what it does, and says when that fails. */
 export function Do({ what, solid, label, children }: { what: () => Promise<unknown>; solid?: boolean; label?: string; children: ComponentChildren }) {
   const [busy, setBusy] = useState(false);

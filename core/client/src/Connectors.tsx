@@ -2,14 +2,9 @@
 import { useEffect, useState } from "preact/hooks";
 import { type Connector, type Connectors, changed, type Me, own } from "./api";
 import { Choice, Group, Kept, Meter, Row, useKeep } from "./fields";
-import { Do } from "./parts";
+import { Do, time } from "./parts";
 
 const PROGRAM: Record<string, string> = { claude: "Claude Code", codex: "Codex", pi: "Pi" };
-const time = (seconds: number) => {
-  const at = new Date(seconds * 1000);
-  const near = at.getTime() - Date.now() < 20 * 3600 * 1000;
-  return at.toLocaleString([], near ? { hour: "numeric", minute: "2-digit" } : { weekday: "long", hour: "numeric", minute: "2-digit" });
-};
 
 const what = (one: Connector, services: Connectors["services"]) => {
   if (one.url) return `Your own service at ${one.url}`;

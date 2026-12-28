@@ -9,7 +9,7 @@ import { Files } from "./Files";
 import { Frame } from "./Frame";
 import { Instead, standsIn } from "./Instead";
 import { Markdown } from "./Markdown";
-import { Do, money, when } from "./parts";
+import { Do, money, time, when } from "./parts";
 import { Repositories } from "./Repositories";
 import { OPEN, state, WORK, type Work } from "./work";
 
@@ -52,6 +52,7 @@ function WorkDetail({ id }: { id: string }) {
   return (
     <div class="detail">
       <p class="meta">{[work.agent?.name, work.repository?.name, work.limitCents === null ? money(work.spentCents) : `${money(work.spentCents)} of ${money(work.limitCents)}`, when(work.createdAt)].filter(Boolean).join(" · ")}</p>
+      {work.pausedUntil && <p class="meta">The account of its agent is at its limit. It goes on by itself at {time(work.pausedUntil)}, with all it has.</p>}
       {OPEN.includes(work.state) && <Do what={() => own({ do: "stopWork", id: Number(id) }).then(changed)}>Stop</Do>}
       {work.state === "HELD" && work.waitsFor !== "RELEASE" && work.repository && <p><a class="button" href={appAt(work.repository.id, id)}>Try it</a></p>}
       {work.waitsFor === "RELEASE" && <Approve work={id} />}

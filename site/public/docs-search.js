@@ -161,6 +161,7 @@ window.DOCS = [["Introduction","index.html","","Everything in Evoker is reached 
 ["Work.thread","objects/Work.html#thread","field",""],
 ["Work.says","objects/Work.html#says","field",""],
 ["Work.waitsFor","objects/Work.html#waitsFor","field",""],
+["Work.pausedUntil","objects/Work.html#pausedUntil","field",""],
 ["Work.approval","objects/Work.html#approval","field",""],
 ["Repository","objects/Repository.html","object","Something lasting that agents build or change: an app, a script, an add-on."],
 ["Repository.id","objects/Repository.html#id","field",""],

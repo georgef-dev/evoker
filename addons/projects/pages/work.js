@@ -245,7 +245,7 @@ const featureItem = (run, f) => {
   const failed = (id) => { const x = run.features.find((y) => y.id === id); return x?.work ? ["FAILED", "STOPPED"].includes(x.work.state) : x?.after.some((a) => failed(a.id)); };
   const over = run.state !== "going";
   const [word, kind] = !w ? [over || f.after.some((a) => failed(a.id)) ? "Not done" : "Not started", ""] : {
-    WAITING: ["Waits for its turn", ""], HELD: w.waitsFor === "RELEASE" ? ["Waits for your yes", "need"] : [w.waitsFor === "REVIEW" ? "Being reviewed" : "Waits to go in", ""], WORKING: ["Working", "live"], ASKING: ["Asks you something", "need"],
+    WAITING: [pausedWord(w) ?? "Waits for its turn", ""], HELD: w.waitsFor === "RELEASE" ? ["Waits for your yes", "need"] : [pausedWord(w) ?? (w.waitsFor === "REVIEW" ? "Being reviewed" : "Waits to go in"), ""], WORKING: ["Working", "live"], ASKING: ["Asks you something", "need"],
     DONE: ["Done", ""], FAILED: ["Failed", ""], STOPPED: ["Stopped", ""],
   }[w.state];
   const more = w?.state === "WORKING" ? [w.agent?.name, w.startedAt && `since ${day(w.startedAt)}`] : w && ended(w) ? [money(w.spentCents)] : [!w && f.after.length && `after ${f.after.map((a) => a.title).join(", ")}`];
@@ -344,11 +344,11 @@ const madeGroup = (its) => {
 const isReady = () => (ready.all ||= project !== undefined && ready.objectives && ready.tracks && [...lives.values()].every((l) => l.told));
 
 const tell = (error) => { wrong = error.message; render(); };
-const WORK = "id title state answer limitCents spentCents may link startedAt endedAt waitsFor agent { id name }" + (typeof evoker.openNeeds === "function" ? " approval { changes checked unchecked goes }" : "");
+const WORK = "id title state answer limitCents spentCents may link startedAt endedAt waitsFor agent { id name }" + PAUSED + (typeof evoker.openNeeds === "function" ? " approval { changes checked unchecked goes }" : "");
 const RESULT = `repository { ${REPOSITORY} } artifacts(first: 10) { nodes { id name bytes } }`;
 const TRACK = `query($id: ID!) { projects_track(id: $id) { id nextAt objective { ${OBJECTIVE} }
   run { id state settled why startedAt endedAt understood summary problem beforeCents
-    leading { id state answer limitCents spentCents questions(first: 5) { nodes { id text answer } } }
+    leading { id state answer limitCents spentCents${PAUSED} questions(first: 5) { nodes { id text answer } } }
     features { id title task made after { id title } work { ${WORK} questions(first: 5) { nodes { id text answer } } ${RESULT} } } }
   earlier { id state startedAt endedAt summary problem features { id title made work { id title state answer may link endedAt ${RESULT} } } } } }`;
 

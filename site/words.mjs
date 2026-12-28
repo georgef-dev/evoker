@@ -40,6 +40,7 @@ export const fields = {
     thread: "The thread it belongs to.", says: "Whether its answer is said in that thread.",
     approval: "What there is to know before the person says yes. Empty when it does not wait for that.",
     waitsFor: "While HELD: REVIEW, or RELEASE by the add-on whose rule holds it.",
+    pausedUntil: "Set while it, or what it waits for, such as its review, waits only because the account of an agent is over a limit, in seconds since 1970. It goes on by itself then.",
   },
   Repository: {
     id: "", owner: "Whose it is on GitHub. For one that is only in Evoker, the place Evoker keeps it: core, or addons.", name: "Its name. Another owner can have one with the same name.", about: "One line.", createdAt: "",

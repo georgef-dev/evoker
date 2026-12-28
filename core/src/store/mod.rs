@@ -97,7 +97,14 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
               'partOf', part_of, 'limitCents', iif(limit_cents < 500000000000, limit_cents, NULL), 'spentCents', spent_cents,
               'answer', answer, 'createdAt', created_at, 'startedAt', started_at,
               'endedAt', ended_at, 'link', link, 'reviews', reviews, 'continues', continues, 'thread', thread, 'says', json(iif(says, 'true', 'false')),
-              'waitsFor', iif(state = 'HELD', CASE stage WHEN 'REVIEW' THEN 'REVIEW' WHEN 'HOLD' THEN 'RELEASE' END, NULL))",
+              'waitsFor', iif(state = 'HELD', CASE stage WHEN 'REVIEW' THEN 'REVIEW' WHEN 'HOLD' THEN 'RELEASE' END, NULL),
+              'pausedUntil', CASE
+                WHEN state = 'WAITING' AND NOT on_parts THEN (SELECT iif(min(coalesce(a.paused_until, 0)) > unixepoch(), min(a.paused_until), NULL)
+                  FROM agents a WHERE a.retired = 0 AND a.id = coalesce(work.agent, a.id))
+                WHEN state = 'WAITING' OR (state = 'HELD' AND stage = 'REVIEW') THEN (SELECT iif(count(*) = count(until), min(until), NULL)
+                  FROM (SELECT iif(p.state = 'WAITING' AND NOT p.on_parts, (SELECT iif(min(coalesce(a.paused_until, 0)) > unixepoch(), min(a.paused_until), NULL)
+                      FROM agents a WHERE a.retired = 0 AND a.id = coalesce(p.agent, a.id)), NULL) AS until
+                    FROM work p WHERE p.part_of = work.id AND p.state IN ('WAITING', 'WORKING', 'ASKING', 'HELD'))) END)",
         ),
         "Repository" => (
             "repositories",

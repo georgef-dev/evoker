@@ -3,6 +3,7 @@
 use async_graphql::dynamic::{
     Field, FieldFuture, FieldValue, InputValue, Object, ResolverContext, TypeRef,
 };
+use async_graphql::parser::types::Selection;
 use async_graphql::{Error as GraphError, PathSegment, ServerError, Value};
 
 use super::{Asking, Core, given, root_name, type_ref};
@@ -290,6 +291,9 @@ fn kept(core: &Core, name: &str, ty: &TypeOf) -> Field {
                 return Ok(Some(FieldValue::value(Value::from_json(value.clone())?)));
             }
             let asking = asking(&ctx)?;
+            if of.name == THING && passes_by(&core, asking, &ctx, value) {
+                return Ok(None);
+            }
             if let Some(links) = value.as_array() {
                 let mut things = Vec::new();
                 for link in links {
@@ -310,6 +314,33 @@ fn kept(core: &Core, name: &str, ty: &TypeOf) -> Field {
             )
         })
     })
+}
+
+/// Whether a link leads to something the caller may not read, of a type it did not ask for. A list has
+/// things of other add-ons in it, and that is no mistake of whoever reads it for its own.
+fn passes_by(
+    core: &Core,
+    asking: &Asking,
+    ctx: &ResolverContext,
+    link: &serde_json::Value,
+) -> bool {
+    let Some((ty, shape)) = link["type"]
+        .as_str()
+        .and_then(|ty| Some((ty, core.shapes.get(ty)?)))
+    else {
+        return false;
+    };
+    let asked = &ctx.item.node.selection_set.node.items;
+    let named = asked.iter().any(|one| match &one.node {
+        Selection::Field(_) => false,
+        Selection::FragmentSpread(_) => true,
+        Selection::InlineFragment(part) => part
+            .node
+            .type_condition
+            .as_ref()
+            .is_none_or(|on| on.node.on.node == ty),
+    });
+    !named && !asking.caller.may(&shape.need)
 }
 
 /// Loads what a link leads to. One that leads to what is gone is empty.

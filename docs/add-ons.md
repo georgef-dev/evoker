@@ -223,6 +223,9 @@ by relative addresses, and the two of Evoker's above. They give:
 - `evoker.openApp({ repository, work, thread })`: starts what is built in a repository and shows it. With `work`, the
   change of that work, which is not in yet, on a copy of the person's data. With `thread`, what they point at goes to
   that chat. An Evoker before 0.1.5 has no `openApp`, so look whether it is there.
+- `evoker.time(seconds)`: when something goes on, in the person's own way, such as "10:20 PM". Work whose agent's
+  account is at its limit is `WAITING` and has `pausedUntil`; it goes on by itself then. Say so with
+  this, so that nobody thinks it is stuck. An Evoker before 0.1.7 has neither, so look whether `evoker.time` is there.
 - `evoker.openNeeds(id)`: opens the list of what waits for the person, at one of its `needs` if you give its id. An
   Evoker before 0.1.6 has no list, so look whether `openNeeds` is there.
 - `evoker.back("/")`: goes to where the person came from, which may be their home or another page. `evoker.from` is

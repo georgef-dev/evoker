@@ -280,3 +280,24 @@ fn an_agent_at_work_hears_what_it_is_told_in_the_persons_words() {
     assert!(told.is_err());
     assert!(store.stop_in_thread(there.id, thread, other).is_err());
 }
+
+#[test]
+fn a_long_chat_is_read_briefly_and_the_persons_words_whole() {
+    for in_thread in [false, true] {
+        let mut store = store();
+        let thread = in_thread.then(|| open(&mut store, 1));
+        let long = |what: &str| format!("{what} {} end-of-{what}", "x".repeat(2000));
+        for n in 0..30 {
+            say(&mut store, thread, &long(&format!("asked-{n}.")));
+            let lead = turn(&mut store);
+            answer(&mut store, &lead, &long(&format!("answered-{n}.")));
+        }
+        say(&mut store, thread, "And now?");
+        let prompt = turn(&mut store).prompt;
+        // Only the newest forty are there: the person's in full, and the lead's newest.
+        assert!(!prompt.contains("asked-9.") && prompt.contains("end-of-asked-11."));
+        assert!(prompt.contains("answered-11.") && !prompt.contains("end-of-answered-11."));
+        assert!(prompt.contains("end-of-answered-29.") && prompt.contains("message(id: 12)"));
+        assert_eq!(prompt.contains("{ thread(id: 1) { messages("), in_thread);
+    }
+}

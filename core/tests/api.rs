@@ -131,6 +131,14 @@ async fn no_way_through_a_query_goes_around_a_permission() {
         json!({ "ask": "Hidden", "repository": null, "about": null })
     );
     assert_eq!(errors.len(), 2);
+    // Whoever looks for its own passes by what belongs to others.
+    let own = add_on("one", &[Permission::WorkRead]);
+    let query = "{ allWork { nodes { ask about { ... on Repository { id } } } } }";
+    let data = fine(&api, &own, query).await;
+    assert_eq!(
+        data["allWork"]["nodes"][0],
+        json!({ "ask": "Hidden", "about": null })
+    );
 
     for query in [
         "{ ideas_ideas { nodes { title } } }",

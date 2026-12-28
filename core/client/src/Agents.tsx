@@ -6,19 +6,13 @@ import { changed, type Connector, type Me, own, useAsk, useConnectors } from "./
 import { Bar } from "./Bar";
 import { ConnectorList, ModelField } from "./Connectors";
 import { Choice, Group, Kept, Row, Stepper, useKeep } from "./fields";
-import { Do, money } from "./parts";
+import { Do, money, time } from "./parts";
 
 interface Agent {
   id: string; name: string; connector: string | null; model: string; effort: string | null; atOnce: number;
   leads: boolean; retired: boolean; pausedUntil: number | null; spentWeekCents: number;
 }
 const effortName: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Higher", max: "Most" };
-
-const time = (seconds: number) => {
-  const at = new Date(seconds * 1000);
-  const near = at.getTime() - Date.now() < 20 * 3600 * 1000;
-  return at.toLocaleString([], near ? { hour: "numeric", minute: "2-digit" } : { weekday: "long", hour: "numeric", minute: "2-digit" });
-};
 
 export function Agents({ me, renew, at }: { me: Me; renew: () => Promise<void>; at: string }) {
   const data = useAsk<{ agents: { nodes: Agent[] }; allWork: { nodes: { id: string; state: string; title: string; agent: { id: string } | null }[] } }>(

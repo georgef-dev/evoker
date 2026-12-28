@@ -3603,6 +3603,15 @@
     }
    },
    {
+    "name": "pausedUntil",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
     "name": "approval",
     "args": [],
     "type": {

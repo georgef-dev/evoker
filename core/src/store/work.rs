@@ -395,12 +395,36 @@ impl Store {
                       WHERE connector = ?",
                     params![until, turn.agent.connector],
                 )?;
+                // An answer in the chat that waits because of it has nothing else to tell of it.
+                record(
+                    tx,
+                    &Caller::Agent(turn.work),
+                    "agent.changed",
+                    "Agent",
+                    turn.agent.id,
+                )?;
             }
             match turn.work {
                 None => answered(tx, turn, outcome),
                 Some(work) => settle(tx, work, turn, session, outcome),
             }
         })
+    }
+
+    /// The account whose limit keeps every agent from going on, and until when, in seconds since 1970.
+    pub fn paused(&self) -> Result<Option<(String, i64)>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT c.name, a.paused_until FROM agents a JOIN connectors c ON c.id = a.connector
+                  WHERE a.retired = 0 AND a.paused_until > unixepoch()
+                    AND NOT EXISTS (SELECT 1 FROM agents f
+                          WHERE f.retired = 0 AND coalesce(f.paused_until, 0) <= unixepoch())
+                  ORDER BY a.paused_until, a.id LIMIT 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?)
     }
 
     /// Goes on where Evoker was stopped: turns that were running are over, and their work waits.
@@ -1256,14 +1280,15 @@ fn chat_prompt(tx: &Transaction, note: &str) -> Result<String> {
         "SELECT id || ' ' || state || ': ' || title FROM work
           WHERE part_of IS NULL AND thread IS NULL ORDER BY id DESC LIMIT 20",
     )?;
-    prompt += "\n\nThe chat, oldest first:\n";
-    prompt += &list(
-        "SELECT text FROM (SELECT id, '[' || by || ', message ' || id || '] ' || substr(text, 1, 4000)
+    prompt += &format!("\n\n{}\n", threads::oldest_first(None));
+    prompt += &list(&format!(
+        "SELECT text FROM (SELECT id, '[' || by || ', message ' || id || '] ' || {}
                 || iif(did = '[]', '', ' (you did: ' || (SELECT group_concat(value ->> 'text', '; ') FROM json_each(did)) || ')')
                 || coalesce((SELECT ' (with ' || group_concat('file ' || f.id, ', ') || ')'
                                FROM files f WHERE f.message = messages.id), '') AS text
            FROM messages WHERE thread IS NULL ORDER BY id DESC LIMIT 40) ORDER BY id",
-    )?;
+        threads::BRIEFLY
+    ))?;
     prompt += &super::files::listed(tx, None)?;
     Ok(prompt)
 }

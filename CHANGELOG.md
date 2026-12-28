@@ -7,7 +7,10 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 
 - **One objective can wait for others.** Say in the chat that things should be done one after another, or choose "When another objective is met" and tick which ones. It starts by itself when they are met, also if they were met long ago or while the project was paused. If one it waits for ends without being met, your list says what stands still because of it. An objective that ended can be told to wait too, and then begins anew. (Projects 0.10)
 - **No limit, if you like.** Leave the limit of an objective empty, or that of "One piece of work" under Settings, and nothing stops to ask for more. When work asks, "No limit" is one of the answers. The limit for 24 hours still holds, if you set one.
-- **For add-ons:** `limitCents` of work is null when it has no limit.
+- **You see why agents pause.** When Claude Code or Codex is at its limit, the chat says so and when agents go on by themselves. The work says it too, and so do objectives (Projects 0.10.1). Before, it only said "Waiting".
+- **The chat costs about the same however long it gets.** The lead reads your own words in full, its newest answers too, and the start of older ones. All of it is kept, and it looks up the rest when it matters.
+- **What a project has cost** is added up again when another add-on, such as one of your own, has work too. It said $0.00.
+- **For add-ons:** `limitCents` of work is null when it has no limit. `pausedUntil` of work, and `evoker.time`, say when it goes on.
 
 ## 0.1.6 (2026-12-27)
 

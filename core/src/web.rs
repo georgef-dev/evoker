@@ -953,6 +953,7 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "appsMay": crate::apps::said(&store)?,
             "spent": { "day": store.spent_lately()?.0, "week": store.spent_lately()?.1 },
             "waits": store.waits()?.map(crate::store::Waits::name),
+            "paused": store.paused()?.map(|(by, until)| json!({ "by": by, "until": until })),
             "devices": store.devices(&by, secret(&headers).unwrap_or_default())?,
             "ways": store.own_ways(&by)?,
             "pushKey": push_key,

@@ -142,3 +142,34 @@ fn the_person_sets_the_limit_that_was_reached() {
     assert!(store.due().unwrap().is_none());
     assert!(store.is_stopped(Some(part)).unwrap());
 }
+
+#[test]
+fn work_says_until_when_its_account_is_at_its_limit() {
+    let mut store = store();
+    let shapes = evoker::shape::core();
+    let shape = shapes.iter().find(|one| one.name == "Work").unwrap();
+    let until = |store: &Store, id: i64| {
+        let rows = store.page(&ME, shape, None, None, 50).unwrap();
+        let (_, row) = rows.into_iter().find(|(one, _)| *one == id).unwrap();
+        row["pausedUntil"].as_i64()
+    };
+    let id = work(&mut store, None, 100, None);
+    let first = turn(&mut store);
+    assert_eq!(store.paused().unwrap(), None);
+    let later = i64::MAX / 1000;
+    end(&mut store, &first, &Outcome::Limited(Some(later)));
+    assert_eq!(until(&store, id), Some(later));
+    // What waits only for a part that is paused is paused as well.
+    let above = work(&mut store, None, 100, None);
+    let part = work(&mut store, Some(above), 100, None);
+    assert_eq!(until(&store, part), Some(later));
+    let by = store.connector(first.agent.connector).unwrap().name;
+    assert_eq!(store.paused().unwrap(), Some((by, later)));
+    assert!(store.due().unwrap().is_none());
+
+    // Somebody on another account takes it up, so nothing is paused.
+    store.add_agent(&ME, "gpt", 2, "gpt", None, 4).unwrap();
+    assert_eq!(until(&store, id), None);
+    assert_eq!(store.paused().unwrap(), None);
+    assert_eq!(turn(&mut store).work, Some(id));
+}

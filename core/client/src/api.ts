@@ -97,6 +97,8 @@ interface Window { used: number; until: number }
 export interface Me {
   /** What keeps new work from starting: what was spent in a day, or what is left of the account. */
   waits: "day" | "allowance" | null;
+  /** The account whose limit keeps every agent from going on, and until when. */
+  paused: { by: string; until: number } | null;
   settings: Record<string, number | string | null>;
   appsMay: Record<string, boolean>;
   spent: { day: number; week: number };

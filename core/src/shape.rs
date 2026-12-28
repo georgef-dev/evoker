@@ -137,6 +137,7 @@ pub fn core() -> Vec<Shape> {
                 ("thread", kept("Thread")),
                 ("says", kept("Boolean!")),
                 ("waitsFor", kept("String")),
+                ("pausedUntil", kept("Int")),
             ],
         ),
         shape(
