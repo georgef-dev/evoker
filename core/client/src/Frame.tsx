@@ -43,13 +43,48 @@ function Leave({ addOn, url, close }: { addOn: AddOn; url: URL; close: () => voi
   );
 }
 
+/** A page of an add-on over what the person looks at, as high as what is in it. */
+function Over({ addOn, path, title, close }: { addOn: AddOn; path: string; title?: string; close: () => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  const frame = useRef<{ end: () => void }>(null);
+  const [height, setHeight] = useState(160);
+  const page = pageOf(addOn, path);
+  useEffect(() => {
+    box.current!.showModal();
+    // Going somewhere leaves it as well.
+    const leave = () => box.current?.close();
+    addEventListener("hashchange", leave);
+    return () => removeEventListener("hashchange", leave);
+  }, []);
+  // What was just typed in it is kept first.
+  const end = () => (frame.current ? frame.current.end() : box.current!.close());
+  if (!page) return null;
+  const name = title ?? page.title;
+  return (
+    <dialog ref={box} class="leave over" aria-label={name} onClose={close} onCancel={(event) => {
+      event.preventDefault();
+      end();
+    }} onClick={(event) => event.target === event.currentTarget && end()}>
+      <div class="over-in">
+        <div class="title"><h2 tabIndex={-1} autoFocus>{name}</h2><button type="button" class="button" onClick={end}>Close</button></div>
+        <div class="over-page" style={{ height: `${height}px` }}>
+          <Frame addOn={addOn} file={page.page} title={name} path={path} within="window" ends={frame} tall={setHeight} close={() => box.current?.close()} />
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 /** `place` is the screen of the core it stands in for, and `broke` hears why it cannot. Each new `top` shows its beginning. */
-export function Frame({ addOn, file, title, path = "/", within, card, place, broke, from, back, top }: {
-  addOn: AddOn; file: string; title: string; path?: string; within: "card" | "page"; /** Which one it is, of a card that can be there many times. */ card?: string; place?: string; broke?: (why: string) => void;
+export function Frame({ addOn, file, title, path = "/", within, card, place, broke, from, back, top, ends, tall, close }: {
+  addOn: AddOn; file: string; title: string; path?: string; within: "card" | "page" | "window"; /** Which one it is, of a card that can be there many times. */ card?: string; place?: string; broke?: (why: string) => void;
   from?: string; back?: (to: string) => void; top?: number;
+  /** In a window: how to end it, what hears how high it is, and what closes it. */
+  ends?: { current: { end: () => void } | null }; tall?: (height: number) => void; close?: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [leaving, setLeaving] = useState<URL>();
+  const [over, setOver] = useState<{ path: string; title?: string }>();
   const { show } = useWaiting();
   const [source] = useState(() => `${addOn.base}${file}#${encodeURIComponent(JSON.stringify({ in: within, path, from, card, theme: worn() }))}`);
   // Before anything else runs. The page in it asks as soon as it is there, and a question nobody hears is never answered.
@@ -60,7 +95,14 @@ export function Frame({ addOn, file, title, path = "/", within, card, place, bro
       if (data.up) clearTimeout(slow);
       if (typeof data.broke === "string") broke?.(data.broke.slice(0, 200));
       const page = (path: string) => `#/add-on/${addOn.name}/${path.replace(/^\/+/, "")}`;
+      if (data.window && typeof data.window.path === "string" && !close && pageOf(addOn, data.window.path)) {
+        setOver({ path: data.window.path, title: data.window.title ? String(data.window.title).slice(0, 80) : undefined });
+      }
+      if (Number.isFinite(data.height)) tall?.(Math.max(80, Math.min(data.height, 20_000)));
+      if (close && (data.close || typeof data.back === "string")) return close();
       if (typeof data.open === "string") {
+        // It may lead to the page the window is over.
+        close?.();
         if (data.instead && within === "page" && !place) openInstead(page(data.open));
         else location.hash = page(data.open);
       }
@@ -93,12 +135,21 @@ export function Frame({ addOn, file, title, path = "/", within, card, place, bro
       tell({ id: data.id, ...await askAs(addOn.name, String(query), variables, place).then((data) => ({ data }), (error: Error) => ({ error: error.message })) });
     };
     const slow = broke && setTimeout(() => broke("It took too long."), PATIENCE);
+    if (ends) {
+      ends.current = { end: () => {
+        tell({ end: true });
+        // One that does not answer closes all the same.
+        ending = setTimeout(() => close?.(), 3000);
+      } };
+    }
+    let ending: ReturnType<typeof setTimeout> | undefined;
     const look = () => tell({ theme: worn() });
     addEventListener("message", hear);
     addEventListener("theme", look);
     const stop = onChange(() => tell({ changed: true }));
     return () => {
       clearTimeout(slow);
+      clearTimeout(ending);
       removeEventListener("message", hear);
       removeEventListener("theme", look);
       stop();
@@ -110,6 +161,7 @@ export function Frame({ addOn, file, title, path = "/", within, card, place, bro
   return (
     <>
       <iframe ref={frame} class={`frame frame-${within}`} title={title} src={source} sandbox="allow-scripts allow-forms allow-modals" />
+      {over && <Over key={over.path} addOn={addOn} {...over} close={() => setOver(undefined)} />}
       {leaving && <Leave addOn={addOn} url={leaving} close={() => setLeaving(undefined)} />}
     </>
   );

@@ -20,7 +20,10 @@ h2 { margin-bottom: var(--space-3); color: var(--ink); font-size: var(--text-l);
 .panel:has(> :is(.item, .panel-head, .panel-foot, .facts, .meters, .empty, li)), .panel:has(> details > .item) { padding: 0; }
 .need-box { padding: var(--space-4); border: 1px solid var(--need-line); border-radius: var(--radius-l); background: var(--need-surface); }
 .group > .need-box { margin-top: var(--space-3); }
-[data-in="card"] .title { margin-top: 0; }
+[data-in="card"] .title, [data-in="window"] .title { margin-top: 0; }
+/* What tells how high a window is has no room outside itself. */
+[data-in="window"] body { box-sizing: border-box; min-height: 0; margin: 0; }
+[data-in="window"] body > :last-child { margin-bottom: 0; }
 /* On a card the panel is the card itself: items lie right on it. */
 [data-in="card"] .item { padding-inline: 0; }
 [data-in="card"] .item + .item { border-top: 1px solid var(--line); }

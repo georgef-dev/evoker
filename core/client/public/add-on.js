@@ -18,6 +18,7 @@
     if (source !== parent || !data) return;
     if (data.theme) wear(data.theme);
     if (data.top) scrollTo(0, 0);
+    if (data.end) void end();
     if (data.changed) for (const again of lives) again();
     const one = waiting.get(data.id);
     if (!one) return;
@@ -31,6 +32,17 @@
     waiting.set(id, { resolve, reject });
     parent.postMessage({ id, ...what }, "*");
   });
+
+  // A field that was typed in tells of it when it is left. Then what is under way is kept before the window closes.
+  const end = async () => {
+    document.activeElement?.blur?.();
+    let quiet = 0;
+    for (const stop = Date.now() + 2500; quiet < 3 && Date.now() < stop;) {
+      await new Promise((go) => setTimeout(go, 20));
+      quiet = waiting.size ? 0 : quiet + 1;
+    }
+    parent.postMessage({ close: true }, "*");
+  };
 
   const evoker = {
     /** Where the person is within the add-on: "/" or whatever was opened. */
@@ -79,6 +91,11 @@
     },
     /** Opens one of the add-on's own pages. With `{ instead: true }`, nobody comes back to this one. */
     open: (path, { instead = false } = {}) => parent.postMessage({ open: String(path), instead }, "*"),
+    /** Opens one of the add-on's own pages in a window over what the person looks at, for something short such as setting
+     *  up a card. `title` is what stands above it. */
+    openWindow: (path, { title } = {}) => parent.postMessage({ window: { path: String(path), title } }, "*"),
+    /** In such a window: closes it, once what was typed and asked is kept. Elsewhere it is `back`. */
+    close: () => (given.in === "window" ? void end() : evoker.back("/")),
     /** Goes to where the person came from, or opens the add-on's own page `path` if they came from nowhere. */
     back: (path = "/") => parent.postMessage({ back: String(path) }, "*"),
     /** Opens an address on the internet in a new tab. A plain link to one does the same. */
@@ -96,4 +113,9 @@
   // The page around it shows Evoker's own again when what stands in for it breaks.
   addEventListener("error", ({ message }) => parent.postMessage({ broke: message || "It has an error." }, "*"));
   addEventListener("load", () => parent.postMessage({ up: true }, "*"));
+  if (given.in === "window") {
+    addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented) void end(); });
+    // The window is as high as this page.
+    addEventListener("DOMContentLoaded", () => new ResizeObserver(() => parent.postMessage({ height: Math.ceil(document.body.getBoundingClientRect().height) }, "*")).observe(document.body));
+  }
 })();

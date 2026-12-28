@@ -226,6 +226,11 @@ by relative addresses, and the two of Evoker's above. They give:
 - `evoker.openApp({ repository, work, thread })`: starts what is built in a repository and shows it. With `work`, the
   change of that work, which is not in yet, on a copy of the person's data. With `thread`, what they point at goes to
   that chat. An Evoker before 0.1.5 has no `openApp`, so look whether it is there.
+- `evoker.openWindow(path, { title })`: shows one of your pages in a window over what the person looks at, from a card
+  or a page. It is for something short, such as setting up a card. Evoker draws the title and a Close button, so the
+  page needs neither, and it is as high as the page. `evoker.close()` closes it from inside. A field that was typed in
+  gets its `change` first, and what you asked is waited for, so keep each choice at once. In a style sheet it is
+  `html[data-in="window"]`. An Evoker before 0.1.7 has no `openWindow`.
 - `evoker.time(seconds)`: when something goes on, in the person's own way, such as "10:20 PM". Work whose agent's
   account is at its limit is `WAITING` and has `pausedUntil`; it goes on by itself then. Say so with
   this, so that nobody thinks it is stuck. An Evoker before 0.1.7 has neither, so look whether `evoker.time` is there.
@@ -402,7 +407,8 @@ or a clock for each city. Never make numbered copies of a card for this.
 - What each is set to is yours to keep. Store it in a type of yours with the id in a field, such as
   `"Setup": { "card": "String!", "chart": "String!" }`, and look for yours when the card starts. If there is none, it is
   new: show something useful, or a button that sets it up.
-- To set it up, open a page of yours with the id in its path: `evoker.open(`/setup/${evoker.card}`)`.
+- To set it up, show a page of yours over the screen, with the id in its path:
+  `evoker.openWindow(`/setup/${evoker.card}`, { title: "Set up this card" })`.
 - You are not told when one is taken off. Undo may bring it back, so leave what it was set to.
 - One that was there before the card had `many`, or that has a name in `was`, has that old name as its id.
 

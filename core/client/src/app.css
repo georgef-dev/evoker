@@ -129,6 +129,11 @@ a.logo { text-decoration: none; }
 .leave { width: min(30rem, calc(100vw - 2rem)); padding: var(--space-5); border: 1px solid var(--line-strong); border-radius: var(--radius-l); background: var(--panel); color: var(--ink); }
 .leave::backdrop { background: var(--scrim); }
 .leave p, .leave label, .leave .line { margin-top: var(--space-3); }
+.over { box-sizing: border-box; width: min(34rem, calc(100vw - 2 * var(--space-3))); max-height: calc(100dvh - 2 * var(--space-3)); padding: 0; overflow: hidden; }
+.over-in { display: flex; flex-direction: column; max-height: inherit; }
+.over .title { flex: none; align-items: center; margin: 0; padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+/* As high as its page, or as there is room for: then the page in it scrolls. */
+.over-page { flex: 0 1 auto; min-height: 0; }
 .leave .address { max-height: 8rem; overflow-y: auto; overflow-wrap: anywhere; color: var(--ink-soft); }
 .leave label { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
 .leave .line { display: flex; gap: var(--space-2); }
