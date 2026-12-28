@@ -132,6 +132,7 @@ a.logo { text-decoration: none; }
 .over { box-sizing: border-box; width: min(34rem, calc(100vw - 2 * var(--space-3))); max-height: calc(100dvh - 2 * var(--space-3)); padding: 0; overflow: hidden; }
 .over-in { display: flex; flex-direction: column; max-height: inherit; }
 .over .title { flex: none; align-items: center; margin: 0; padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.over .title h2 { margin: 0; outline: none; }
 /* As high as its page, or as there is room for: then the page in it scrolls. */
 .over-page { flex: 0 1 auto; min-height: 0; }
 .leave .address { max-height: 8rem; overflow-y: auto; overflow-wrap: anywhere; color: var(--ink-soft); }
