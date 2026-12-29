@@ -93,7 +93,7 @@ function BringIn({ me, done }: { me: Me; done: () => void }) {
       <label for="bring-in-url">Its address</label>
       <input id="bring-in-url" type="url" value={url} placeholder="https://github.com/who/what" autoFocus onInput={(event) => setUrl(event.currentTarget.value)} />
       <p class="meta">{me.github ? "Changes to one on GitHub go there as pull requests. You can change that afterwards."
-        : <>Changes stay here. To bring in private ones, or send changes back, <a href="#/settings">sign in to GitHub</a> first.</>}</p>
+        : <>Changes stay here. To bring in private ones, or send changes back, <a href="#/settings/work">sign in to GitHub</a> first.</>}</p>
       <div class="buttons">
         <Do solid what={() => (url.trim() ? act({ do: "bringIn", url }).then(done) : Promise.reject(new Error("Give its address.")))}>Bring it in</Do>
         <button type="button" class="button" onClick={done}>Cancel</button>

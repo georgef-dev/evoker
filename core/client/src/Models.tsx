@@ -62,7 +62,7 @@ export function ModelsPage({ me, at }: { me: Me; at: string }) {
   return (
     <main class="page">
       <Bar me={me} at={at} />
-      <Back me={me} to="#/settings" />
+      <Back me={me} to="#/settings/work" />
       <div class="title"><h1>Formal checks</h1></div>
       <p class="lede checks-lede">A formal model describes one rule. Evoker goes through every order in which things can happen, and looks for one that breaks it. It checks by itself when a model changes, and never the same one twice.</p>
       {[...places].map(([place, all]) => (

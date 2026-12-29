@@ -6,17 +6,32 @@ import { titleOf } from "./Pages";
 interface From { at: string; y: number }
 const from = () => (history.state as { from?: From | null } | null)?.from;
 
+/** What scrolls: the middle of the home, and the whole page anywhere else. */
+const scroller = () => document.querySelector("main.home:not(.editing) > .home-scroll") ?? document.documentElement;
+
+/** An iPhone can leave the page moved up after its keyboard is gone, with what stays in place moved too. This puts it back. */
+export function settleAfterKeyboard() {
+  const view = window.visualViewport;
+  if (!view) return;
+  const look = () => setTimeout(() => {
+    const typing = document.activeElement?.matches("input, textarea, select, iframe, [contenteditable]");
+    if (!typing && view.scale === 1 && view.offsetTop > 0) scrollTo(0, scrollY);
+  }, 100);
+  addEventListener("focusout", look);
+  view.addEventListener("resize", look);
+}
+
 let here = location.hash;
 let landing = 0;
 if (from() === undefined) history.replaceState({ from: null }, "");
 
 /** Another page is open now. A new one gets to know the one before it, and one from before knows its own. */
 export function moved() {
-  if (from() === undefined) history.replaceState({ from: { at: here, y: scrollY } }, "");
+  if (from() === undefined) history.replaceState({ from: { at: here, y: scroller().scrollTop } }, "");
   here = location.hash;
   const y = landing;
   landing = 0;
-  requestAnimationFrame(() => scrollTo(0, y));
+  requestAnimationFrame(() => scroller().scrollTo(0, y));
 }
 
 /** The name of the page the person came from, if there is one and it is still there. */

@@ -13,8 +13,7 @@ main.page { max-width: none; padding-bottom: var(--space-8); }
 .panel-head .kept-field input { min-height: 36px; padding: 2px 8px; font-size: var(--text-l); font-weight: 650; }
 
 .note { display: block; width: 100%; min-height: 6rem; max-height: 24rem; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-l); background: transparent; }
-.add-on { padding-bottom: var(--space-1); }
-.add-on > .item + .item, .add-on + .add-on { border-top: 1px solid var(--line); }
+.add-on > .item, .add-on + .add-on { border-top: 1px solid var(--line); }
 .add-on > :is(.text-control, .wrong) { margin-inline: var(--space-4); }
 .add-on > .need-box { margin: var(--space-3) var(--space-4); }
 
@@ -51,3 +50,41 @@ main.page { max-width: none; padding-bottom: var(--space-8); }
 .page > .checks-lede { margin-top: var(--space-3); }
 .page > .checks-end { margin-top: var(--space-6); }
 .found { max-height: 24rem; overflow: auto; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); font: var(--text-s) / 1.5 var(--mono); overflow-wrap: normal; }
+
+/* Settings in parts: beside each other where there is room, and one after the other on a phone. */
+.page > .settings { display: grid; grid-template-columns: 18rem minmax(0, 44rem); gap: var(--space-7); max-width: 65rem; }
+.settings-list { position: sticky; top: 4.5rem; align-self: start; }
+.settings-list nav { display: grid; margin: var(--space-4) calc(-1 * var(--space-4)) 0; }
+.settings-list a { display: grid; gap: 2px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-l); color: inherit; text-decoration: none; }
+.settings-list a > :first-child { font-size: 1.0625rem; font-weight: 650; }
+.settings-list a > :last-child { color: var(--ink-soft); font-size: var(--text-s); }
+.settings-list a > .is-need { color: var(--need); }
+.settings-list a:hover { background: var(--panel); }
+.settings-list a[aria-current] { background: var(--raised); }
+.settings-part { min-width: 0; padding-top: var(--space-5); }
+.settings-part > .back { display: none; }
+.settings-part > h2 { min-height: var(--tap); margin: 0; color: var(--ink); font-size: var(--text-l); font-weight: 700; line-height: var(--tap); }
+.settings-part > div > :first-child { margin-top: var(--space-4); }
+.settings-part > div > .group:first-child > .panel:first-child { margin-top: 0; }
+.spent strong { font-size: clamp(2rem, 1.4rem + 2vw, 3rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; }
+.spent .meter-bar { max-width: 24rem; }
+.add-on-line { display: flex; align-items: center; padding-right: var(--space-4); }
+.add-on-line > .item { flex: 1; min-width: 0; flex-direction: row-reverse; justify-content: flex-end; gap: var(--space-3); }
+.add-on-line > .item::after { order: 1; margin: 0 3px; }
+.add-on.is-open .add-on-line > .item::after { transform: translateX(-2px) rotate(135deg); }
+.add-on > .text-control { margin-bottom: var(--space-2); }
+.may ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); }
+.may.item-more { padding-top: 0; }
+@media (max-width: 860px) {
+  .page > .settings { display: block; max-width: 44rem; }
+  .settings-list { position: static; }
+  .settings:not(.is-open) > .settings-part, .settings.is-open > .settings-list { display: none; }
+  .settings-list nav { margin-inline: 0; }
+  .settings-list a { padding: var(--space-4) 0; border-radius: 0; }
+  .settings-list a + a { border-top: 1px solid var(--line); }
+  .settings-list a[aria-current], .settings-list a:hover { background: none; }
+  .settings-list a > :first-child { font-size: 1.1875rem; font-weight: 700; }
+  .settings-part { padding-top: 0; }
+  .settings-part > .back { display: inline-flex; }
+  .settings-part > h2 { font-size: var(--text-xl); font-weight: 750; line-height: 1.15; min-height: 0; }
+}

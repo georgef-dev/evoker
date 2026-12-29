@@ -3,10 +3,10 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 
-export function Group({ title, about, children }: { title: string; about?: string; children: ComponentChildren }) {
+export function Group({ title, about, children }: { title?: string; about?: string; children: ComponentChildren }) {
   return (
     <section class="group">
-      <h2>{title}</h2>
+      {title && <h2>{title}</h2>}
       {about && <p class="meta">{about}</p>}
       <div class="panel">{children}</div>
     </section>

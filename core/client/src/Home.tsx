@@ -212,7 +212,7 @@ export function Home({ me, renew, there, at = "#/" }: { me: Me; renew: () => Pro
           if (box.current) setStart(asCards(box.current, device === "phone" ? NARROW : WIDE));
         }} />
       </Bar>
-      {ready && (
+      <div class="home-scroll">{ready && (
         <div class="home-in" ref={box}>
           <div class="home-ring" data-piece="ring"><RingPiece /></div>
           <div class="home-side">
@@ -221,7 +221,7 @@ export function Home({ me, renew, there, at = "#/" }: { me: Me; renew: () => Pro
             <div data-piece="done"><DonePiece /></div>
           </div>
         </div>
-      )}
+      )}</div>
       {foot}
     </main>
   );

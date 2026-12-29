@@ -121,7 +121,7 @@ export function Signing({ me, renew }: { me: Me; renew: () => Promise<void> }) {
         </Row>
       ) : (
         <Row title="Passkey" about={/^127\.|^\[?::1/.test(location.hostname)
-          ? <>Browsers want a name for that, not a number. <a href={`${local}/#/settings`}>Open Evoker at {local.slice(7)}</a> and add it there.</>
+          ? <>Browsers want a name for that, not a number. <a href={`${local}/#/settings/you`}>Open Evoker at {local.slice(7)}</a> and add it there.</>
           : "Browsers allow it only at an address with a name and https, such as the one Tailscale gives."} />
       )}
       <Row title="Password" tall={open} about={open ? "At least 12 characters. A few words that do not belong together are good." : has ? "It is set." : "None is set."}>

@@ -15,7 +15,7 @@ import { WaitingAround } from "./Questions";
 import { Settings } from "./Settings";
 import { SignIn } from "./SignIn";
 import { wear } from "./themes";
-import { cameFrom, goBack, moved } from "./trail";
+import { cameFrom, goBack, moved, settleAfterKeyboard } from "./trail";
 import "./tokens.css";
 import "./base.css";
 import "./controls.css";
@@ -80,7 +80,7 @@ function App() {
 }
 
 function Screen({ me, renew, there, at }: { me: Me; renew: () => Promise<void>; there: boolean; at: string }) {
-  if (at === "#/settings") return <Settings me={me} renew={renew} at={at} />;
+  if (at === "#/settings" || at.startsWith("#/settings/")) return <Settings me={me} renew={renew} at={at} />;
   if (at === "#/agents") return <Agents me={me} renew={renew} at={at} />;
   if (at === "#/checks") return <ModelsPage me={me} at={at} />;
   if (readApp(at)) return <AppPage key={at} me={me} at={at} />;
@@ -119,4 +119,5 @@ function OwnHome({ me, home, children }: { me: Me; home: Stands; children: Compo
   return <main class="whole"><Bar me={me} at="#/" /><Frame addOn={home.addOn} file={home.page} title="Home" within="page" place="home" broke={setWhy} /></main>;
 }
 
+settleAfterKeyboard();
 render(<App />, document.getElementById("app")!);

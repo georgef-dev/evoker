@@ -1,8 +1,13 @@
 /* The first screen, and the chat that opens over it. The ring, the list and the box are in patterns.css. */
-main.home { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-top)); max-width: 100rem; padding-bottom: 0; }
-.home-in { display: grid; flex: 1; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center; gap: clamp(32px, 6vw, 96px); padding: var(--space-3) clamp(20px, 3vw, 48px) var(--space-6); }
+/* Only the middle scrolls. The place to write is the end of the screen, so nothing can ever show below it. */
+main.home { --side: max(var(--space-2), env(safe-area-inset-left), env(safe-area-inset-right), (100vw - 100rem) / 2); display: flex; flex-direction: column; max-width: none; padding: 0 var(--side); }
+main.home:not(.editing) { height: calc(100dvh - env(safe-area-inset-top)); }
+main.home:not(.editing) > .home-scroll { display: flex; flex: 1; flex-direction: column; min-height: 0; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); overflow: hidden auto; overscroll-behavior: contain; }
+.home-scroll > * { flex: none; }
+.home-scroll > .home-in { flex: 1 0 auto; }
+.home-in { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center; gap: clamp(32px, 6vw, 96px); padding: var(--space-3) clamp(20px, 3vw, 48px) var(--space-6); }
 /* As large as the screen is high, with the bar above and the place to write below. It stays while the list goes by. */
-.home-ring { position: sticky; top: 64px; align-self: start; width: min(100%, 100dvh - 200px, 43rem); min-width: 0; justify-self: center; }
+.home-ring { position: sticky; top: var(--space-1); align-self: start; width: min(100%, 100dvh - 200px, 43rem); min-width: 0; justify-self: center; }
 .home-side { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; max-width: 40rem; }
 .home-side > :empty { display: none; }
 .piece { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
@@ -17,7 +22,7 @@ main.home { display: flex; flex-direction: column; min-height: calc(100dvh - env
 .home-done > summary:hover { color: var(--ink); }
 .home-done .dot.done { width: 7px; height: 12px; margin: 0 17px 3px 1px; }
 
-.foot { position: sticky; z-index: 2; bottom: 0; padding: var(--space-3) clamp(8px, 2.6vw, 40px) calc(var(--space-4) + env(safe-area-inset-bottom)); background: var(--page); }
+.foot { flex: none; padding: var(--space-3) clamp(8px, 2.6vw, 40px) calc(var(--space-4) + env(safe-area-inset-bottom)); background: var(--page); }
 .foot .chat-box { align-items: center; min-height: 60px; padding: 7px 8px 7px var(--space-2); border: 1px solid var(--line); border-radius: 30px; background: var(--raised); }
 .foot .chat-box:focus-within { border-color: var(--line-strong); }
 .foot .icon + textarea { padding-inline: var(--space-1); }
@@ -45,9 +50,7 @@ main.home { display: flex; flex-direction: column; min-height: calc(100dvh - env
 .is-bare .grip span { flex: none; max-width: calc(100% - 64px); margin: -13px 0 0 var(--space-3); padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--page); font-size: var(--text-s); }
 .is-bare .remove { top: -18px; right: 6px; }
 .is-bare .remove svg { box-sizing: content-box; padding: 3px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--page); }
-main.home > .canvas { flex: none; }
-main.home.editing > .canvas { margin-top: var(--space-4); }
-main.home > .foot { margin-top: auto; }
+main.home.editing .canvas { margin-top: var(--space-4); }
 .back-to { margin: var(--space-2) var(--space-1); }
 @media (max-width: 775px) { .editing .is-bare .remove { right: 0; } .bare { padding-inline: var(--space-1); } }
 

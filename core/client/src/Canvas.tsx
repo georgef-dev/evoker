@@ -278,6 +278,7 @@ export function Canvas({ me, renew, there, page, home, at = "#/" }: {
           </div>
         </div>
       )}
+      <div class={home && "home-scroll"}>
       <div class="canvas" ref={place} style={{ height: `${bottom(shown) * ROW + (editing ? 400 : 0)}px` }}>
         {!cards.length && !editing && <p class="lede">This {page ? "page" : "screen"} is blank. The pencil lets you put things on it.</p>}
         {/* Moved in the page, what is of an add-on would load anew each time. */}
@@ -305,6 +306,7 @@ export function Canvas({ me, renew, there, page, home, at = "#/" }: {
             </div>
           );
         })}
+      </div>
       </div>
       {!editing && home?.foot}
     </main>

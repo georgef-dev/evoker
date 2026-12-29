@@ -33,7 +33,7 @@ export function titleOf(me: Me, at: string): string | undefined {
   if (!at || at === "#/") return "Home";
   const [, name, path] = at.match(/^#\/add-on\/([^/]+)(\/.*)?$/) ?? [];
   const addOn = me.addOns.find((one) => one.name === name && one.on);
-  return SCREENS[at] ?? me.pages.find(({ id }) => at === `#/page/${id}`)?.title ?? (addOn && pageOf(addOn, path ?? "/")?.title);
+  return SCREENS[at.startsWith("#/settings/") ? "#/settings" : at] ?? me.pages.find(({ id }) => at === `#/page/${id}`)?.title ?? (addOn && pageOf(addOn, path ?? "/")?.title);
 }
 
 /** Opens the list where pages are added, named, put in order and removed. */

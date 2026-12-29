@@ -34,7 +34,7 @@ export function Held({ me, waiting, answering }: { me: Me; waiting: boolean; ans
   return (
     <>
       {me.waits && waiting && (
-        <p class="meta going"><span class="dot need" />Work waits, as you set it: {me.waits === "day" ? <>{money(me.settings["limit.day"] as number)} in 24 hours is reached. <a href="#/settings">Change that</a></>
+        <p class="meta going"><span class="dot need" />Work waits, as you set it: {me.waits === "day" ? <>{money(me.settings["limit.day"] as number)} in 24 hours is reached. <a href="#/settings/money">Change that</a></>
           : <>what is left of your week is yours. <a href="#/agents">Change that</a></>}</p>
       )}
       {me.paused && <p class="meta going"><span class="dot wait" />{me.paused.by} is at its limit. {answering ? "Your answer comes" : "Agents go on by themselves"} at {time(me.paused.until)}.</p>}
