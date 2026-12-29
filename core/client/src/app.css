@@ -192,18 +192,17 @@ a.logo { text-decoration: none; }
 .pages-list .icon:disabled { opacity: 0.3; cursor: default; }
 .icon-room { flex: none; width: var(--tap); }
 
-/* A question that is nowhere else on the page: one line, beside the page and never over what is read. */
-.corner { position: fixed; z-index: 4; right: calc(var(--space-4) + env(safe-area-inset-right)); bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: var(--space-1); width: 22rem; min-height: 76px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border: 1px solid var(--need-line); border-radius: var(--radius-l); background: var(--need-surface); box-shadow: 0 8px 24px var(--scrim); animation: come 0.25s ease-out; }
+/* A question that is nowhere else on the page. */
+.corner { position: fixed; z-index: 4; right: calc(var(--space-4) + env(safe-area-inset-right)); bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; width: 26rem; max-height: min(36rem, 75dvh); padding: var(--space-2) var(--space-4) var(--space-4); border: 1px solid var(--need); border-radius: var(--radius-l); background: var(--need-surface); box-shadow: 0 12px 40px var(--scrim); animation: come 0.25s ease-out; }
 @keyframes come { from { transform: translateY(16px); opacity: 0; } }
-.corner-words { flex: 1; min-width: 0; margin-right: var(--space-2); }
-.corner h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.corner p { display: -webkit-box; overflow: hidden; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.corner h2 { color: var(--ink); }
-.corner .button { padding-inline: var(--space-3); }
+.corner-head { display: flex; flex: none; align-items: center; }
+.corner-head h2 { flex: 1; color: var(--ink); }
+.corner .asked-text { min-height: 3rem; overflow-y: auto; }
+.corner > :not(.asked-text) { flex: none; }
+.corner > a.text-control { padding-bottom: 0; }
 /* While things are moved about, nothing is in the way. */
 body:has(.editing) .corner { display: none; }
-body:has(.corner) main:not(.whole) { padding-bottom: 7rem; }
-@media (max-width: 1439px) { body:has(.corner) main.whole { padding-bottom: calc(100px + env(safe-area-inset-bottom)); } }
+body:has(.corner) main:not(.whole) { padding-bottom: 24rem; }
 
 @media (max-width: 560px) {
   .logo span, .pages, .asks .roomy { display: none; }
@@ -221,7 +220,7 @@ body:has(.corner) main:not(.whole) { padding-bottom: 7rem; }
   .needs { width: calc(100vw - 1rem); max-width: none; max-height: 92dvh; }
   .needs-in { padding-inline: var(--space-4); }
   .needs .title { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
-  .corner { right: var(--space-2); bottom: calc(var(--space-2) + env(safe-area-inset-bottom)); left: var(--space-2); width: auto; }
+  .corner { right: var(--space-2); bottom: calc(var(--space-2) + env(safe-area-inset-bottom)); left: var(--space-2); width: auto; max-height: 65dvh; }
 }
 .canvas > .lede { padding: var(--space-4); }
 

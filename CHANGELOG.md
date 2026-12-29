@@ -13,7 +13,6 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 - **The same card many times.** An add-on can let you put a card on your screens as often as you like, each one set up its own way, such as a chart for each project.
 - **Formal checks take less time.** A model that Evoker saw hold is never searched again while its files stay the same, also when other work or a review asks. "Check again" still does. Agents are told to begin with small models, and hear it when a check took over a minute.
 - **The mark tells how things stand.** The spark of Evoker’s logo goes round while agents work, and is amber while something needs you.
-- **Questions stay out of the way.** A new one is a line at the bottom of the page, with a button to answer it, and no longer a box over what you read.
 - **Easier to read at a glance.** A tick is done, an open ring has yet to begin. Only the main thing to press has the bright colour, and menus look the same in every browser.
 - **For add-ons:** `"many": true` on a card, and `evoker.card`, which says which one it is. `evoker.openWindow` shows a page over the screen, such as to set a card up. `was` keeps placed cards when you rename or merge them. `limitCents` of work is null when it has no limit. `pausedUntil` of work, and `evoker.time`, say when it goes on.
 
