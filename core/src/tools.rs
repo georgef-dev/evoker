@@ -27,6 +27,8 @@ const GUIDE: &str = include_str!("../../docs/add-ons.md");
 const MODELS: &str = include_str!("../../docs/models.md");
 /// How the person opens what is built.
 const APPS: &str = include_str!("../../docs/apps.md");
+/// How a screen gets good.
+const DESIGN: &str = include_str!("../../docs/design.md");
 /// Asked by the relay, and no tool.
 const LIST: &str = "tools/list";
 /// Asked after each step of an agent, and no tool.
@@ -177,8 +179,8 @@ fn list() -> Value {
         ),
         tool(
             "guide",
-            "How to make an add-on, which gives Evoker itself something new: cards, pages, things it stores, abilities, schedules. With about: model, how to make a formal model of a rule, and when that is worth it. With about: app, how to write down how something starts, so that the person can open it with one press. Read it before you plan or build one.",
-            json!({ "about": { "type": "string", "enum": ["add-on", "model", "app"] } }),
+            "How to make an add-on, which gives Evoker itself something new: cards, pages, things it stores, abilities, schedules. With about: model, how to make a formal model of a rule, and when that is worth it. With about: app, how to write down how something starts, so that the person can open it with one press. With about: design, how to make a screen people like, for any app or page that is not an add-on. Read it before you plan or build one.",
+            json!({ "about": { "type": "string", "enum": ["add-on", "model", "app", "design"] } }),
             &[]
         ),
         tool(
@@ -631,6 +633,7 @@ impl Desk {
             }
             "guide" if text("about") == Some("model") => Ok(MODELS.into()),
             "guide" if text("about") == Some("app") => Ok(APPS.into()),
+            "guide" if text("about") == Some("design") => Ok(DESIGN.into()),
             "guide" => Ok(GUIDE.into()),
             "open_app" => {
                 let work = self.mine()?;

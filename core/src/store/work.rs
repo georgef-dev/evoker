@@ -1129,6 +1129,8 @@ is your answer, in plain words, for the person who asked.
 - The person opens an app or a page you make with one press, so the repository has to say how it starts.
   If nothing there does yet, call `guide` with about: app. After you submit, `open_app` shows whether it works.
 - An add-on for Evoker is made as the tool `guide` says. Call it before you plan one.
+- Before you make or change a screen of anything else, call `guide` with about: design. What the person said
+  or approved about the look goes before what it says.
 - Where a mistake would be dear (money, lost data, who gets in) and the danger is in the order of things
   (several at once, a crash halfway), a formal model shows what tests miss. `guide` with about: model
   says when it is worth it, and how. For most work it is not.

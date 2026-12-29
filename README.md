@@ -104,7 +104,7 @@ cd core && cargo run
 | --- | --- |
 | [`core/`](core) | The core, in Rust, with its screens in `core/client`. [What it is](docs/core.md) |
 | [`addons/`](addons) | The official add-ons |
-| [`docs/`](docs) | The [guide to add-ons](docs/add-ons.md), which agents read too, and the one to [formal models](docs/models.md) |
+| [`docs/`](docs) | The [guide to add-ons](docs/add-ons.md), which agents read too, the one to [formal models](docs/models.md), and the one to [good screens](docs/design.md) |
 | [`site/`](site) | [evoker.run](https://evoker.run) |
 | [`release/`](release) | How the downloads are made |
 
