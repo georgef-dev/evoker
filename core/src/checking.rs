@@ -1,14 +1,14 @@
 //! Checks the formal models that are in place in the person's repositories, and Evoker's own: each
-//! once, and again when it changed. What an agent has checked while it makes one comes through its
+//! once, and again when it changed. The same files are never searched twice. What an agent has checked while it makes one comes through its
 //! tool `check_model`, and is noted in the same place.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::error::{Error, Result};
 use crate::host::Host;
-use crate::models::{self, FOLDER, Model, Place};
+use crate::models::{self, FOLDER, Model, Outcome, Place};
 use crate::store::ToCheck;
 
 const LOOK_EVERY: Duration = Duration::from_secs(5);
@@ -74,11 +74,44 @@ pub fn look(host: &Host, seen: &mut HashMap<i64, String>) -> Result<()> {
         let Some(next) = store().next_model()? else {
             break;
         };
-        let started = Instant::now();
-        let came = find(host, &next).and_then(|model| models::check(&model, Place::Boxed));
-        store().model_checked(&next, &came, started.elapsed().as_secs())?;
+        match find(host, &next) {
+            // It is noted when it cannot be checked here, and the others go on.
+            Ok(model) => drop(check(host, &next, &model)),
+            Err(error) => store().model_checked(&next, &Err(error), 0)?,
+        }
     }
     Ok(())
+}
+
+/// What came of a check.
+pub struct Checked {
+    pub outcome: Outcome,
+    pub seconds: u64,
+    /// It was these very files before, and nothing had to be searched.
+    pub before: bool,
+}
+
+/// Checks a model and notes what came out. If Evoker saw the very same files hold, that counts.
+pub fn check(host: &Host, one: &ToCheck, model: &Model) -> Result<Checked> {
+    // One at a time: two agents may ask about the same model, and the second then has its answer.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _alone = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((states, seconds)) = host.api.store().held_before(one)? {
+        return Ok(Checked {
+            outcome: Outcome::Holds { states },
+            seconds,
+            before: true,
+        });
+    }
+    let started = Instant::now();
+    let came = models::check(model, Place::Boxed);
+    let seconds = started.elapsed().as_secs();
+    host.api.store().model_checked(one, &came, seconds)?;
+    Ok(Checked {
+        outcome: came?,
+        seconds,
+        before: false,
+    })
 }
 
 /// The models of a version that have all three files. Others are not made for Evoker to check.

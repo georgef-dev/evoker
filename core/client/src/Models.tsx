@@ -24,6 +24,8 @@ const ago = (at: string) => {
   return said === "now" ? "just now" : said.endsWith(" min") ? `${said} ago` : said;
 };
 
+const time = (seconds: number) => (seconds < 1 ? "under a second" : seconds < 90 ? `${seconds} s` : `${Math.round(seconds / 60)} min`);
+
 /** All of them in one line. */
 function inShort(models: Model[]): [State, string] {
   const count = (state: State) => models.filter((model) => model.state === state).length;
@@ -62,7 +64,7 @@ export function ModelsPage({ me, at }: { me: Me; at: string }) {
       <Bar me={me} at={at} />
       <Back me={me} to="#/settings" />
       <div class="title"><h1>Formal checks</h1></div>
-      <p class="lede checks-lede">A formal model describes one rule. Evoker goes through every order in which things can happen, and looks for one that breaks it. It checks again by itself when a model changes.</p>
+      <p class="lede checks-lede">A formal model describes one rule. Evoker goes through every order in which things can happen, and looks for one that breaks it. It checks by itself when a model changes, and never the same one twice.</p>
       {[...places].map(([place, all]) => (
         <Group key={place} title={place} about={place === "Evoker itself" ? "How Evoker’s own core was designed." : undefined}>
           {all.map((model) => <One key={model.id} model={model} />)}
@@ -79,6 +81,7 @@ export function ModelsPage({ me, at }: { me: Me; at: string }) {
 function One({ model: { id, name, rule, inPlace, state, states, seconds, found, checkedAt, work } }: { model: Model }) {
   const said = [
     words[state], state === "HOLDS" && states !== null && `${states.toLocaleString("en-US")} ${states === 1 ? "situation" : "situations"} looked at`,
+    state === "HOLDS" && seconds !== null && seconds > 60 && `took ${time(seconds)}`,
     checkedAt && !["CHECKING", "WAITING"].includes(state) && ago(checkedAt),
   ].filter(Boolean).join(" · ");
   return (
@@ -91,7 +94,7 @@ function One({ model: { id, name, rule, inPlace, state, states, seconds, found, 
         {state === "HOLDS" && <p>No order breaks it. With its protection left out it does break, so the model can catch the mistake.</p>}
         {state === "FAILS" && <p>{inPlace ? "What Evoker found is below. Ask in the chat to have it looked at." : "What Evoker found is below. The agent that makes it has read this too."}</p>}
         {found && <pre class="found" tabIndex={0}>{found}</pre>}
-        <p class="meta">{[`tla/${name}.tla`, work && `Made in work ${work.id}: ${work.title}`, seconds !== null && `Took ${seconds < 1 ? "under a second" : seconds < 90 ? `${seconds} s` : `${Math.round(seconds / 60)} min`}`].filter(Boolean).join(" · ")}</p>
+        <p class="meta">{[`tla/${name}.tla`, work && `Made in work ${work.id}: ${work.title}`, seconds !== null && `Took ${time(seconds)}`].filter(Boolean).join(" · ")}</p>
         {inPlace && !["CHECKING", "WAITING"].includes(state) && <Do what={() => own({ do: "checkModel", id: Number(id) }).then(changed)}>Check again</Do>}
       </div>
     </details>

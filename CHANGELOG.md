@@ -11,6 +11,7 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 - **The chat costs about the same however long it gets.** The lead reads your own words in full, its newest answers too, and the start of older ones. All of it is kept, and it looks up the rest when it matters.
 - **What a project has cost** is added up again when another add-on, such as one of your own, has work too. It said $0.00.
 - **The same card many times.** An add-on can let you put a card on your screens as often as you like, each one set up its own way, such as a chart for each project.
+- **Formal checks take less time.** A model that Evoker saw hold is never searched again while its files stay the same, also when other work or a review asks. "Check again" still does. Agents are told to begin with small models, and hear it when a check took over a minute.
 - **For add-ons:** `"many": true` on a card, and `evoker.card`, which says which one it is. `evoker.openWindow` shows a page over the screen, such as to set a card up. `was` keeps placed cards when you rename or merge them. `limitCents` of work is null when it has no limit. `pausedUntil` of work, and `evoker.time`, say when it goes on.
 
 ## 0.1.6 (2026-12-27)

@@ -44,7 +44,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 15] = [
+const MIGRATIONS: [&str; 16] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -60,6 +60,7 @@ const MIGRATIONS: [&str; 15] = [
     include_str!("../going_on.sql"),
     include_str!("../threads.sql"),
     include_str!("../needs.sql"),
+    include_str!("../held_models.sql"),
 ];
 
 pub struct Store {

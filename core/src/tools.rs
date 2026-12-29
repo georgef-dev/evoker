@@ -139,7 +139,7 @@ fn list() -> Value {
         ),
         tool(
             "check_model",
-            "Has Evoker check a formal model in your folder `tla`, and notes the proof if it holds. See `guide` with about: model.",
+            "Has Evoker check a formal model in your folder `tla`, and notes the proof if it holds. One it has seen hold is not searched again, so it costs nothing to ask. See `guide` with about: model.",
             json!({ "name": text("Its name: tla/Name.tla, tla/Name.cfg and tla/Name.broken.cfg"),
                 "shows": text("The rule it shows, in one plain sentence") }),
             &["name", "shows"]
@@ -602,13 +602,8 @@ impl Desk {
                 let model: crate::models::Model = serde_json::from_slice(&file()?)?;
                 // The person sees every check, also those that fail.
                 let one = self.host.api.store().check_made(work, &model, shows)?;
-                let started = std::time::Instant::now();
-                let came = crate::models::check(&model, crate::models::Place::Boxed);
-                self.host
-                    .api
-                    .store()
-                    .model_checked(&one, &came, started.elapsed().as_secs())?;
-                match came? {
+                let came = crate::checking::check(&self.host, &one, &model)?;
+                match came.outcome {
                     crate::models::Outcome::Holds { states } => {
                         let found = format!(
                             "The model {} holds in each of {states} states, and fails with its protection left out.",
@@ -618,7 +613,18 @@ impl Desk {
                             .api
                             .store()
                             .prove(work, shows, "MODEL", Some(true), &found)?;
-                        Ok(format!("{found} Noted as proof."))
+                        let mut said = format!("{found} Noted as proof.");
+                        if came.before {
+                            said += " Evoker had checked these very files before, so nothing was searched again.";
+                        }
+                        if came.seconds > crate::models::LONG {
+                            said += &format!(
+                                " The search took {} seconds, which is long. Unless the rule needs this size, make it \
+                                 smaller, as `guide` with about: model says. If it does need it, say why in a comment.",
+                                came.seconds
+                            );
+                        }
+                        Ok(said)
                     }
                     crate::models::Outcome::Fails(why) => refused(why),
                 }

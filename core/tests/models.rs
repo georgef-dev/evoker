@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use evoker::models::{Model, Outcome, Place, check, read};
+use evoker::models::{Model, Outcome, Place, can_fail, check, read};
 
 /// The model with one of its protections left out, for each that it has.
 fn without_one(model: &Model) -> Vec<(String, Model)> {
@@ -26,18 +26,32 @@ fn without_one(model: &Model) -> Vec<(String, Model)> {
         .collect()
 }
 
+fn holds_and_needs_each(model: &Model) {
+    let all = without_one(model);
+    assert!(!all.is_empty(), "{} has no protection", model.name);
+    // As it is kept: every rule holds, and one fails with what its own file leaves out.
+    match check(model, Place::Here).unwrap() {
+        Outcome::Holds { states } => println!("{}: {states} states", model.name),
+        Outcome::Fails(why) => panic!("{why}"),
+    }
+    for (name, without) in all {
+        if without.broken.trim() != model.broken.trim()
+            && let Err(why) = can_fail(&without, Place::Here).unwrap()
+        {
+            panic!("without {name}: {why}");
+        }
+    }
+}
+
 #[test]
 fn each_model_holds_and_needs_all_its_protections() {
     let models = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tla")).unwrap();
     assert!(models.len() >= 6);
-    for model in &models {
-        let all = without_one(model);
-        assert!(!all.is_empty(), "{} has no protection", model.name);
-        for (name, model) in all {
-            match check(&model, Place::Here).unwrap() {
-                Outcome::Holds { states } => println!("{}, {name}: {states} states", model.name),
-                Outcome::Fails(why) => panic!("without {name}: {why}"),
-            }
+    // Two at a time, so that the computer can do something else as well.
+    let (some, others) = models.split_at(models.len() / 2);
+    std::thread::scope(|scope| {
+        for half in [some, others] {
+            scope.spawn(|| half.iter().for_each(holds_and_needs_each));
         }
-    }
+    });
 }

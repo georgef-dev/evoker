@@ -52,7 +52,7 @@ async fn seen(host: &Host) -> Value {
         .api
         .ask(
             ME,
-            "{ formalModels { nodes { name rule state inPlace states found repository { name } work { id } } } }",
+            "{ formalModels { nodes { id name rule state inPlace states found repository { name } work { id } } } }",
         )
         .await;
     let said = serde_json::to_value(said).unwrap();
@@ -107,9 +107,10 @@ async fn models_in_place_are_checked_once_and_again_when_they_change() {
     let mut known = HashMap::new();
     evoker::checking::look(&host, &mut known).unwrap();
     let there = seen(&host).await;
+    let id_of_it = there[0]["id"].clone();
     assert_eq!(
         there[0],
-        json!({ "name": "Door", "rule": "Never too full", "state": "HOLDS", "inPlace": true, "states": 77,
+        json!({ "id": id_of_it, "name": "Door", "rule": "Never too full", "state": "HOLDS", "inPlace": true, "states": 77,
                 "found": null, "repository": { "name": "club" }, "work": { "id": work.to_string() } })
     );
     // Beside it, Evoker's own, which was really checked.
@@ -124,6 +125,31 @@ async fn models_in_place_are_checked_once_and_again_when_they_change() {
     let there = seen(&host).await;
     assert_eq!(there[0]["states"], 5, "{there}");
     assert_eq!(there[0]["rule"], "Never too full");
+
+    // The very same files are not searched twice, also when other work asks and under another rule.
+    let again = api.store().check_made(work, &door(4), "Said anew").unwrap();
+    let came = evoker::checking::check(&host, &again, &door(4)).unwrap();
+    assert!(came.before);
+    assert_eq!(came.outcome, Outcome::Holds { states: 5 });
+    let other = api.store().check_made(work, &door(5), "Larger").unwrap();
+    assert!(
+        !evoker::checking::check(&host, &other, &door(5))
+            .unwrap()
+            .before
+    );
+    // Unless the person asks: then it is searched, whatever was noted.
+    let all = seen(&host).await;
+    let in_place = |one: &&Value| one["name"] == "Door" && one["inPlace"] == true;
+    let one = all.as_array().unwrap().iter().find(in_place).unwrap();
+    let one = one["id"].as_str().unwrap().parse().unwrap();
+    api.store().check_model_again(&ME, one).unwrap();
+    let there = api.store().check_made(work, &door(4), "Said anew").unwrap();
+    assert!(
+        !evoker::checking::check(&host, &there, &door(4))
+            .unwrap()
+            .before
+    );
+    api.store().forget_made(work).unwrap();
 
     // One that breaks is shown with what the tool found.
     let mut wrong = door(4);

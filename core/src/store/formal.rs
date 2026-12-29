@@ -203,6 +203,15 @@ impl Store {
                 ),
                 params![state, states, seconds as i64, found, one.id, one.hash],
             )?;
+            if state == "HOLDS" {
+                tx.execute(
+                    &format!(
+                        "INSERT OR REPLACE INTO held_models (name, hash, states, seconds, checked_at)
+                         VALUES (?, ?, ?, ?, {NOW})"
+                    ),
+                    params![one.name, one.hash, states, seconds as i64],
+                )?;
+            }
             record(
                 tx,
                 &Caller::Agent(None),
@@ -213,7 +222,35 @@ impl Store {
         })
     }
 
-    /// Has one that is in place checked anew.
+    /// Gives a model what came out when Evoker checked the very same files before, if it held: in how many
+    /// states, and how many seconds that took.
+    pub fn held_before(&mut self, one: &ToCheck) -> Result<Option<(u64, u64)>> {
+        self.write(|tx| {
+            let held = tx
+                .query_row(
+                    "UPDATE formal_models SET (state, states, seconds, found, checked_at)
+                          = ('HOLDS', held.states, held.seconds, NULL, held.checked_at)
+                       FROM (SELECT * FROM held_models WHERE name = ?2 AND hash = ?3) held
+                      WHERE formal_models.id = ?1 AND formal_models.hash = ?3
+                     RETURNING states, seconds",
+                    params![one.id, one.name, one.hash],
+                    |row| Ok((row.get::<_, i64>(0)? as u64, row.get::<_, i64>(1)? as u64)),
+                )
+                .optional()?;
+            if held.is_some() {
+                record(
+                    tx,
+                    &Caller::Agent(None),
+                    "model.checked",
+                    "FormalModel",
+                    one.id,
+                )?;
+            }
+            Ok(held)
+        })
+    }
+
+    /// Has one that is in place checked anew, whatever came out before.
     pub fn check_model_again(&mut self, by: &Caller, id: i64) -> Result<()> {
         person(by)?;
         self.write(|tx| {
@@ -225,6 +262,11 @@ impl Store {
             if there == 0 {
                 return Err(Error::Refused("it is being checked, or still made".into()));
             }
+            tx.execute(
+                "DELETE FROM held_models
+                  WHERE (name, hash) = (SELECT name, hash FROM formal_models WHERE id = ?)",
+                [id],
+            )?;
             record(tx, by, "model.checked", "FormalModel", id)
         })
     }

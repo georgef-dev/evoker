@@ -16,6 +16,8 @@ use crate::error::{Error, Result, refused};
 pub const FOLDER: &str = "tla";
 /// How long one search may take.
 const TIME_LIMIT: Duration = Duration::from_secs(5 * 60);
+/// A check of more seconds than this is worth a word to whoever made the model.
+pub const LONG: u64 = 60;
 /// The TLA+ tools, as they come with a download of Evoker.
 const JAR: &str = "tla2tools.jar";
 const MEMORY: &str = "-Xmx2g";
@@ -131,15 +133,27 @@ pub fn check(model: &Model, place: Place) -> Result<Outcome> {
             )));
         }
     };
+    Ok(match can_fail(model, place)? {
+        Ok(()) => Outcome::Holds { states },
+        Err(why) => Outcome::Fails(why),
+    })
+}
+
+/// Whether some rule fails with the protection left out, and otherwise why that is not known.
+pub fn can_fail(model: &Model, place: Place) -> Result<std::result::Result<(), String>> {
+    if let Err(why) = well_formed(model) {
+        return Ok(Err(why));
+    }
+    let name = &model.name;
     let ran = search(model, &model.broken, place)?;
     if ran
         .status
         .and_then(|status| status.code())
         .is_some_and(|code| RULE_FAILED.contains(&code))
     {
-        return Ok(Outcome::Holds { states });
+        return Ok(Ok(()));
     }
-    Ok(Outcome::Fails(format!(
+    Ok(Err(format!(
         "{name}: with {name}.broken.cfg some rule must fail, and none did, so this model does not \
          show that its rules can catch anything\n\n{}",
         end_of(&ran.output)
@@ -273,13 +287,14 @@ fn tool() -> Result<Tool> {
     }
 }
 
-/// One at a time: each takes much of the computer.
+/// One at a time in Evoker itself: each takes much of the computer.
 static BUSY: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn search(model: &Model, config: &str, place: Place) -> Result<Ran> {
-    let _alone = BUSY
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _alone = (place == Place::Boxed).then(|| {
+        BUSY.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    });
     let tool = tool()?;
     // Only these two files, so that no other module or Java class changes what the tool does.
     let folder = tempfile::Builder::new().prefix("evoker-model-").tempdir()?;
@@ -432,16 +447,6 @@ mod tests {
             "INIT Init\nNEXT Next\nCONSTANTS\n  Max = 3 \\* people\n  Locks = {locks}\n\
              INVARIANT NotFull\nCHECK_DEADLOCK FALSE\n"
         )
-    }
-
-    #[test]
-    fn evokers_own_models_hold() {
-        let all = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join(FOLDER)).unwrap();
-        assert!(!all.is_empty());
-        for model in all {
-            let found = check(&model, Place::Here).unwrap();
-            assert!(matches!(found, Outcome::Holds { .. }), "{found:?}");
-        }
     }
 
     fn door() -> Model {

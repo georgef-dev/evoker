@@ -20,7 +20,7 @@ Not for screens, words, a simple app, or what one test shows. When the person as
 2. Write three files in the folder `tla` of the repository. The name has letters and digits only.
    - `tla/Door.tla`: the model. Keep to what matters for the rule. Say in a comment which function each
      step stands for.
-   - `tla/Door.cfg`: small constants (2 or 3 of everything), and the rules as `INVARIANT` or `PROPERTY`.
+   - `tla/Door.cfg`: the smallest constants with which the rule can still break, and the rules as `INVARIANT` or `PROPERTY`.
    - `tla/Door.broken.cfg`: the same, but with other `CONSTANTS`, so that a protection is left out. A rule
      must then fail. A model that cannot fail says nothing.
 3. Call the tool `check_model` with the name and the rule in plain words. Evoker runs the search itself. If
@@ -58,5 +58,23 @@ CHECK_DEADLOCK FALSE
 
 `Door.broken.cfg` is the same with `Locks = FALSE`.
 
-A search may take five minutes. If it takes longer, make the constants smaller. `TLCSet` is not allowed,
+## Keep it small
+
+Nearly every mistake shows with two of a thing. Each one more, and each variable more, makes the search many
+times longer: a good model has some thousands of states and is checked in seconds.
+
+- Begin with one or two of everything. Take more only when the rule cannot break with fewer, such as a mistake
+  that needs three at once. Say in a comment why.
+- Leave out what the rule does not speak of. A rule about sending twice needs no prices.
+- Rather two small models for two rules than one large for both. Do not copy a model to change one constant,
+  unless the other case can break the rule in a way of its own.
+- Small also means that less is looked at. Say with `prove` what sizes were checked, and what was left out.
+
+Evoker tells you when a check took over a minute, and stops a search after five.
+
+Check with `check_model` rather than starting the TLA+ tools yourself: others use this computer too. If you must
+start them, give `-workers 2`. Evoker keeps what it found for these very files. So whoever reviews a model
+calls `check_model` as well, and has the answer at once when nothing changed.
+
+`TLCSet` is not allowed,
 and only the standard modules are there.
