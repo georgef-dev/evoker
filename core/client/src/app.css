@@ -274,3 +274,6 @@ body:has(.corner) main:not(.whole) { padding-bottom: 24rem; }
 .app-end .approve { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
 .app-end .buttons { margin: 0; }
 @media (max-width: 560px) { .app-end :is(.buttons, .button) { flex: 1; } }
+
+/* A card that was just added. */
+.place.just-added { border-radius: var(--radius-l); outline: 2px solid var(--live); outline-offset: 2px; }

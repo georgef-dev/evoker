@@ -104,7 +104,7 @@ function Screen({ me, renew, there, at }: { me: Me; renew: () => Promise<void>; 
       : <main class="whole"><Bar me={me} at={at} /><p class="lede">This page is not here any more. <a href="#/">Home</a></p></main>;
   }
   if (at === "#/cards" || me.screens.home === CARDS) return <Canvas key="cards" me={me} renew={renew} there={there} at={at || "#/"} />;
-  const ring = <Home key="home" me={me} there={there} />;
+  const ring = <Home key="home" me={me} renew={renew} there={there} />;
   const home = standsIn(me, "home");
   return home ? <OwnHome key={home.piece} me={me} home={home}>{ring}</OwnHome> : ring;
 }

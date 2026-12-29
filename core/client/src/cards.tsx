@@ -7,7 +7,7 @@ import { Approve } from "./Approve";
 import { Chat } from "./Chat";
 import { Files } from "./Files";
 import { Frame } from "./Frame";
-import { GoingCard } from "./Home";
+import { DonePiece, NowPiece, RingPiece, ThingsPiece } from "./Home";
 import { Instead, standsIn } from "./Instead";
 import { Markdown } from "./Markdown";
 import { Do, money, time, when } from "./parts";
@@ -74,9 +74,14 @@ export function WorkDetail({ id }: { id: string }) {
 
 export interface CardKind { title: string; about: string; size?: [number, number] | null;
   /** It can be there any number of times. */ many?: boolean;
+  /** It lies on the page without a box, and is as high as what is in it. */ bare?: boolean;
+  /** It is as high as it is wide. */ square?: boolean;
   show: (me: Me, renew: () => Promise<void>) => ComponentChildren }
 export const cards: Record<string, CardKind> = {
-  going: { title: "What goes on", about: "The ring of the home", size: [8, 34], show: () => <GoingCard /> },
+  ring: { title: "The ring", about: "What goes on, at a glance", size: [10, 28], bare: true, square: true, show: () => <RingPiece /> },
+  now: { title: "What needs you", about: "The first of it, to answer right there", size: [10, 14], bare: true, show: (me) => <NowPiece me={me} /> },
+  things: { title: "What goes on", about: "Each thing on the ring, in words", size: [10, 20], bare: true, show: () => <ThingsPiece /> },
+  done: { title: "Done today", about: "What was finished", size: [10, 6], bare: true, show: () => <DonePiece /> },
   chat: { title: "Chat", about: "Say what you want", show: (me) => <Chat me={me} /> },
   work: { title: "Work", about: "What agents do and did", show: () => <WorkCard /> },
   repositories: { title: "What you’ve made", about: "Your apps and everything else that was built", show: (me) => <Repositories me={me} /> },

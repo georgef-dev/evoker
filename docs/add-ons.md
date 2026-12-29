@@ -460,7 +460,8 @@ ring.addEventListener("pick", ({ detail }) => evoker.open(`/trip/${detail}`));
   the person asked their device for less motion.
 - Plain short words. Name things as the person does. Small facts go on one line with " · " between them.
 - **A card is not a small page.** It has an `h2` with its name, the few things that matter now, and opens the page
-  for the rest. Evoker's home is the ring, and cards are on the pages the person arranges: Your cards, and those they add.
+  for the rest. The person can put it on their home, beside the ring,
+  and on every other page they arrange.
   It has a panel around it already, so put `.item`s straight in it.
 - Nothing scrolls sideways at 390 pixels, and what is pressed is at least `--tap` high.
 

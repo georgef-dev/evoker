@@ -57,7 +57,7 @@ fn title(text: &str) -> Result<String> {
 pub fn add(store: &mut Store, by: &Caller, id: &str, name: &str) -> Result<()> {
     let mut pages = all(store, by)?;
     let good = (1..=32).contains(&id.len()) && id.bytes().all(|c| c.is_ascii_alphanumeric());
-    if !good || pages.iter().any(|page| page.id == id) {
+    if !good || id == HOME || pages.iter().any(|page| page.id == id) {
         return refused("that page cannot be made");
     }
     if pages.len() >= MOST {
@@ -106,23 +106,31 @@ pub fn menu(store: &Store, by: &Caller) -> Result<Vec<String>> {
     read(store, &kept(by, "menu"))
 }
 
+/// The home, when a person arranged it their own way. No page of theirs can have this id.
+pub const HOME: &str = "home";
+
+/// Without cards, the page is as it was before it was arranged.
 pub fn arrange(
     store: &mut Store,
     by: &Caller,
     device: &str,
     page: Option<&str>,
-    cards: Vec<Value>,
+    cards: Option<Vec<Value>>,
 ) -> Result<()> {
-    if !DEVICES.contains(&device) || cards.len() > 100 {
+    if !DEVICES.contains(&device) || cards.as_ref().is_some_and(|cards| cards.len() > 100) {
         return refused("that cannot be kept");
     }
     if let Some(id) = page
+        && id != HOME
         && !all(store, by)?.iter().any(|page| page.id == id)
     {
         return Err(Error::Missing("that page".into()));
     }
     let name = canvas(by, device, page);
-    store.set(by, &name, &Value::Array(cards).to_string())
+    match cards {
+        Some(cards) => store.set(by, &name, &Value::Array(cards).to_string()),
+        None => store.forget(by, &name),
+    }
 }
 
 /// The cards of a page, for each kind of device.
@@ -139,7 +147,7 @@ mod tests {
     fn a_page_has_its_own_cards_and_takes_them_with_it() {
         let mut store = Store::in_memory().unwrap();
         let (ann, ben) = (Caller::Person(1), Caller::Person(2));
-        let chat = || vec![json!({ "piece": "chat" })];
+        let chat = || Some(vec![json!({ "piece": "chat" })]);
 
         add(&mut store, &ann, "m1", "  Money \n matters ").unwrap();
         assert_eq!(all(&store, &ann).unwrap()[0].title, "Money matters");
@@ -149,6 +157,7 @@ mod tests {
             ("../x", "Away"),
             ("m2", "  "),
             ("", "None"),
+            (HOME, "Home"),
         ] {
             assert!(add(&mut store, &ann, id, name).is_err());
         }
@@ -161,6 +170,13 @@ mod tests {
         assert_eq!(cards(&store, &ann, None).unwrap()["wide"], Value::Null);
         assert!(arrange(&mut store, &ben, "wide", Some("m1"), chat()).is_err());
         assert!(arrange(&mut store, &ann, "watch", None, chat()).is_err());
+
+        // The home is there without being made, and goes back to how it was.
+        arrange(&mut store, &ann, "phone", Some(HOME), chat()).unwrap();
+        let home = |store: &Store| cards(store, &ann, Some(HOME)).unwrap()["phone"].clone();
+        assert_eq!(home(&store), json!(chat()));
+        arrange(&mut store, &ann, "phone", Some(HOME), None).unwrap();
+        assert_eq!(home(&store), Value::Null);
 
         rename(&mut store, &ann, "m1", "Money").unwrap();
         order(&mut store, &ann, &["page:m1".into(), "add-on:x".into()]).unwrap();

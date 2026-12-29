@@ -227,7 +227,7 @@ enum Own {
     Arrange {
         device: String,
         page: Option<String>,
-        cards: Vec<serde_json::Value>,
+        cards: Option<Vec<serde_json::Value>>,
     },
     AddPage {
         id: String,
@@ -907,6 +907,10 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
         let kept = |name: &str| store.setting(&personal(&by, name));
         let own_pages = pages::all(&store, &by)?;
         let mut canvases = serde_json::Map::new();
+        canvases.insert(
+            pages::HOME.into(),
+            pages::cards(&store, &by, Some(pages::HOME))?,
+        );
         for page in &own_pages {
             canvases.insert(page.id.clone(), pages::cards(&store, &by, Some(&page.id))?);
         }
@@ -966,7 +970,7 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "ways": store.own_ways(&by)?,
             "pushKey": push_key,
             "github": crate::landing::signed_in(&store)?,
-            "version": env!("CARGO_PKG_VERSION"),
+            "version": version(),
             "newer": crate::update::waiting(&store)?,
             "updates": crate::update::place().is_some(),
             "screens": screens,
@@ -1038,6 +1042,19 @@ async fn models(State(server): State<Server>, headers: HeaderMap, Path(id): Path
         Ok(Err(error)) => answer(Err(error)),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
+}
+
+/// The version, and after a `+` which build its screens are of. Screens that are open load anew when it changes,
+/// so two builds with the same number must differ.
+fn version() -> String {
+    let made = Screens::get("index.html").map(|page| page.metadata.sha256_hash());
+    let build: String = made
+        .iter()
+        .flatten()
+        .take(4)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("{}+{build}", env!("CARGO_PKG_VERSION"))
 }
 
 /// The core's own screens, as they were built.

@@ -49,11 +49,11 @@ function Version({ me, renew }: Screen) {
   return (
     <Group title="Evoker itself">
       {me.newer ? (
-        <Row title={`Evoker ${me.newer} is out`} about={<>You have {me.version}. {me.updates ? "Evoker makes a backup, and starts again by itself." : "Something else on its computer looks after this one, so update it the way you got it."} <a href={`https://evoker.run/changelog.html#v${me.newer}`} target="_blank" rel="noopener">What is new</a></>}>
+        <Row title={`Evoker ${me.newer} is out`} about={<>You have {me.version.split("+")[0]}. {me.updates ? "Evoker makes a backup, and starts again by itself." : "Something else on its computer looks after this one, so update it the way you got it."} <a href={`https://evoker.run/changelog.html#v${me.newer}`} target="_blank" rel="noopener">What is new</a></>}>
           {me.updates && <Do solid what={() => own({ do: "update" })}>Get it</Do>}
         </Row>
       ) : (
-        <Row title={`Evoker ${me.version}`} about={looked ? "This is the newest." : undefined}>
+        <Row title={`Evoker ${me.version.split("+")[0]}`} about={looked ? "This is the newest." : undefined}>
           <Do what={() => own({ do: "lookForUpdate" }).then(renew).then(() => setLooked(true))}>Look for a new version</Do>
         </Row>
       )}

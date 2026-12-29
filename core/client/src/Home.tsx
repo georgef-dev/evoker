@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { FirstAgent } from "./AddAgent";
 import { type Me, useAsk } from "./api";
 import { Bar } from "./Bar";
+import { Canvas, Pencil } from "./Canvas";
 import { WorkDetail, WorkRow } from "./cards";
 import { Chat, EXAMPLES, Held, SEEN } from "./Chat";
+import { bottom, type Card, NARROW, ROW, settle, WIDE, within } from "./layout";
 import { Waits } from "./Needs";
 import { money, time } from "./parts";
 import { useWaiting } from "./Questions";
@@ -20,63 +22,85 @@ const AT_FIRST = 6;
 
 const words = (one: Going) => (one.state === "NEEDS_YOU" ? "Needs you" : one.of ? `${one.done} of ${one.of}` : one.state === "WORKING" ? "At work" : "");
 
-/** The ring, and each thing on it in words. */
-function useRing(short?: boolean) {
-  const going = useAsk<{ going: Going[] | null }>(GOING)?.going;
-  const [at, setAt] = useState<string>();
-  const [open, setOpen] = useState<string>();
-  const [more, setMore] = useState(false);
-  const all = going ?? [];
-  const agents = all.reduce((sum, { atWork }) => sum + atWork, 0);
-  const pick = (id: string) => {
-    const one = all.find((one) => one.id === id);
-    if (one?.page) location.hash = `#${one.page}`;
-    else {
-      setMore(true);
-      setOpen((before) => (before === id ? undefined : id));
-    }
-  };
-  const list = pressing(all);
-  const few = list.length > AT_FIRST + 1 && !more ? list.slice(0, AT_FIRST) : list;
-  return {
-    going, agents,
-    ring: <Ring things={all} big={agents} small="at work" at={at} look={setAt} pick={pick} />,
-    list: !!all.length && (
-      <>
-        <ul class="things" role="list" aria-label="What goes on">
-          {few.map((one) => {
-            const inside = <>
-              <span class={`dot ${{ NEEDS_YOU: "need", WORKING: "live", WAITING: "wait", DONE: "done" }[one.state]}`} />
-              <span class="thing-words"><span>{one.title}</span><span>{[one.pausedUntil ? `Paused until ${time(one.pausedUntil)}` : one.text, !short && one.spentCents ? money(one.spentCents) : ""].filter(Boolean).join(" · ")}</span></span>
-              <span class="thing-end">{words(one)}</span>
-            </>;
-            const point = { onPointerEnter: () => setAt(one.id), onPointerLeave: () => setAt(undefined), onFocus: () => setAt(one.id), onBlur: () => setAt(undefined) };
-            return (
-              <li key={one.id}>
-                {one.page ? <a class={`thing is-${one.state.toLowerCase().replace("_", "-")}`} href={`#${one.page}`} {...point}>{inside}</a> : (
-                  <>
-                    <button type="button" class={`thing is-${one.state.toLowerCase().replace("_", "-")}`} aria-expanded={open === one.id} onClick={() => pick(one.id)} {...point}>{inside}</button>
-                    {open === one.id && one.work && <WorkDetail id={one.work.id} />}
-                  </>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        {few.length < list.length && <button type="button" class="text-control" onClick={() => setMore(true)}>All {list.length}</button>}
-      </>
-    ),
-  };
+/** What was read last, so that a piece that is drawn anew does not begin empty. */
+const last: { going?: Going[] | null; work?: AllWork } = {};
+interface AllWork { allWork: { nodes: (Work & { endedAt: string | null })[] }; agents: { nodes: { id: string }[] } }
+function useGoing() {
+  const read = useAsk<{ going: Going[] | null }>(GOING)?.going;
+  if (read !== undefined) last.going = read;
+  return read ?? last.going;
+}
+function useAllWork() {
+  const read = useAsk<AllWork>(`{ allWork(first: 100) { nodes { ${WORK} endedAt } } agents(first: 1) { nodes { id } } }`);
+  if (read) last.work = read;
+  return read ?? last.work;
 }
 
-/** The same as a card, for the pages a person arranges. */
-export function GoingCard() {
-  const { ring, list, going } = useRing(true);
+/** What the ring and the list know of each other, wherever the person put them: which one is pointed at, and which is open. */
+const both: { at?: string; open?: string } = {};
+const drawn = new Set<() => void>();
+function useBoth() {
+  const [, turn] = useState(0);
+  useEffect(() => {
+    const again = () => turn((n) => n + 1);
+    drawn.add(again);
+    return () => void drawn.delete(again);
+  }, []);
+  return both;
+}
+const point = (at?: string) => {
+  both.at = at;
+  for (const again of drawn) again();
+};
+const pick = (all: Going[], id: string) => {
+  const page = all.find((one) => one.id === id)?.page;
+  if (page) location.hash = `#${page}`;
+  else both.open = both.open === id ? undefined : id;
+  point(both.at);
+};
+
+// The home is made of these four pieces. A person can put them where they like, on any of their screens.
+
+export function RingPiece() {
+  const going = useGoing();
+  const { at } = useBoth();
+  if (going === undefined) return null;
+  const all = going ?? [];
+  return <Ring things={all} big={all.reduce((sum, { atWork }) => sum + atWork, 0)} small="at work" at={at} look={point} pick={(id) => pick(all, id)} />;
+}
+
+export function ThingsPiece() {
+  const going = useGoing();
+  const { open } = useBoth();
+  const [more, setMore] = useState(false);
+  if (!going?.length) return null;
+  const list = pressing(going);
+  // What was opened from the ring is seen, wherever it stands.
+  const few = list.length > AT_FIRST + 1 && !more ? list.filter(({ id }, index) => index < AT_FIRST || id === open) : list;
   return (
-    <div class="going-card">
-      <h2>What goes on</h2>
-      {ring}
-      {list || (going && <p class="meta">Nothing now.</p>)}
+    <div class="piece">
+      <ul class="things" role="list" aria-label="What goes on">
+        {few.map((one) => {
+          const inside = <>
+            <span class={`dot ${{ NEEDS_YOU: "need", WORKING: "live", WAITING: "wait", DONE: "done" }[one.state]}`} />
+            <span class="thing-words"><span>{one.title}</span><span>{[one.pausedUntil ? `Paused until ${time(one.pausedUntil)}` : one.text, one.spentCents ? money(one.spentCents) : ""].filter(Boolean).join(" · ")}</span></span>
+            <span class="thing-end">{words(one)}</span>
+          </>;
+          const kind = `thing is-${one.state.toLowerCase().replace("_", "-")}`;
+          const pointing = { onPointerEnter: () => point(one.id), onPointerLeave: () => point(), onFocus: () => point(one.id), onBlur: () => point() };
+          return (
+            <li key={one.id}>
+              {one.page ? <a class={kind} href={`#${one.page}`} {...pointing}>{inside}</a> : (
+                <>
+                  <button type="button" class={kind} aria-expanded={open === one.id} onClick={() => pick(going, one.id)} {...pointing}>{inside}</button>
+                  {open === one.id && one.work && <WorkDetail id={one.work.id} />}
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {few.length < list.length && <button type="button" class="text-control" onClick={() => setMore(true)}>All {list.length}</button>}
     </div>
   );
 }
@@ -84,12 +108,10 @@ export function GoingCard() {
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const SMALL = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 
-export function Home({ me, there, at = "#/" }: { me: Me; there: boolean; at?: string }) {
+export function NowPiece({ me }: { me: Me }) {
   const { needs, show, quiet } = useWaiting();
-  const { ring, list, going } = useRing();
-  const [talking, setTalking] = useState(false);
-  const work = useAsk<{ allWork: { nodes: (Work & { endedAt: string | null })[] }; agents: { nodes: { id: string }[] } }>(
-    `{ allWork(first: 100) { nodes { ${WORK} endedAt } } agents(first: 1) { nodes { id } } }`);
+  const going = useGoing();
+  const work = useAllWork();
   // Whatever is asked is here, so it does not come up in the corner as well.
   useEffect(() => {
     quiet(true);
@@ -97,42 +119,110 @@ export function Home({ me, there, at = "#/" }: { me: Me; there: boolean; at?: st
   }, []);
   // The one that is being read stays, also when a newer one comes.
   const reading = useRef<string | undefined>(undefined);
-  const need = needs?.find(({ id }) => id === reading.current) ?? needs?.[0];
+  if (!needs || going === undefined || !work) return null;
+  const need = needs.find(({ id }) => id === reading.current) ?? needs[0];
   reading.current = need?.id;
   // An add-on can say that something needs the person before it says what.
-  const waits = Math.max(needs?.length ?? 0, going?.filter(({ state }) => state === "NEEDS_YOU").length ?? 0);
-  const today = new Date().toDateString();
-  const done = work?.allWork.nodes.filter(({ state, partOf, endedAt }) => state === "DONE" && !partOf && endedAt && new Date(endedAt).toDateString() === today) ?? [];
-  const nobody = work?.agents.nodes.length === 0;
+  const waits = Math.max(needs.length, going?.filter(({ state }) => state === "NEEDS_YOU").length ?? 0);
+  const nobody = work.agents.nodes.length === 0;
   const blank = !waits && going?.length === 0;
   return (
+    <div class="piece piece-now">
+      <h1 class="headline">{nobody ? "Who does the work?" : waits ? `${SMALL[waits] ?? waits} ${waits === 1 ? "thing needs" : "things need"} you.` : blank ? "What do you want made?" : "Nothing needs you."}</h1>
+      {nobody && <FirstAgent />}
+      {need && (
+        <div class="home-need">
+          <Waits key={need.id} me={me} need={need} big />
+          {needs.length > 1 && <button type="button" class="text-control" onClick={() => show()}>{count(needs.length - 1, "more waits", "more wait")}</button>}
+        </div>
+      )}
+      <Held me={me} waiting={!!going?.some(({ state }) => state === "WAITING")} />
+      {blank && !nobody && <Examples />}
+    </div>
+  );
+}
+
+export function DonePiece() {
+  const work = useAllWork();
+  const today = new Date().toDateString();
+  const done = work?.allWork.nodes.filter(({ state, partOf, endedAt }) => state === "DONE" && !partOf && endedAt && new Date(endedAt).toDateString() === today) ?? [];
+  if (!done.length) return null;
+  return (
+    <details class="home-done"><summary><span class="dot done" />{done.length === 100 ? "100 or more things" : count(done.length, "thing", "things")} done today</summary>
+      <ul class="rows" role="list">{done.map((one) => <WorkRow key={one.id} work={one} />)}</ul>
+    </details>
+  );
+}
+
+/** Where each piece is seen now, as cards on the grid. The person goes on from what is in front of them. */
+function asCards(box: HTMLElement, columns: number): Card[] {
+  const main = box.closest("main")!;
+  const { paddingLeft, paddingRight } = getComputedStyle(main);
+  const left = main.getBoundingClientRect().left + parseFloat(paddingLeft);
+  const column = (main.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)) / columns;
+  const top = box.getBoundingClientRect().top;
+  let cards: Card[] = [];
+  for (const element of box.querySelectorAll<HTMLElement>("[data-piece]")) {
+    const at = element.getBoundingClientRect();
+    const before = cards.at(-1);
+    const x = Math.round((at.left - left) / column);
+    const card = at.height ? { x, y: Math.round((at.top - top) / ROW), w: Math.round((at.right - left) / column) - x, h: Math.ceil(at.height / ROW) }
+      // It has nothing to show now, and stands below the one before it.
+      : { x: before?.x ?? 0, y: bottom(cards.filter((one) => one.x === before?.x)), w: before?.w ?? columns, h: 0 };
+    const whole = { piece: element.dataset["piece"]!, ...within(card, columns, 1) };
+    cards = settle([...cards, whole], whole);
+  }
+  return cards;
+}
+
+const PHONE = "(max-width: 775px)";
+
+export function Home({ me, renew, there, at = "#/" }: { me: Me; renew: () => Promise<void>; there: boolean; at?: string }) {
+  const [talking, setTalking] = useState(false);
+  const [device, setDevice] = useState<"phone" | "wide">(() => (matchMedia(PHONE).matches ? "phone" : "wide"));
+  // What the person begins to arrange, before anything is kept.
+  const [start, setStart] = useState<Card[]>();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const media = matchMedia(PHONE);
+    const turn = () => {
+      setStart(undefined);
+      setDevice(media.matches ? "phone" : "wide");
+    };
+    media.addEventListener("change", turn);
+    return () => media.removeEventListener("change", turn);
+  }, []);
+  const { needs } = useWaiting();
+  const going = useGoing();
+  const work = useAllWork();
+  const ready = needs && going !== undefined && work;
+  const foot = <>
+    <Foot open={() => setTalking(true)} talking={talking} />
+    {talking && <Talk me={me} close={() => setTalking(false)} />}
+  </>;
+  if (start || Array.isArray(me.canvases["home"]?.[device])) {
+    return <Canvas key={device} me={me} renew={renew} there={there} at={at} home={{ device, start, foot, done: () => setStart(undefined) }} />;
+  }
+  return (
     <main class="home">
-      <Bar me={me} at={at}>{!there && <span class="meta">Reconnecting…</span>}</Bar>
-      {needs && going !== undefined && work && (
-        <div class="home-in">
-          <div class="home-ring">{ring}</div>
+      <Bar me={me} at={at}>
+        {!there && <span class="meta">Reconnecting…</span>}
+        <Pencil press={() => {
+          scrollTo(0, 0);
+          if (box.current) setStart(asCards(box.current, device === "phone" ? NARROW : WIDE));
+        }} />
+      </Bar>
+      {ready && (
+        <div class="home-in" ref={box}>
+          <div class="home-ring" data-piece="ring"><RingPiece /></div>
           <div class="home-side">
-            <h1 class="headline">{nobody ? "Who does the work?" : waits ? `${SMALL[waits] ?? waits} ${waits === 1 ? "thing needs" : "things need"} you.` : blank ? "What do you want made?" : "Nothing needs you."}</h1>
-            {nobody && <FirstAgent />}
-            {need && (
-              <div class="home-need">
-                <Waits key={need.id} me={me} need={need} big />
-                {needs.length > 1 && <button type="button" class="text-control" onClick={() => show()}>{count(needs.length - 1, "more waits", "more wait")}</button>}
-              </div>
-            )}
-            <Held me={me} waiting={!!going?.some(({ state }) => state === "WAITING")} />
-            {blank && !nobody && <Examples />}
-            {list}
-            {!!done.length && (
-              <details class="home-done"><summary><span class="dot done" />{done.length === 100 ? "100 or more things" : count(done.length, "thing", "things")} done today</summary>
-                <ul class="rows" role="list">{done.map((one) => <WorkRow key={one.id} work={one} />)}</ul>
-              </details>
-            )}
+            <div data-piece="now"><NowPiece me={me} /></div>
+            <div data-piece="things"><ThingsPiece /></div>
+            <div data-piece="done"><DonePiece /></div>
           </div>
         </div>
       )}
-      <Foot open={() => setTalking(true)} talking={talking} />
-      {talking && <Talk me={me} close={() => setTalking(false)} />}
+      {foot}
     </main>
   );
 }
@@ -147,7 +237,7 @@ function Examples() {
 
 /** The place to write, and above it the last thing that was said if the person has not seen it. */
 function Foot({ open, talking }: { open: () => void; talking: boolean }) {
-  const last = useAsk<{ messages: { nodes: { id: string; by: string; text: string }[] } }>("{ messages(first: 1) { nodes { id by text } } }")?.messages.nodes[0];
+  const newest = useAsk<{ messages: { nodes: { id: string; by: string; text: string }[] } }>("{ messages(first: 1) { nodes { id by text } } }")?.messages.nodes[0];
   const { form, over, dropping, write, again } = useWriting({
     sent: open,
     other: <button type="button" class="button" onClick={open}>Chat</button>,
@@ -160,13 +250,13 @@ function Foot({ open, talking }: { open: () => void; talking: boolean }) {
   useEffect(() => {
     if (!talking) again();
   }, [talking]);
-  const mine = last?.by.startsWith("person:");
-  const fresh = last && !talking && (mine || Number(last.id) > Number(localStorage.getItem(SEEN) ?? 0));
+  const mine = newest?.by.startsWith("person:");
+  const fresh = newest && !talking && (mine || Number(newest.id) > Number(localStorage.getItem(SEEN) ?? 0));
   return (
     <div class={`foot${over ? " over" : ""}`} {...dropping}>
       {fresh && (
         <button type="button" class="foot-said" onClick={open} aria-label={mine ? "Your lead is answering. Open the chat" : "The lead answered. Open the chat"}>
-          <span class="dot live" /><span>{mine ? "Answering…" : last.text.replace(/[*`#>]|\[|\]\([^)]*\)/g, "").replace(/\s+/g, " ").trim().slice(0, 300)}</span>
+          <span class="dot live" /><span>{mine ? "Answering…" : newest.text.replace(/[*`#>]|\[|\]\([^)]*\)/g, "").replace(/\s+/g, " ").trim().slice(0, 300)}</span>
         </button>
       )}
       {form}

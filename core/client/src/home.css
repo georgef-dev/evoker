@@ -4,11 +4,13 @@ main.home { display: flex; flex-direction: column; min-height: calc(100dvh - env
 /* As large as the screen is high, with the bar above and the place to write below. It stays while the list goes by. */
 .home-ring { position: sticky; top: 64px; align-self: start; width: min(100%, 100dvh - 200px, 43rem); min-width: 0; justify-self: center; }
 .home-side { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; max-width: 40rem; }
-.home-side > .buttons, .home-side > .going, .home-side > .group { margin-top: 0; }
-.home-side > .text-control { align-self: start; }
+.home-side > :empty { display: none; }
+.piece { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.piece > .buttons, .piece > .going, .piece > .group { margin-top: 0; }
+.piece > .text-control { align-self: start; }
 .home-need > .text-control { margin-top: var(--space-1); }
-.home .need-box > details > summary { padding-block: 0; }
-.home .detail { padding: 0 0 var(--space-4) 25px; }
+.piece .need-box > details > summary { padding-block: 0; }
+.piece .detail { padding: 0 0 var(--space-4) 25px; }
 .home-done > summary { color: var(--ink-soft); font-weight: 600; }
 .home-done > summary { display: flex; align-items: center; list-style: none; }
 .home-done > summary::-webkit-details-marker { display: none; }
@@ -35,9 +37,19 @@ main.home { display: flex; flex-direction: column; min-height: calc(100dvh - env
 .talk .title { flex: none; margin: 0; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
 .talk .chat { flex: 1; height: auto; min-height: 0; }
 
-/* The ring on a page of cards. */
-.going-card .ring { max-width: 22rem; margin: 0 auto var(--space-3); }
-.going-card .thing { min-height: 52px; }
+/* Pieces of the home among the person's cards: no box around them, and as high as what is in them. */
+.bare { padding: 0 var(--space-3); }
+.editing .bare { height: 100%; overflow: clip; border: 1px dashed var(--line-strong); border-radius: var(--radius-l); opacity: 0.55; user-select: none; -webkit-user-select: none; }
+.held .bare { border-color: var(--live); opacity: 0.85; }
+/* Its name is on its edge, so that all of it is seen while it is placed. */
+.is-bare .grip span { flex: none; max-width: calc(100% - 64px); margin: -13px 0 0 var(--space-3); padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--page); font-size: var(--text-s); }
+.is-bare .remove { top: -18px; right: 6px; }
+.is-bare .remove svg { box-sizing: content-box; padding: 3px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--page); }
+main.home > .canvas { flex: none; }
+main.home.editing > .canvas { margin-top: var(--space-4); }
+main.home > .foot { margin-top: auto; }
+.back-to { margin: var(--space-2) var(--space-1); }
+@media (max-width: 775px) { .editing .is-bare .remove { right: 0; } .bare { padding-inline: var(--space-1); } }
 
 @media (max-width: 960px) and (max-aspect-ratio: 13/10), (max-width: 620px) {
   .home-in { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-5); padding-inline: var(--space-2); }
@@ -46,7 +58,7 @@ main.home { display: flex; flex-direction: column; min-height: calc(100dvh - env
 }
 @media (max-width: 560px) {
   /* The question says it all. */
-  .home-side:has(.home-need) > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .piece-now:has(.home-need) > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .home-in { gap: var(--space-4); }
   .home-ring { width: min(76vw, 40dvh); }
   .home-in:has(.home-need) .home-ring { width: min(66vw, 31dvh); }

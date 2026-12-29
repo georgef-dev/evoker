@@ -29,19 +29,17 @@ export function within(box: Box, columns: number, least: number): Box {
 
 /**
  * The cards with one of them put where it was let go. Whatever it then covers moves to just below it,
- * and so on. The order of the list stays, so that nothing is drawn anew.
+ * and so on, in the order they stood in. The order of the list stays, so that nothing is drawn anew.
  */
 export function settle(cards: Card[], moved: Card): Card[] {
-  const next = cards.map((card) => (card.piece === moved.piece ? { ...moved } : { ...card }));
-  const giveWay = (to: Card) => {
-    for (const card of inOrder(next)) {
-      if (card === to || card.piece === moved.piece || !over(card, to)) continue;
-      card.y = to.y + to.h;
-      giveWay(card);
-    }
-  };
-  giveWay(next.find(({ piece }) => piece === moved.piece)!);
-  return next;
+  const placed: Card[] = [{ ...moved }];
+  for (const card of inOrder(cards)) {
+    if (card.piece === moved.piece) continue;
+    const next = { ...card };
+    for (let on; (on = placed.find((one) => over(one, next)));) next.y = on.y + on.h;
+    placed.push(next);
+  }
+  return cards.map(({ piece }) => placed.find((one) => one.piece === piece)!);
 }
 
 /** The highest free place, and there the one most to the left. */
@@ -51,4 +49,20 @@ export function freeSpot(cards: Box[], w: number, h: number, columns: number): {
     for (let x = 0; x + w <= columns; x++) if (!cards.some((card) => over(card, { x, y, w, h }))) return { x, y };
   }
   return { x: 0, y: last };
+}
+
+/**
+ * The cards when some are higher or lower than their place, by what is in them now. What is below one keeps its
+ * distance to it, so the rest of the screen moves along.
+ */
+export function flow(cards: Card[], heights: Record<string, number>): Card[] {
+  const beside = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w;
+  const placed: { was: Card; now: Card }[] = [];
+  for (const was of inOrder(cards)) {
+    const above = placed.filter((one) => beside(one.was, was) && one.was.y + one.was.h <= was.y);
+    const next = above.filter((one) => !above.some((other) => other !== one && beside(other.was, one.was) && one.was.y + one.was.h <= other.was.y));
+    const y = Math.max(above.length ? 0 : was.y, ...next.map((one) => one.now.y + one.now.h + was.y - one.was.y - one.was.h), ...above.map((one) => one.now.y + one.now.h));
+    placed.push({ was, now: { ...was, y, h: heights[was.piece] ?? was.h } });
+  }
+  return cards.map((card) => placed.find(({ was }) => was === card)!.now);
 }
