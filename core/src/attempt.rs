@@ -92,7 +92,8 @@ pub fn run(folder: &Path, port: u16, agent: Option<String>, web: Option<String>)
     tokio::runtime::Runtime::new()?.block_on(async {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
         let url = format!("http://{}", listener.local_addr()?);
-        println!("The screen, with its cards on it:  {url}/");
+        println!("The home, with what goes on:       {url}/");
+        println!("The screen with its cards on it:   {url}/#/cards");
         for page in &manifest.pages {
             println!("{:<34} {url}/#/add-on/{}{}", format!("The page {}:", page.title), manifest.name, page.path);
         }

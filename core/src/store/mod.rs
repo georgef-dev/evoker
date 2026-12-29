@@ -5,6 +5,7 @@ mod back;
 mod connectors;
 mod files;
 mod formal;
+mod going;
 mod held;
 mod needs;
 mod notify;
@@ -19,6 +20,7 @@ use std::path::Path;
 pub use add_ons::{Installed, Rule};
 pub use files::Given;
 pub use formal::ToCheck;
+pub use going::{Going, UnderWay};
 pub use held::{Held, Needs, SEND_AGAIN, own_line};
 pub use needs::{Approval, Need, Put};
 pub use notify::{Note, Push};
@@ -44,7 +46,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 16] = [
+const MIGRATIONS: [&str; 17] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -61,6 +63,7 @@ const MIGRATIONS: [&str; 16] = [
     include_str!("../threads.sql"),
     include_str!("../needs.sql"),
     include_str!("../held_models.sql"),
+    include_str!("../going.sql"),
 ];
 
 pub struct Store {

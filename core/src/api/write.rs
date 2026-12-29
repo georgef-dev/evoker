@@ -10,7 +10,7 @@ use super::{Asking, Core, Typed, given, number, own_name, root_name, type_ref};
 use crate::caller::Permission;
 use crate::error::{Error, Result, refused};
 use crate::shape::{self, Shape};
-use crate::store::{Before, Needs, OpenThread, Put, Row, Rule, StartWork};
+use crate::store::{Before, Needs, OpenThread, Put, Row, Rule, StartWork, UnderWay};
 
 /// What `putIdea` takes. A link is given as an id.
 pub fn input(shape: &Shape) -> Result<InputObject> {
@@ -115,7 +115,7 @@ fn link(
     }
 }
 
-pub fn inputs() -> [InputObject; 5] {
+pub fn inputs() -> [InputObject; 6] {
     [
         InputObject::new("OpenThread")
             .field(InputValue::new("about", TypeRef::named_nn("ThingInput")))
@@ -142,6 +142,18 @@ pub fn inputs() -> [InputObject; 5] {
             .field(InputValue::new("page", TypeRef::named_nn(TypeRef::STRING)))
             .field(InputValue::new("does", TypeRef::named(TypeRef::STRING)))
             .field(InputValue::new("tell", TypeRef::named(TypeRef::BOOLEAN))),
+        InputObject::new("GoingInput")
+            .field(InputValue::new("key", TypeRef::named_nn(TypeRef::STRING)))
+            .field(InputValue::new("title", TypeRef::named_nn(TypeRef::STRING)))
+            .field(InputValue::new("text", TypeRef::named(TypeRef::STRING)))
+            .field(InputValue::new("page", TypeRef::named_nn(TypeRef::STRING)))
+            .field(InputValue::new("done", TypeRef::named(TypeRef::INT)))
+            .field(InputValue::new("of", TypeRef::named(TypeRef::INT)))
+            .field(InputValue::new(
+                "about",
+                TypeRef::named_nn_list("ThingInput"),
+            ))
+            .field(InputValue::new("needs", TypeRef::named(TypeRef::BOOLEAN))),
         InputObject::new("ThingInput")
             .field(InputValue::new("type", TypeRef::named_nn(TypeRef::STRING)))
             .field(InputValue::new("id", TypeRef::named_nn(TypeRef::ID))),
@@ -359,7 +371,7 @@ fn managing(mutation: Object, core: &Core) -> Object {
         core.clone(),
         core.clone(),
     );
-    let (of_notify, of_needs) = (core.clone(), core.clone());
+    let (of_notify, of_needs, of_going) = (core.clone(), core.clone(), core.clone());
     let (of_release, of_back) = (core.clone(), core.clone());
     mutation
         .field(
@@ -423,6 +435,59 @@ fn managing(mutation: Object, core: &Core) -> Object {
             .argument(InputValue::new(
                 "needs",
                 TypeRef::named_nn_list_nn("NeedInput"),
+            )),
+        )
+        .field(
+            Field::new(
+                "setGoing",
+                TypeRef::named_nn(TypeRef::BOOLEAN),
+                move |ctx| {
+                    let core = of_going.clone();
+                    FieldFuture::new(async move {
+                        let mut all = Vec::new();
+                        for one in ctx.args.try_get("going")?.list()?.iter() {
+                            let one = one.object()?;
+                            let there = |name: &str| one.get(name).filter(|v| !v.is_null());
+                            let text = |name: &str| match there(name) {
+                                Some(text) => text.string().map(|text| text.trim().to_owned()),
+                                None => Ok(String::new()),
+                            };
+                            let number = |name: &str| there(name).map(|n| n.i64()).transpose();
+                            let mut about = Vec::new();
+                            if let Some(things) = there("about") {
+                                for thing in things.list()?.iter() {
+                                    let thing = thing.object()?;
+                                    about.push((
+                                        thing.try_get("type")?.string()?.to_owned(),
+                                        given(&thing.try_get("id")?)?,
+                                    ));
+                                }
+                            }
+                            all.push(UnderWay {
+                                key: text("key")?,
+                                title: text("title")?,
+                                text: text("text")?,
+                                page: text("page")?,
+                                far: match (number("done")?, number("of")?) {
+                                    (None, None) => None,
+                                    // Half of it says nothing, which is refused.
+                                    (done, of) => Some((done.unwrap_or(-1), of.unwrap_or(-1))),
+                                },
+                                about,
+                                needs: match there("needs") {
+                                    Some(needs) => needs.boolean()?,
+                                    None => false,
+                                },
+                            });
+                        }
+                        let caller = &asking(&ctx)?.caller;
+                        Ok(Some(Value::from(core.store().set_going(caller, &all)?)))
+                    })
+                },
+            )
+            .argument(InputValue::new(
+                "going",
+                TypeRef::named_nn_list_nn("GoingInput"),
             )),
         )
         .field(

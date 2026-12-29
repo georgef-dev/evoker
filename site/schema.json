@@ -728,6 +728,251 @@
   ]
  },
  {
+  "kind": "OBJECT",
+  "name": "Going",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "title",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "text",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "state",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "ENUM",
+      "name": "Standing",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "done",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
+    "name": "of",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
+    "name": "atWork",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Int",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "spentCents",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Int",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "pausedUntil",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
+    "name": "since",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Time",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "page",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "addOn",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "work",
+    "args": [],
+    "type": {
+     "kind": "OBJECT",
+     "name": "Work",
+     "ofType": null
+    }
+   }
+  ]
+ },
+ {
+  "kind": "INPUT_OBJECT",
+  "name": "GoingInput",
+  "enumValues": null,
+  "inputFields": [
+   {
+    "name": "key",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "title",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "text",
+    "type": {
+     "kind": "SCALAR",
+     "name": "String",
+     "ofType": null
+    }
+   },
+   {
+    "name": "page",
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "done",
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
+    "name": "of",
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
+    "name": "about",
+    "type": {
+     "kind": "LIST",
+     "name": null,
+     "ofType": {
+      "kind": "NON_NULL",
+      "name": null,
+      "ofType": {
+       "kind": "INPUT_OBJECT",
+       "name": "ThingInput",
+       "ofType": null
+      }
+     }
+    }
+   },
+   {
+    "name": "needs",
+    "type": {
+     "kind": "SCALAR",
+     "name": "Boolean",
+     "ofType": null
+    }
+   }
+  ],
+  "fields": null
+ },
+ {
   "kind": "SCALAR",
   "name": "ID",
   "enumValues": null,
@@ -1008,6 +1253,39 @@
          "ofType": {
           "kind": "INPUT_OBJECT",
           "name": "NeedInput"
+         }
+        }
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "setGoing",
+    "args": [
+     {
+      "name": "going",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "LIST",
+        "name": null,
+        "ofType": {
+         "kind": "NON_NULL",
+         "name": null,
+         "ofType": {
+          "kind": "INPUT_OBJECT",
+          "name": "GoingInput"
          }
         }
        }
@@ -2447,6 +2725,23 @@
     }
    },
    {
+    "name": "going",
+    "args": [],
+    "type": {
+     "kind": "LIST",
+     "name": null,
+     "ofType": {
+      "kind": "NON_NULL",
+      "name": null,
+      "ofType": {
+       "kind": "OBJECT",
+       "name": "Going",
+       "ofType": null
+      }
+     }
+    }
+   },
+   {
     "name": "threadAbout",
     "args": [
      {
@@ -2850,6 +3145,23 @@
     }
    }
   ],
+  "fields": null
+ },
+ {
+  "kind": "ENUM",
+  "name": "Standing",
+  "enumValues": [
+   {
+    "name": "NEEDS_YOU"
+   },
+   {
+    "name": "WORKING"
+   },
+   {
+    "name": "WAITING"
+   }
+  ],
+  "inputFields": null,
   "fields": null
  },
  {

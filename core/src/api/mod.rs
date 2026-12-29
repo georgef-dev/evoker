@@ -73,7 +73,7 @@ impl Core {
         if event.of == "AddOn" {
             return matches!(caller, Caller::Person(_));
         }
-        if event.of == "Need" {
+        if ["Need", "Going"].contains(&event.of.as_str()) {
             return caller.may(&Permission::WorkRead);
         }
         self.shape(&event.of).is_ok_and(|shape| {
@@ -259,12 +259,14 @@ fn build(store: &Arc<Mutex<Store>>, reach: &Reach, add_ons: &[Manifest]) -> Resu
         .register(read::owner())
         .register(read::approval_object())
         .register(read::need_object(&core))
+        .register(read::going_object(&core))
         .register(listen::event())
         .register(listen::subscription(&core))
         .register(
             query
                 .field(read::owners(&core))
                 .field(read::needs(&core))
+                .field(read::going(&core))
                 .field(read::thread_about(&core)),
         )
         .register(write::core(mutation, &core))

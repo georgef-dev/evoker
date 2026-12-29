@@ -19,7 +19,7 @@
     });
   </script>
 </html></pre>
-<p>The frame has no sign-in, no storage of its own and no network. It loads its own files by relative addresses, and the two of Evoker’s above.</p>
+<p>The frame has no sign-in, no storage of its own and no network. It loads its own files by relative addresses, and those of Evoker: the two above, and <code>/add-on-parts.js</code> with <a href="design.html#parts">parts of its own screens</a>.</p>
 <h2 id="ask">evoker.ask</h2>
 <pre data-lang="js" data-title="Signature">const data = await evoker.ask(query, variables);</pre>
 <p>Asks once, and gives the data. It throws an <code>Error</code> whose message can be shown.</p>

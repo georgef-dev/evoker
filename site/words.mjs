@@ -12,6 +12,8 @@ export const types = {
   Question: ["Something that waits for a person.", "work.read"],
   Need: ["Something on Evoker’s list of what waits for the person: a question, a change that waits for a yes, a repository that cannot be reached, or what an add-on put there.", "work.read"],
   Approval: ["What there is to know about a change that waits for the person’s yes, in words to show beside the button.", "work.read"],
+  Going: ["Something that goes on, as Evoker’s home shows it: a thing an add-on put there, or work that belongs to none.", "work.read"],
+  GoingInput: ["One thing that goes on in your add-on, as setGoing takes it.", null],
   NeedInput: ["One thing that waits in your add-on, as setNeeds takes it.", null],
   Proof: ["What is claimed about work, how it was checked, and whether it held. “Not checked” is a result too.", "work.read"],
   FormalModel: ["A small description of a rule, which Evoker checked in every order in which things can happen. See the guide for agents, docs/models.md.", "repositories.read"],
@@ -22,6 +24,7 @@ export const types = {
   SaidBefore: ["Something that was said before there was a thread.", null],
   ThingInput: ["Points to one thing of any type, such as { type: \"notes_Note\", id: 3 }.", null],
   WorkState: ["How work stands.", null],
+  Standing: ["How something on the home stands.", null],
   May: ["What work may do.", null],
   Check: ["How a claim was checked.", null],
   ModelState: ["How a formal model stands.", null],
@@ -75,6 +78,17 @@ export const fields = {
   Approval: {
     changes: "How much is different.", checked: "What was checked, and by whom.", unchecked: "Whether no check passed, or one did not hold.", goes: "Where it goes on a yes.",
   },
+  Going: {
+    id: "It holds as long as the thing goes on.", title: "What it is called.", text: "What is done now, or comes next.", state: "Found from the work itself.",
+    done: "So many things are done. Empty when nobody can tell.", of: "Of so many.", atWork: "How many agents work on it now.", spentCents: "What all work for it cost.",
+    pausedUntil: "When agents go on whose account is at its limit, in seconds since 1970, if that is all it waits for.", since: "Since when it goes on.",
+    page: "Where it is, as Evoker’s address after the #.", addOn: "The add-on that put it there.", work: "Set when it is work that belongs to nothing else here.",
+  },
+  GoingInput: {
+    key: "Your name for it. The same key stays the same circle.", title: "What it is called, in at most 80 letters.", text: "What is done now, or comes next, in at most 120.",
+    page: "The path of the page of yours about it.", done: "So many things are done.", of: "Of so many. Leave both out when nobody can tell.",
+    about: "Your things that the work for it is about. Evoker finds in that work who works on it, what it cost and whether it asks something.", needs: "Whether it waits for the person for another reason.",
+  },
   NeedInput: {
     key: "Your name for it. The same key stays the same line.", title: "What it is about, in at most 80 letters.", text: "What the person should know, in at most 600.",
     page: "The path of the page of yours where they can settle it.", does: "The words on the button that leads there.", tell: "Whether a new one is told to their devices.",
@@ -104,6 +118,7 @@ export const fields = {
 };
 
 export const values = {
+  Standing: { NEEDS_YOU: "It waits for the person, also when other work for it goes on.", WORKING: "Agents work on it.", WAITING: "Nobody works on it now." },
   WorkState: {
     WAITING: "Waits for an agent.", WORKING: "An agent is on it.", ASKING: "Waits for a person’s answer.",
     HELD: "Done, but its change is not in yet: it is reviewed, or waits to be released.",
@@ -121,6 +136,7 @@ export const reads = {
 
 /** Reads that are not of a thing by its id, nor of a page. */
 export const others = {
+  going: ["Going", "Gives all that goes on, what began first at the beginning.", "It is the ring on Evoker’s home."],
   needs: ["Need", "Gives everything that waits for the person, the newest first, at most 200.", "It is the list behind the mark at the top of every page."],
   threadAbout: ["Thread", "Finds the thread about one of your things.", "Empty when it has none, or it was closed."],
   owners: ["Owner", "Lists under whom a repository can be made on GitHub: the person’s own account first, then their organisations.", "Empty when the person did not sign in to GitHub, which they do in Evoker’s Settings. An organisation can be missing when their sign-in may not list it."],
@@ -181,6 +197,9 @@ export const changes = {
   setNeeds: ["Says all that waits for the person in your add-on, in place of what you said before. An empty list clears it. Gives whether that changed anything.", "notify", `mutation {
   setNeeds(needs: [{ key: "bill-3", title: "The bill of May", text: "It is due on Friday.", page: "/bill/3", does: "Pay it" }])
 }`],
+  setGoing: ["Says all that goes on in your add-on, in place of what you said before, for the ring on Evoker’s home. An empty list clears it. Gives whether that changed anything.", "notify", `mutation {
+  setGoing(going: [{ key: "3", title: "Bird calls", text: "Recordings by day", page: "/note/3", done: 2, of: 5, about: [{ type: "notes_Note", id: 3 }] }])
+}`],
   notify: ["Tells the devices the person chose, while Evoker is not open in front of them. Gives false when none takes it.", "notify", `mutation { notify(title: "Rain at five", text: "Take a coat", open: "/today") }`],
 };
 
@@ -197,7 +216,7 @@ export const events = {
   "message.said": "Somebody said something in the chat, or in a thread.", "thread.changed": "A thread was opened, changed or closed.", "work.told": "Its agent is told something more.", "work.waiting": "Work was made, or waits again.", "work.started": "An agent began.",
   "work.asking": "It asks the person something.", "work.held": "Its change waits to go in.", "work.done": "It is done.", "work.failed": "It could not be done.",
   "work.stopped": "Somebody stopped it.", "question.asked": "Something waits for the person.", "question.answered": "The person answered.",
-  "need.added": "An add-on put something on the list of what waits.", "need.changed": "What it says there is different.", "need.gone": "It waits no more.",
+  "need.added": "An add-on put something on the list of what waits.", "need.changed": "What it says there is different.", "need.gone": "It waits no more.", "going.changed": "An add-on changed what goes on on the home.",
   "repository.changed": "Something new went in.", "model.checked": "A formal model was found, or its check began or ended.", "agent.changed": "An agent was added or changed.", "row.changed": "One of your own things changed.",
 };
 
@@ -220,6 +239,7 @@ export const args = {
   closeThread: { id: "One of yours." },
   tellWork: { id: "Work that is not done.", text: "What to take in. It goes before what was asked, where the two differ." },
   setNeeds: { needs: "All of it, at most 50." },
+  setGoing: { going: "All of it, at most 50." },
   notify: { title: "The first line.", text: "More, if there is more.", open: "The path of one of your pages." },
 };
 

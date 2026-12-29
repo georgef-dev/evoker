@@ -2,7 +2,7 @@
 // question also comes to them, in the chat, or else as a card in the corner. Only the core shows these.
 import { type ComponentChildren, createContext } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { amount } from "./amount";
+import { Amount, useAmount } from "./Amount";
 import { changed, type Me, own, useAsk } from "./api";
 import { Markdown } from "./Markdown";
 import { NeedsDialog } from "./Needs";
@@ -103,9 +103,9 @@ function Asked({ question, within }: { question: Question; within: boolean }) {
 }
 
 export function Answer({ question: { id, text, choices, limitCents, work } }: { question: Question }) {
-  const now = limitCents === null ? "" : (limitCents / 100).toFixed(2);
-  const [words, setWords] = useState(now);
-  const limit = limitCents === null ? undefined : amount(words, limitCents);
+  const [words, setWords] = useState("");
+  const more = useAmount(limitCents ?? 0);
+  const limit = limitCents === null ? undefined : more.cents;
   const ready = limitCents === null ? !!words.trim() : limit !== undefined && limit !== limitCents;
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
@@ -125,11 +125,7 @@ export function Answer({ question: { id, text, choices, limitCents, work } }: { 
         {limitCents !== null ? (
           <>
             <p class="meta" id={`now-${id}`}>The limit is {money(limitCents)} now{work && <>, and {money(work.spentCents)} is spent</>}. Or set another. You can write a sum, such as +10.</p>
-            <span class="kept-field"><span aria-hidden="true">$</span>
-              <input value={words} onInput={(event) => setWords(event.currentTarget.value)} aria-label="New limit in dollars" aria-describedby={`now-${id}`} autoComplete="off"
-                onFocus={({ currentTarget }) => setTimeout(() => currentTarget.select())} /></span>
-            {[1, 5, 10].map((more) => <button key={more} type="button" class="button" aria-label={`Add $${more}`}
-              onClick={() => setWords((((limit ?? limitCents) + more * 100) / 100).toFixed(2))}>+{more}</button>)}
+            <Amount of={more} label="New limit in dollars" about={`now-${id}`} />
           </>
         ) : <input value={words} onInput={(event) => setWords(event.currentTarget.value)} placeholder={choices.length ? "Or say it yourself" : "Your answer"} aria-label="Your answer" />}
         <button class="button" disabled={busy || !ready}>{limitCents === null ? "Send" : ready ? `Set to ${money(limit!)}` : "Set"}</button>

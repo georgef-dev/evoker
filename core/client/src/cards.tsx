@@ -7,6 +7,7 @@ import { Approve } from "./Approve";
 import { Chat } from "./Chat";
 import { Files } from "./Files";
 import { Frame } from "./Frame";
+import { GoingCard } from "./Home";
 import { Instead, standsIn } from "./Instead";
 import { Markdown } from "./Markdown";
 import { Do, money, time, when } from "./parts";
@@ -25,7 +26,7 @@ function WorkCard() {
   );
 }
 
-function WorkRow({ work }: { work: Work }) {
+export function WorkRow({ work }: { work: Work }) {
   const [open, setOpen] = useState(false);
   return (
     <li>
@@ -39,7 +40,7 @@ function WorkRow({ work }: { work: Work }) {
   );
 }
 
-function WorkDetail({ id }: { id: string }) {
+export function WorkDetail({ id }: { id: string }) {
   const data = useAsk<{ work: Work & {
     parts: { nodes: Work[] };
     proof: { nodes: { id: string; claim: string; how: string; held: boolean | null; evidence: string }[] };
@@ -75,6 +76,7 @@ export interface CardKind { title: string; about: string; size?: [number, number
   /** It can be there any number of times. */ many?: boolean;
   show: (me: Me, renew: () => Promise<void>) => ComponentChildren }
 export const cards: Record<string, CardKind> = {
+  going: { title: "What goes on", about: "The ring of the home", size: [8, 34], show: () => <GoingCard /> },
   chat: { title: "Chat", about: "Say what you want", show: (me) => <Chat me={me} /> },
   work: { title: "Work", about: "What agents do and did", show: () => <WorkCard /> },
   repositories: { title: "What you’ve made", about: "Your apps and everything else that was built", show: (me) => <Repositories me={me} /> },

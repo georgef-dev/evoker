@@ -7,9 +7,10 @@ import { AppPage, readApp } from "./App";
 import { Bar } from "./Bar";
 import { Beside } from "./Beside";
 import { Frame, pageOf } from "./Frame";
+import { Home } from "./Home";
 import { type Stands, standsIn } from "./Instead";
 import { ModelsPage } from "./Models";
-import { EditPages, PagesDialog } from "./Pages";
+import { CARDS, EditPages, PagesDialog } from "./Pages";
 import { WaitingAround } from "./Questions";
 import { Settings } from "./Settings";
 import { SignIn } from "./SignIn";
@@ -20,6 +21,7 @@ import "./base.css";
 import "./controls.css";
 import "./patterns.css";
 import "./app.css";
+import "./home.css";
 import "./settings.css";
 
 wear(localStorage.getItem("theme") ?? "dark");
@@ -101,13 +103,14 @@ function Screen({ me, renew, there, at }: { me: Me; renew: () => Promise<void>; 
     return page ? <Canvas key={page.id} me={me} renew={renew} there={there} page={page} />
       : <main class="whole"><Bar me={me} at={at} /><p class="lede">This page is not here any more. <a href="#/">Home</a></p></main>;
   }
-  const canvas = <Canvas key="home" me={me} renew={renew} there={there} />;
+  if (at === "#/cards" || me.screens.home === CARDS) return <Canvas key="cards" me={me} renew={renew} there={there} at={at || "#/"} />;
+  const ring = <Home key="home" me={me} there={there} />;
   const home = standsIn(me, "home");
-  return home ? <Home key={home.piece} me={me} home={home}>{canvas}</Home> : canvas;
+  return home ? <OwnHome key={home.piece} me={me} home={home}>{ring}</OwnHome> : ring;
 }
 
 /** An add-on's own home, under the core's top of the screen. */
-function Home({ me, home, children }: { me: Me; home: Stands; children: ComponentChildren }) {
+function OwnHome({ me, home, children }: { me: Me; home: Stands; children: ComponentChildren }) {
   const [why, setWhy] = useState<string>();
   if (why !== undefined) {
     return <><p class="fell-back" role="status"><span>{home.addOn.title} could not show your home, so this is Evoker’s own. <span class="meta">{why}</span></span>

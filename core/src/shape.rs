@@ -297,7 +297,7 @@ pub fn core() -> Vec<Shape> {
 }
 
 /// The choices of the core's enums.
-pub const ENUMS: [(&str, &[&str]); 4] = [
+pub const ENUMS: [(&str, &[&str]); 5] = [
     (
         "WorkState",
         &[
@@ -305,6 +305,7 @@ pub const ENUMS: [(&str, &[&str]); 4] = [
         ],
     ),
     ("May", &["READ", "CHANGE"]),
+    ("Standing", &["NEEDS_YOU", "WORKING", "WAITING"]),
     ("Check", &["TESTS", "REVIEW", "MODEL", "NONE"]),
     (
         "ModelState",

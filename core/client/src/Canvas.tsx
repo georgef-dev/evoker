@@ -49,7 +49,7 @@ const isCards = (value: unknown): value is Card[] =>
   Array.isArray(value) && value.every((card) => typeof card?.piece === "string" && [card.x, card.y, card.w, card.h].every(Number.isFinite));
 
 /** The first screen, or a page the person made. */
-export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promise<void>; there: boolean; page?: Me["pages"][number] }) {
+export function Canvas({ me, renew, there, page, at = "#/" }: { me: Me; renew: () => Promise<void>; there: boolean; page?: Me["pages"][number]; at?: string }) {
   const all = allCards(me);
   const found = new Map<string, ReturnType<typeof placed>>();
   const find = (piece: string) => {
@@ -167,7 +167,7 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
   const others = Object.entries(all).filter(([name, { many }]) => many || !cards.some(({ piece }) => find(piece)!.of === name));
   return (
     <main class={editing ? "editing" : undefined}>
-      <h1 class="sr-only">{page?.title ?? "Evoker"}</h1>
+      <h1 class="sr-only">{page?.title ?? "Your cards"}</h1>
       {editing ? (
         <header>
           <span class="logo"><Logo /></span>
@@ -183,7 +183,7 @@ export function Canvas({ me, renew, there, page }: { me: Me; renew: () => Promis
           <button type="button" class="button solid" onClick={() => setEditing(false)}>Done</button>
         </header>
       ) : (
-        <Bar me={me} at={page ? `#/page/${page.id}` : "#/"}>
+        <Bar me={me} at={page ? `#/page/${page.id}` : at}>
           {!there && <span class="meta">Reconnecting…</span>}
           <button type="button" class="icon" title="Arrange this screen" aria-label="Arrange this screen" onClick={() => setEditing(true)}>
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">

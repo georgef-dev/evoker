@@ -77,7 +77,7 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
 | `agents.read` | See the agents, and choose who does work it starts |
 | `rules.set` | Set limits for all work about one of its things |
 | `network` | Reach the `sites` it names, from its program. See "The internet" |
-| `notify` | Put what waits for the person on Evoker's list, with `setNeeds`, and send notifications to their devices, with `notify` |
+| `notify` | Show what goes on with your things on Evoker's home, with `setGoing`, put what waits for the person on its list, with `setNeeds`, and send notifications to their devices, with `notify` |
 | `<add-on>.read` | Read what another add-on stores |
 
 ## The API
@@ -132,6 +132,8 @@ say(text: String!): ID!
 notify(title: "Rain at five", text: "Take a coat", open: "/today"): Boolean!
 setNeeds(needs: [{ key: "bill-3", title: "The bill of May", text: "It is due on Friday.",
                    page: "/bill/3", does: "Pay it", tell: true }]): Boolean!   # all that waits now
+setGoing(going: [{ key: "3", title: "Bird calls", text: "Recordings by day", page: "/note/3",
+                   done: 2, of: 5, about: [{ type: "notes_Note", id: 3 }] }]): Boolean!   # all that goes on now
 ```
 
 - **Work** is `WAITING`, `WORKING`, `ASKING` (the person is asked something), `HELD` (done, but not in
@@ -215,7 +217,8 @@ In `evoker try` GitHub only pretends: the owners are `you`, `a-company` and `ref
 ```
 
 Each is in a frame of its own, with no sign-in, no storage and no network. It loads only its own files,
-by relative addresses, and the two of Evoker's above. They give:
+by relative addresses, and those of Evoker: the two above, and `/add-on-parts.js` with
+[parts of its own screens](#parts-of-evokers-own-screens). `/add-on.js` gives:
 
 - `evoker.ask(query, variables)`: a promise of the data. It throws an `Error` whose message can be shown.
 - `evoker.live(query, variables, show, failed)`: the same, and `show` again whenever the data is
@@ -243,6 +246,29 @@ by relative addresses, and the two of Evoker's above. They give:
 - `evoker.path`: where the person is within the add-on.
 
 Text from people and agents goes in with `textContent`, never as HTML. An agent's text is Markdown.
+
+## What goes on, on the home
+
+Evoker's home is a ring: a circle for each thing that goes on, with its spark as far round as the thing is. Light runs
+along it while agents work, and it is amber while it waits for the person. If your add-on has things that go on for
+longer than one piece of work, such as projects or trips, put them there with `setGoing`.
+
+- **Give all that goes on now, each time**, as with `setNeeds`. What you leave out is gone from the ring. Leave out
+  what has not begun and what is done.
+- One circle for each thing the person has in mind, not for each piece of work. Few is better: the ring has room for
+  about five, and Evoker takes those that matter most.
+- `text` is a short line below its name: what is done now, or what comes next.
+- `done` and `of` say how far it is, in things that are really done. Leave them out when nobody can tell. Never guess, and
+  never give a percentage that somebody made up.
+- `about` names all things of yours that the work for it is about. From that work Evoker finds by itself how many agents
+  are on it, what it cost, and whether it asks something. **You do not say that it is being worked on**, so it is never
+  said when it is not so.
+- `needs: true` says that it waits for the person for another reason. Put that reason on the list with `setNeeds` too.
+- Work of yours that is about nothing on the ring gets a circle of its own while it goes on.
+
+`{ going { id title text state done of atWork spentCents pausedUntil since page addOn work { id } } }` reads all of it,
+with `work.read`. `state` is `NEEDS_YOU`, `WORKING` or `WAITING`. An Evoker before 0.1.7 has neither, so do not let your
+program fail over it.
 
 ## What waits for the person
 
@@ -330,7 +356,7 @@ pieces from the same `/add-on.css`: `evoker try` shows them too, so open yours b
 
 First decide what the person comes to the page for, and in which order:
 
-1. What waits for them, if anything.
+1. What waits for them, if anything. When it is what the page is about, it is the largest thing on it.
 2. What goes on now, and how far it is.
 3. What came out: the result itself, or a link to it.
 4. Everything else, folded away or on a page of its own.
@@ -338,6 +364,11 @@ First decide what the person comes to the page for, and in which order:
 A page that only lists names is too little. Show what you know of each thing: how it stands, how far it is, when
 something last happened, what it cost. A page that shows all of it at once is too much. Show the short form, and
 the long text when it is opened. Say each thing once.
+
+**Say it in one sentence, show it in one picture, then list it.** Evoker's home does that: "One thing needs you.", the
+ring, and a line for each circle. A first page of yours can do the same with its own things: a `.headline` that is a
+whole short sentence about now, one thing to look at, and the list. The rest of the page stays calm: large words and
+empty room do more than boxes. One bright colour is for what is alive, and amber only for what needs the person.
 
 ### The pieces
 
@@ -348,14 +379,19 @@ the long text when it is opened. Say each thing once.
 | A part of a page | `section.group`: an `h2`, at most one sentence in `p.meta`, then a `.panel` |
 | A list of things | `.panel` with one `.item` for each: `.item-words` (its name, below it `.meta`), and `.item-end` for a word or a control. No loose lines on the bare page |
 | Something that opens a page | `button.item`. It gets an arrow by itself |
+| What goes on, right on the page | `ul.things` with an `a.thing`, `button.thing` or `div.thing` in each `li`: a `.dot`, `.thing-words` with a name and a line below it, and `.thing-end` for how far it is. With `is-needs-you` that end is amber. For the few things a page is about. Longer lists and settings go in a `.panel` |
+| What a page says first | `h1.headline`: one short sentence about how things stand. Only on a page that is about now, and in place of `.title` |
+| How far several things are | `<evoker-ring>`, always with the same in words beside it. `.with-ring` puts a ring and a list side by side |
 | Something that unfolds | `<details><summary class="item">`, then `.item-more` |
 | One thing with much to it | `.panel` with `.panel-head` (its `h2`, a `.meta` with how it stands, a `.badge`), then items, then `.panel-foot`: small facts on the left, actions on the right |
 | Figures and facts | `dl.facts` in a panel, each a `div` with `dt` and `dd`. Not a line of text for each |
 | How far something is | `.meter-bar` with a `span` as wide as it is far. Add `low` when a limit is near. Always with the numbers in words |
 | How something stands | `.dot` and a word: `.dot.live` for what runs now, `.dot.need` for what waits for the person, `.dot.done` (a tick) for what is done, `.dot.wait` (an open ring) for what has yet to begin or go on, a plain one for the rest. Never a mark alone. If something is stopped until the person answers, say that, not that it is being worked on |
-| What waits for the person | `.need-box`, at the top: what it is, and the button that settles it |
+| What waits for the person | `.need-box`, at the top: what it is, and the button that settles it. `.need-box.big` when it is what the page is about: a `.meta` that says what kind of thing it is, an `h2`, and the buttons |
 | Nothing there yet | `.panel` with `.empty`: a `.lede` that says what this is for, and the button that begins |
-| What agents and people wrote | `.markdown`, with the Markdown made into elements |
+| What agents and people wrote | `<evoker-markdown>` |
+| How work stands | `<evoker-work>` |
+| An amount of dollars | `<evoker-amount>` |
 
 | To choose or change | Use |
 | --- | --- |
@@ -367,6 +403,38 @@ the long text when it is opened. Say each thing once.
 
 Each goes in an `.item`, with its name and one sentence about what it does on the left. When it needs the width,
 use `.item.tall`: the control then goes below.
+
+### Parts of Evoker's own screens
+
+```html
+<script src="/add-on.js"></script>
+<script src="/add-on-parts.js"></script>
+```
+
+These are the very same components that Evoker's screens are made of. Use them instead of making your own: they work
+with every theme, by keyboard and with a screen reader, and what gets better in Evoker gets better in your add-on. Each
+is an element. Set its properties, also again later, and it shows what is different.
+
+| Element | Properties | Events |
+| --- | --- | --- |
+| `<evoker-ring>` | `things`: `[{ id, title, state, done, of, atWork }]`, as `going` gives them. `state` can also be `DONE`. `big` and `small`: the number in the middle and a word below it. `at`: the `id` that stands out. `still`: nothing can be pressed | `pick` when a circle is pressed and `look` when one is pointed at, with its `id` in `detail` |
+| `<evoker-markdown>` | `text`. `under`: the level of the heading above it, 2 if you say nothing. `inline`: only what fits in a line | Links to files that work attached open by themselves |
+| `<evoker-work>` | `work`, with `state waitsFor pausedUntil` of it | |
+| `<evoker-amount>` | `cents`: what it is now. `label`: what it is called for a screen reader | `amount`, with the cents in `detail`, or `undefined` while no amount is written. It takes sums such as `+10` |
+
+```js
+const ring = document.createElement("evoker-ring");
+ring.things = trips.map(({ id, name, booked, parts, open }) => ({ id, title: name, state: open ? "NEEDS_YOU" : "WAITING", done: booked, of: parts }));
+ring.big = String(trips.length);
+ring.small = "trips";
+ring.addEventListener("pick", ({ detail }) => evoker.open(`/trip/${detail}`));
+```
+
+- The ring is as wide as the room it gets. From 460 pixels the names stand on it. Below that there are at most four
+  circles without names, so the list beside it has to have them all.
+- A ring is for things that go on. For one thing, or for figures that do not have an end, use `.meter-bar` or `dl.facts`.
+- Keep the element when you draw your page again, so that it moves on from where it was.
+- An Evoker before 0.1.7 does not have the parts. `customElements.get("evoker-ring")` says whether they are there.
 
 ### How they behave
 
@@ -388,9 +456,12 @@ use `.item.tall`: the control then goes below.
 - Between groups there is `--space-6`, between panels `--space-4`, inside them `--space-4`. The pieces do this. Your
   own style sheet should be short: when you find yourself writing buttons, boxes and lists, look for the piece.
 - One `h1` on a page. No headings in capitals, no icons for decoration, no shadows, no gradients.
+- What moves means something: light that runs says that agents work. Nothing else moves by itself, and nothing at all when
+  the person asked their device for less motion.
 - Plain short words. Name things as the person does. Small facts go on one line with " · " between them.
 - **A card is not a small page.** It has an `h2` with its name, the few things that matter now, and opens the page
-  for the rest. It has a panel around it already, so put `.item`s straight in it.
+  for the rest. Evoker's home is the ring, and cards are on the pages the person arranges: Your cards, and those they add.
+  It has a panel around it already, so put `.item`s straight in it.
 - Nothing scrolls sideways at 390 pixels, and what is pressed is at least `--tap` high.
 
 ### A card that can be there many times
@@ -424,6 +495,7 @@ An Evoker before 0.1.7 refuses an add-on with `many` or `was`.
   <title>Trips</title>
   <link rel="stylesheet" href="/add-on.css" />
   <script src="/add-on.js"></script>
+  <script src="/add-on-parts.js"></script>
   <div class="title"><h1>Trips</h1><button type="button" class="button">Plan a trip</button></div>
   <section class="group">
     <div class="need-box">
@@ -433,6 +505,8 @@ An Evoker before 0.1.7 refuses an add-on with `many` or `was`.
   </section>
   <section class="group">
     <h2>Being planned</h2>
+    <div class="with-ring">
+    <evoker-ring id="ring"></evoker-ring>
     <div class="panel">
       <button type="button" class="item">
         <span class="item-words">
@@ -443,8 +517,9 @@ An Evoker before 0.1.7 refuses an add-on with `many` or `was`.
         <span class="item-end meta">$4.20 so far</span>
       </button>
       <button type="button" class="item">
-        <span class="item-words"><span>Lisbon</span><span class="meta"><span class="dot need"></span>Waits for a date</span></span>
+        <span class="item-words"><span>Lisbon</span><span class="meta"><span class="dot need"></span>Waits for a date · 1 of 4 things done</span></span>
       </button>
+    </div>
     </div>
   </section>
   <section class="group">
@@ -477,13 +552,19 @@ An Evoker before 0.1.7 refuses an add-on with `many` or `was`.
       </details>
     </div>
   </section>
+  <script>
+    Object.assign(document.querySelector("#ring"), {
+      things: [{ id: "1", title: "Two days in Porto", state: "WORKING", done: 3, of: 5 }, { id: "2", title: "Lisbon", state: "NEEDS_YOU", done: 1, of: 4 }],
+      big: "2", small: "trips",
+    });
+  </script>
 </html>
 ```
 
 ### Before you offer it
 
 Take pictures of every page and card, at 1280 and 390 pixels, in the dark and the light theme: with nothing in it,
-with a little, with a lot, and with something that failed. Look at each beside Evoker's Agents page and ask: does it
+with a little, with a lot, and with something that failed. Look at each beside Evoker's home and its Agents page and ask: does it
 look made by the same hand? Is what matters most at the top? Is anything said twice, or missing? Fix that first.
 
 ## The program

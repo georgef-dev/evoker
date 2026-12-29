@@ -1,7 +1,7 @@
 <h1>Designing a page</h1>
 <p class="lede">What Evoker’s own pages are made of, so that an add-on looks like a part of it.</p>
 <p><code>/add-on.css</code> has the same pieces Agents and Settings use. Agents that build add-ons read these guidelines and follow them, unless you ask for another look.</p>
-<p><img src="../pictures/design.png" width="800" height="985" alt="A page called Trips: a box with what waits for the person, a list of trips with their progress, and two settings" loading="lazy" /></p>
+<p><img src="../pictures/design.png" width="800" height="954" alt="A page called Trips: a box with what waits for the person, a ring and a list of trips with their progress, and two settings" loading="lazy" /></p>
 <h2>What goes first</h2>
 <ol>
 <li>What waits for the person, if anything.</li>
@@ -10,6 +10,7 @@
 <li>Everything else, folded away or on a page of its own.</li>
 </ol>
 <p>A page that only lists names is too little. Show how each thing stands, when something last happened and what it cost. Keep long text for when it is opened, and say each thing once.</p>
+<p>Say it in one sentence, show it in one picture, then list it. Evoker’s home does that: “One thing needs you.”, the ring, and a line for each circle. One bright colour is for what is alive, and amber only for what needs the person. What moves means something: light that runs says that agents work.</p>
 <h2>The pieces</h2>
 <table><thead><tr><th>Class</th><th>For</th></tr></thead><tbody>
 <tr><td><code>title</code></td><td>The top of a page: the <code>h1</code>, and one or two buttons on its right</td></tr>
@@ -18,14 +19,32 @@
 <tr><td><code>panel</code></td><td>The box things lie in</td></tr>
 <tr><td><code>item</code></td><td>One line of a panel, with <code>item-words</code> and <code>item-end</code>. As a <code>button</code> it opens something, as a <code>summary</code> it unfolds an <code>item-more</code>. With <code>tall</code>, the control goes below the words</td></tr>
 <tr><td><code>panel-head</code> <code>panel-foot</code></td><td>The name and state of one thing, and its small facts and actions</td></tr>
+<tr><td><code>headline</code></td><td>What a page about now says first, as its <code>h1</code>: one short sentence</td></tr>
+<tr><td><code>things</code> <code>thing</code></td><td>The few things a page is about, right on the page: a <code>dot</code>, <code>thing-words</code> and <code>thing-end</code></td></tr>
+<tr><td><code>with-ring</code></td><td>A ring and a list side by side</td></tr>
 <tr><td><code>badge</code></td><td>One word about a thing, like “Every week”</td></tr>
 <tr><td><code>facts</code></td><td>Figures at a glance, as a <code>dl</code></td></tr>
 <tr><td><code>meter-bar</code></td><td>How far something is. <code>low</code> when a limit is near</td></tr>
 <tr><td><code>dot</code></td><td>How something stands, next to a word: <code>live</code> for what runs, <code>need</code> for what waits for the person, <code>done</code> for a tick, <code>wait</code> for what has yet to begin</td></tr>
-<tr><td><code>need-box</code></td><td>What waits for the person, with the button that settles it</td></tr>
+<tr><td><code>need-box</code></td><td>What waits for the person, with the button that settles it. <code>big</code> when the page is about that</td></tr>
 <tr><td><code>empty</code></td><td>Nothing there yet: what this is for, and the button that begins</td></tr>
-<tr><td><code>markdown</code></td><td>What agents and people wrote</td></tr>
 </tbody></table>
+<h2 id="parts">Parts of Evoker’s own screens</h2>
+<pre data-lang="html" data-title="In the head">&lt;script src="/add-on.js"&gt;&lt;/script&gt;
+&lt;script src="/add-on-parts.js"&gt;&lt;/script&gt;</pre>
+<p>These are the very components Evoker’s screens are made of, as elements for your page. Set their properties, also again later.</p>
+<table><thead><tr><th>Element</th><th>Shows</th></tr></thead><tbody>
+<tr><td><code>evoker-ring</code></td><td>A circle for each of its <code>things</code>, as <a href="queries/going.html"><code>going</code></a> gives them, with <code>big</code> and <code>small</code> in the middle. A press on one is the event <code>pick</code>. Have the same in words beside it</td></tr>
+<tr><td><code>evoker-markdown</code></td><td>The <code>text</code> that agents and people wrote. Links to files of work open by themselves</td></tr>
+<tr><td><code>evoker-work</code></td><td>How a piece of <code>work</code> stands: its mark and a word. It needs <code>state waitsFor pausedUntil</code></td></tr>
+<tr><td><code>evoker-amount</code></td><td>A field for dollars, from <code>cents</code>. It takes sums such as <code>+10</code>, and tells the new cents with the event <code>amount</code></td></tr>
+</tbody></table>
+<pre data-lang="js" data-title="Example">const ring = document.createElement("evoker-ring");
+ring.things = [{ id: "1", title: "Porto", state: "WORKING", done: 3, of: 5 }];
+ring.big = "1";
+ring.small = "trip";
+ring.addEventListener("pick", ({ detail }) =&gt; evoker.open(`/trip/${detail}`));</pre>
+<p>Evoker has the parts from version 0.1.7. <code>customElements.get("evoker-ring")</code> says whether they are there. To put your own things on the ring of Evoker’s home, use <a href="mutations/setGoing.html"><code>setGoing</code></a>.</p>
 <h2>Things to change</h2>
 <table><thead><tr><th>To choose</th><th>Use</th></tr></thead><tbody>
 <tr><td>On or off</td><td><code>label.switch</code></td></tr>

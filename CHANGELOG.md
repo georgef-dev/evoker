@@ -5,6 +5,7 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 
 ## Next
 
+- **A new home.** One ring shows all that goes on: a circle for each project or piece of work, with its spark as far round as it is. Light runs along it while agents work, and it is amber when it needs you. What needs you most stands beside it, large, and you can say what you want from the foot of the screen. The cards you arranged are under **Your cards** at the top. If you like them better as your home, choose that under Settings → Look.
 - **One objective can wait for others.** Say in the chat that things should be done one after another, or choose "When another objective is met" and tick which ones. It starts by itself when they are met, also if they were met long ago or while the project was paused. If one it waits for ends without being met, your list says what stands still because of it. An objective that ended can be told to wait too, and then begins anew. (Projects 0.10)
 - **No limit, if you like.** Leave the limit of an objective empty, or that of "One piece of work" under Settings, and nothing stops to ask for more. When work asks, "No limit" is one of the answers. The limit for 24 hours still holds, if you set one.
 - **You see why agents pause.** When Claude Code or Codex is at its limit, the chat says so and when agents go on by themselves. The work says it too, and so do objectives (Projects 0.10.1). Before, it only said "Waiting".
@@ -14,6 +15,7 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 - **Formal checks take less time.** A model that Evoker saw hold is never searched again while its files stay the same, also when other work or a review asks. "Check again" still does. Agents are told to begin with small models, and hear it when a check took over a minute.
 - **The mark tells how things stand.** The spark of Evoker’s logo goes round while agents work, and is amber while something needs you.
 - **Easier to read at a glance.** A tick is done, an open ring has yet to begin. Only the main thing to press has the bright colour, and menus look the same in every browser.
+- **For add-ons, the same look for less work.** `/add-on-parts.js` has the ring, the reader of Markdown, how work stands and the field for dollars, just as Evoker's own screens have them. `setGoing` puts what goes on in your add-on on the home, and `going` reads it. The guide says how to make a page in the new style. Projects 0.13 uses all of it.
 - **For add-ons:** `"many": true` on a card, and `evoker.card`, which says which one it is. `evoker.openWindow` shows a page over the screen, such as to set a card up. `was` keeps placed cards when you rename or merge them. `limitCents` of work is null when it has no limit. `pausedUntil` of work, and `evoker.time`, say when it goes on.
 
 ## 0.1.6 (2026-12-27)

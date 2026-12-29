@@ -28,3 +28,5 @@ h2 { margin-bottom: var(--space-3); color: var(--ink); font-size: var(--text-l);
 [data-in="card"] .item { padding-inline: 0; }
 [data-in="card"] .item + .item { border-top: 1px solid var(--line); }
 [hidden] { display: none !important; }
+evoker-ring, evoker-markdown, evoker-amount { display: block; }
+evoker-markdown[inline] { display: inline; }

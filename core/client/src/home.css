@@ -1,0 +1,56 @@
+/* The first screen, and the chat that opens over it. The ring, the list and the box are in patterns.css. */
+main.home { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-top)); max-width: 100rem; padding-bottom: 0; }
+.home-in { display: grid; flex: 1; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center; gap: clamp(32px, 6vw, 96px); padding: var(--space-3) clamp(20px, 3vw, 48px) var(--space-6); }
+/* As large as the screen is high, with the bar above and the place to write below. It stays while the list goes by. */
+.home-ring { position: sticky; top: 64px; align-self: start; width: min(100%, 100dvh - 200px, 43rem); min-width: 0; justify-self: center; }
+.home-side { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; max-width: 40rem; }
+.home-side > .buttons, .home-side > .going, .home-side > .group { margin-top: 0; }
+.home-side > .text-control { align-self: start; }
+.home-need > .text-control { margin-top: var(--space-1); }
+.home .need-box > details > summary { padding-block: 0; }
+.home .detail { padding: 0 0 var(--space-4) 25px; }
+.home-done > summary { color: var(--ink-soft); font-weight: 600; }
+.home-done > summary { display: flex; align-items: center; list-style: none; }
+.home-done > summary::-webkit-details-marker { display: none; }
+.home-done > summary:hover { color: var(--ink); }
+.home-done .dot.done { width: 7px; height: 12px; margin: 0 17px 3px 1px; }
+
+.foot { position: sticky; z-index: 2; bottom: 0; padding: var(--space-3) clamp(8px, 2.6vw, 40px) calc(var(--space-4) + env(safe-area-inset-bottom)); background: var(--page); }
+.foot .chat-box { align-items: center; min-height: 60px; padding: 7px 8px 7px var(--space-2); border: 1px solid var(--line); border-radius: 30px; background: var(--raised); }
+.foot .chat-box:focus-within { border-color: var(--line-strong); }
+.foot .icon + textarea { padding-inline: var(--space-1); }
+.foot textarea { border-color: transparent; background: transparent; font-size: var(--text-item); }
+.foot textarea:focus-visible { outline: none; }
+.foot .chat-box:has(textarea:focus-visible) { outline: 2px solid var(--live); outline-offset: 2px; }
+.foot .button { border-radius: 99px; }
+.foot.over .chat-box { outline: 2px dashed var(--live); }
+.foot .going-files { padding: 0 var(--space-3) var(--space-2); }
+.foot-said { display: flex; align-items: baseline; gap: var(--space-1); width: 100%; min-height: var(--tap); padding: var(--space-2) var(--space-5) var(--space-3); border: 0; background: transparent; color: var(--ink-soft); font: inherit; text-align: left; cursor: pointer; }
+.foot-said:hover { color: var(--ink); }
+.foot-said > span:last-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+.talk { width: min(46rem, calc(100vw - 2rem)); height: min(52rem, calc(100dvh - 48px)); max-width: none; max-height: none; margin: auto auto 24px; padding: 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--panel); color: var(--ink); animation: come 0.2s ease-out; }
+.talk::backdrop { background: var(--scrim); }
+.talk-in { display: flex; flex-direction: column; height: 100%; }
+.talk .title { flex: none; margin: 0; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
+.talk .chat { flex: 1; height: auto; min-height: 0; }
+
+/* The ring on a page of cards. */
+.going-card .ring { max-width: 22rem; margin: 0 auto var(--space-3); }
+.going-card .thing { min-height: 52px; }
+
+@media (max-width: 960px) and (max-aspect-ratio: 13/10), (max-width: 620px) {
+  .home-in { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-5); padding-inline: var(--space-2); }
+  .home-ring { position: static; align-self: center; width: min(68vw, 38dvh, 26rem); }
+  .home-side { max-width: none; }
+}
+@media (max-width: 560px) {
+  /* The question says it all. */
+  .home-side:has(.home-need) > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .home-in { gap: var(--space-4); }
+  .home-ring { width: min(76vw, 40dvh); }
+  .home-in:has(.home-need) .home-ring { width: min(66vw, 31dvh); }
+  .foot { padding-inline: var(--space-1); }
+  .foot .chat-box { min-height: 56px; }
+  .talk { width: 100vw; height: calc(100dvh - env(safe-area-inset-top)); margin: auto 0 0; border: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom); }
+}

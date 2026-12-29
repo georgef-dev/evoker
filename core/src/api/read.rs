@@ -4,7 +4,7 @@ use async_graphql::dynamic::{
     Field, FieldFuture, FieldValue, InputValue, Object, ResolverContext, TypeRef,
 };
 use async_graphql::parser::types::Selection;
-use async_graphql::{Error as GraphError, PathSegment, ServerError, Value};
+use async_graphql::{Error as GraphError, Name, PathSegment, ServerError, Value};
 
 use super::{Asking, Core, given, root_name, type_ref};
 use crate::add_on::{many, one};
@@ -12,7 +12,7 @@ use crate::caller::Permission;
 use crate::error::{Error, Result, refused};
 use crate::owners::Owner;
 use crate::shape::{self, Shape, THING, TypeOf};
-use crate::store::{Approval, Need, Row};
+use crate::store::{Approval, Going, Need, Row};
 
 const PAGE: usize = 20;
 const MAX_PAGE: usize = 100;
@@ -227,6 +227,82 @@ pub fn need_object(core: &Core) -> Object {
         .field(maybe("addOn", |one| one.add_on.as_ref()))
         .field(maybe("page", |one| one.page.as_ref()))
         .field(maybe("does", |one| one.does.as_ref()))
+}
+
+/// All that goes on, for the person's home.
+pub fn going(core: &Core) -> Field {
+    let core = core.clone();
+    Field::new("going", TypeRef::named_nn_list("Going"), move |ctx| {
+        let core = core.clone();
+        FieldFuture::new(async move {
+            let asking = asking(&ctx)?;
+            let all = core.store().all_going(&asking.caller).map(Some);
+            let all = or_empty(&ctx, all.map_err(GraphError::from))?;
+            asking.take(all.as_ref().map_or(0, Vec::len))?;
+            Ok(all.map(|all| FieldValue::list(all.into_iter().map(FieldValue::owned_any))))
+        })
+    })
+}
+
+pub fn going_object(core: &Core) -> Object {
+    let field = |name: &str, ty: TypeRef, get: fn(&Going) -> Value| {
+        Field::new(name, ty, move |ctx| {
+            FieldFuture::new(async move {
+                let one = ctx.parent_value.try_downcast_ref::<Going>()?;
+                Ok(Some(get(one)).filter(|value| *value != Value::Null))
+            })
+        })
+    };
+    let (must, may) = (
+        |ty: &str| TypeRef::named_nn(ty),
+        |ty: &str| TypeRef::named(ty),
+    );
+    let core = core.clone();
+    Object::new("Going")
+        .field(field("id", must(TypeRef::ID), |one| one.id.as_str().into()))
+        .field(field("title", must(TypeRef::STRING), |one| {
+            one.title.as_str().into()
+        }))
+        .field(field("text", must(TypeRef::STRING), |one| {
+            one.text.as_str().into()
+        }))
+        .field(field("state", must("Standing"), |one| {
+            Value::Enum(Name::new(one.state()))
+        }))
+        .field(field("done", may(TypeRef::INT), |one| {
+            one.far.map(|(done, _)| done).into()
+        }))
+        .field(field("of", may(TypeRef::INT), |one| {
+            one.far.map(|(_, of)| of).into()
+        }))
+        .field(field("atWork", must(TypeRef::INT), |one| {
+            one.at_work.into()
+        }))
+        .field(field("spentCents", must(TypeRef::INT), |one| {
+            one.spent_cents.into()
+        }))
+        .field(field("pausedUntil", may(TypeRef::INT), |one| {
+            one.until.into()
+        }))
+        .field(field("since", must("Time"), |one| {
+            one.since.as_str().into()
+        }))
+        .field(field("page", may(TypeRef::STRING), |one| {
+            one.page.clone().into()
+        }))
+        .field(field("addOn", may(TypeRef::STRING), |one| {
+            one.add_on.clone().into()
+        }))
+        .field(Field::new("work", TypeRef::named("Work"), move |ctx| {
+            let core = core.clone();
+            FieldFuture::new(async move {
+                let Some(id) = ctx.parent_value.try_downcast_ref::<Going>()?.work else {
+                    return Ok(None);
+                };
+                let work = load(&core, asking(&ctx)?, "Work", id);
+                Ok(or_empty(&ctx, work.map_err(GraphError::from))?.map(FieldValue::owned_any))
+            })
+        }))
 }
 
 /// Under whom a repository can be made on GitHub.

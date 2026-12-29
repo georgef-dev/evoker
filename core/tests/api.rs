@@ -672,3 +672,93 @@ async fn an_add_on_says_what_waits_in_it() {
     api.store().uninstall(&me, "ideas", false).unwrap();
     assert_eq!(api.store().all_needs(&me).unwrap(), []);
 }
+
+#[tokio::test]
+async fn home_shows_what_goes_on_as_it_is() {
+    let api = api();
+    api.store()
+        .add_agent(&Caller::Person(1), "opus", 1, "opus", None, 4)
+        .unwrap();
+    let may = [Permission::Notify, Permission::WorkStart];
+    let (ideas, me) = (add_on("ideas", &may), Caller::Person(1));
+    let set = |going: &str| format!("mutation {{ setGoing(going: [{going}]) }}");
+    let one = r#"{ key: "a", title: "Trains", text: "Tickets", page: "/idea/1", done: 1, of: 3,
+        about: [{ type: "ideas_Idea", id: 1 }] }"#;
+    let two = r#"{ key: "b", title: "Walks", page: "/idea/2", needs: true }"#;
+    let both = set(&format!("{one}, {two}"));
+    assert_eq!(fine(&api, &ideas, &both).await["setGoing"], true);
+    assert_eq!(fine(&api, &ideas, &both).await["setGoing"], false);
+
+    // The add-on says what it is and how far. How it stands comes from the work about it.
+    let all = "{ going { title text state done of atWork spentCents page addOn work { id } } }";
+    let trains = |state: &str, at_work: i64, spent: i64| {
+        json!({ "title": "Trains", "text": "Tickets", "state": state, "done": 1, "of": 3, "atWork": at_work,
+            "spentCents": spent, "page": "/add-on/ideas/idea/1", "addOn": "ideas", "work": null })
+    };
+    let read = fine(&api, &me, all).await;
+    assert_eq!(read["going"][0], trains("WAITING", 0, 0));
+    assert_eq!(read["going"][1]["state"], "NEEDS_YOU");
+    assert_eq!(read["going"][1]["done"], Value::Null);
+    let start = async |id: i64| -> i64 {
+        let query = format!(
+            r#"mutation {{ startWork(input: {{ title: "Look", ask: "Look", may: READ, about: {{ type: "ideas_Idea", id: {id} }} }}) {{ id }} }}"#
+        );
+        let made = fine(&api, &ideas, &query).await;
+        made["startWork"]["id"].as_str().unwrap().parse().unwrap()
+    };
+    let (mine, that) = (keep(&api, "Trains", "").await, keep(&api, "More", "").await);
+    assert_eq!((mine.as_str(), that.as_str()), ("1", "2"));
+    let (its, other) = (start(1).await, start(2).await);
+    for _ in 0..2 {
+        let mut store = api.store();
+        let due = store.due().unwrap().unwrap();
+        store.begin(due).unwrap();
+    }
+    let read = fine(&api, &me, all).await;
+    assert_eq!(read["going"][0], trains("WORKING", 1, 0));
+    // Work that belongs to none of it is there as itself.
+    assert_eq!(read["going"][2]["work"]["id"], other.to_string());
+    assert_eq!(read["going"][2]["state"], "WORKING");
+    assert_eq!(read["going"].as_array().unwrap().len(), 3);
+    api.store().stop_work(&me, other).unwrap();
+    api.store().stop_work(&me, its).unwrap();
+    assert_eq!(
+        fine(&api, &me, all).await["going"][0],
+        trains("WAITING", 0, 0)
+    );
+
+    // Nobody says it for another, claims more than there is, or without being allowed to.
+    for (caller, going, why) in [
+        (&add_on("ideas", &[]), one, "needs the permission notify"),
+        (&me, one, "only an add-on"),
+        (
+            &ideas,
+            r#"{ key: "a", title: "T", page: "/", done: 4, of: 3 }"#,
+            "how far",
+        ),
+        (
+            &ideas,
+            r#"{ key: "a", title: "T", page: "/", done: 4 }"#,
+            "how far",
+        ),
+        (
+            &ideas,
+            r#"{ key: "a", title: "T", page: "/", about: [{ type: "other_X", id: 1 }] }"#,
+            "own",
+        ),
+        (
+            &ideas,
+            r#"{ key: "a", title: "T", page: "x" }"#,
+            "must begin with /",
+        ),
+        (&ideas, &format!("{one}, {one}"), "two things"),
+    ] {
+        let (_, errors) = ask(&api, caller, &set(going)).await;
+        assert!(errors[0].contains(why), "{errors:?}");
+    }
+    let (data, errors) = ask(&api, &ideas, all).await;
+    assert!(errors[0].contains("work.read") && data["going"].is_null());
+
+    assert_eq!(fine(&api, &ideas, &set("")).await["setGoing"], true);
+    assert_eq!(api.store().all_going(&me).unwrap(), []);
+}

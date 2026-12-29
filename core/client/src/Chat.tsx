@@ -3,11 +3,12 @@
 import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { FirstAgent } from "./AddAgent";
-import { ask, changed, type Me, useAsk } from "./api";
-import { Files, type Given, Going, Made, useFiles } from "./Files";
+import { ask, type Me, useAsk } from "./api";
+import { Files, type Given, Made } from "./Files";
 import { Markdown } from "./Markdown";
 import { money, time, when } from "./parts";
 import { Questions } from "./Questions";
+import { useWriting } from "./Say";
 import { mark, OPEN, state, WORK, type Work } from "./work";
 
 interface Message {
@@ -22,8 +23,24 @@ type Done = Work & { says: boolean; endedAt: string | null };
 interface Said { messages: { nodes: Message[] }; allWork?: { nodes: Work[] };
   thread?: { answering: boolean; messages: { nodes: Message[] }; work: { nodes: Done[] }; questions: { nodes: Asked[] } } | null }
 /** What somebody new could ask, in a chat with nothing in it. */
-const EXAMPLES = ["Make a shopping list I can use on my phone", "Make a page that counts down to a day I choose", "What can you do for me?"];
+export const EXAMPLES = ["Make a shopping list I can use on my phone", "Make a page that counts down to a day I choose", "What can you do for me?"];
 const MESSAGE = "nodes { id by text createdAt fromChat did files(first: 10) { nodes { id name } } } next";
+
+/** The newest message of the main chat that was seen on this device. */
+export const SEEN = "chat/seen";
+
+/** Why work does not go on, when that is not the work itself. */
+export function Held({ me, waiting, answering }: { me: Me; waiting: boolean; answering?: boolean }) {
+  return (
+    <>
+      {me.waits && waiting && (
+        <p class="meta going"><span class="dot need" />Work waits, as you set it: {me.waits === "day" ? <>{money(me.settings["limit.day"] as number)} in 24 hours is reached. <a href="#/settings">Change that</a></>
+          : <>what is left of your week is yours. <a href="#/agents">Change that</a></>}</p>
+      )}
+      {me.paused && <p class="meta going"><span class="dot wait" />{me.paused.by} is at its limit. {answering ? "Your answer comes" : "Agents go on by themselves"} at {time(me.paused.until)}.</p>}
+    </>
+  );
+}
 
 /** What the person and a lead say to each other: with Evoker's own lead, or, in a thread, about one thing. */
 export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: string }) {
@@ -67,7 +84,10 @@ export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: s
   const [away, setAway] = useState(false);
   const [seen, setSeen] = useState<string>();
   useEffect(() => {
-    if (!away) setSeen(last?.id);
+    if (away) return;
+    setSeen(last?.id);
+    // The home shows the start of what was said since.
+    if (!thread && last) localStorage.setItem(SEEN, last.id);
   }, [away, last?.id]);
   // What is read further away stays where it is, whatever comes before or after it.
   const held = useRef<{ said: Element; y: number } | null>(null);
@@ -103,29 +123,9 @@ export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: s
     at.scrollTo({ top: first ? 0 : at.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
   const agents = useAsk<{ agents: { nodes: { id: string }[] } }>("{ agents(first: 1) { nodes { id } } }");
-  const draft = thread ? `draft/${thread}` : "draft";
-  const [text, setText] = useState(() => sessionStorage.getItem(draft) ?? "");
-  const [why, setWhy] = useState("");
-  useEffect(() => sessionStorage.setItem(draft, text), [text]);
-  const { files, add, drop, put, busy } = useFiles();
-  const chooser = useRef<HTMLInputElement>(null);
-  const writing = useRef<HTMLTextAreaElement>(null);
-  const [over, setOver] = useState(false);
-  const ready = !busy && files.every(({ why }) => !why) && (!!text.trim() || !!files.length);
-  const say = async () => {
-    if (!ready) return;
-    const said = text;
-    const sent = files;
-    setText("");
-    put([]);
-    setWhy("");
+  const { form, over, dropping, write } = useWriting({ thread, sent: () => {
     low.current = true;
-    await ask("mutation ($text: String!, $files: [ID!]!, $thread: ID) { say(text: $text, files: $files, thread: $thread) }", { text: said, files: sent.map(({ id }) => id), thread }).then(changed, () => {
-      setText(said);
-      put(sent);
-      setWhy("That was not sent. Try again.");
-    });
-  };
+  } });
   const fresh = away && last?.id !== seen;
   const earliest = next && <p key="earlier" class="earlier"><button type="button" class="text-control" onClick={() => void earlier()}>Show earlier</button></p>;
   // What goes on now, beside the newest.
@@ -134,69 +134,19 @@ export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: s
       <p key={work.id} class="meta going"><span class={mark(work)} />
         {state(work)}: {work.title} · {money(work.spentCents)}</p>
     )),
-    me.waits && running.some(({ state }) => state === "WAITING") && (
-      <p key="waits" class="meta going"><span class="dot need" />Work waits, as you set it: {me.waits === "day" ? <>{money(me.settings["limit.day"] as number)} in 24 hours is reached. <a href="#/settings">Change that</a></>
-        : <>what is left of your week is yours. <a href="#/agents">Change that</a></>}</p>
-    ),
-    me.paused && <p key="paused" class="meta going"><span class="dot wait" />{me.paused.by} is at its limit. {answering ? "Your answer comes" : "Agents go on by themselves"} at {time(me.paused.until)}.</p>,
+    <Held key="held" me={me} waiting={running.some(({ state }) => state === "WAITING")} answering={answering} />,
     answering && !me.paused && <p key="answering" class="meta going"><span class="dot live" />Answering…</p>,
     <Questions key="questions" thread={thread} />,
   ];
-  const write = (
-    <>
-      {why && <p class="wrong" role="alert">{why}</p>}
-      <Going files={files} drop={drop} />
-      <form class="chat-box" onSubmit={(event) => {
-        event.preventDefault();
-        void say();
-      }}>
-        <input ref={chooser} type="file" multiple hidden aria-label="Files to send" onChange={({ currentTarget: at }) => {
-          add([...at.files ?? []]);
-          at.value = "";
-        }} />
-        <button type="button" class="icon" aria-label="Add files or pictures" title="Add files or pictures" onClick={() => chooser.current!.click()}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5 12.4 19a4.8 4.8 0 0 1-6.8-6.8L13.4 4.4a3.2 3.2 0 0 1 4.5 4.5l-7.7 7.7a1.6 1.6 0 0 1-2.3-2.3l7-7" /></svg>
-        </button>
-        <textarea ref={writing} rows={1} value={text} placeholder={thread ? "Talk to the lead" : "Say what you want"} onPaste={(event) => {
-          if (!event.clipboardData?.files.length) return;
-          event.preventDefault();
-          add(event.clipboardData.files);
-        }} aria-label="Your message"
-          onInput={(event) => setText(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            // On a phone, Enter makes a new line.
-            if (event.key !== "Enter" || event.shiftKey || event.isComposing || matchMedia("(pointer: coarse)").matches) return;
-            event.preventDefault();
-            void say();
-          }} />
-        <button class="button solid" disabled={!ready}>Send</button>
-      </form>
-    </>
-  );
   return (
-    <div class={`chat${over ? " over" : ""}${first ? " first" : ""}`}
-      onDragOver={(event) => {
-        if (!event.dataTransfer?.types.includes("Files")) return;
-        event.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={(event) => event.currentTarget.contains(event.relatedTarget as Node | null) || setOver(false)}
-      onDrop={(event) => {
-        setOver(false);
-        if (!event.dataTransfer?.files.length) return;
-        event.preventDefault();
-        add(event.dataTransfer.files);
-      }}>
-      {first && write}
+    <div class={`chat${over ? " over" : ""}${first ? " first" : ""}`} {...dropping}>
+      {first && form}
       <div class="chat-view">
         <div class="chat-list" ref={list} tabIndex={0} role="log" aria-label={about ? `Chat about ${about}` : "Chat"} onScroll={look}>
           <div>
           {agents?.agents.nodes.length === 0 ? <FirstAgent /> : agents && data && !messages.length && !thread && (
             <div class="examples"><p class="lede">Say what you want made. An app, a change to something you have, or just a question.</p>
-              <div class="buttons">{EXAMPLES.map((one) => <button key={one} type="button" class="button" onClick={() => {
-                setText(one);
-                writing.current!.focus();
-              }}>{one}</button>)}</div></div>
+              <div class="buttons">{EXAMPLES.map((one) => <button key={one} type="button" class="button" onClick={() => write(one)}>{one}</button>)}</div></div>
           )}
             {!first && earliest}
             {first ? [...now].reverse() : null}
@@ -211,7 +161,7 @@ export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: s
           </button>
         )}
       </div>
-      {!first && write}
+      {!first && form}
     </div>
   );
 }

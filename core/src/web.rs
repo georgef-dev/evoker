@@ -870,9 +870,14 @@ fn stands_in(store: &Store, by: &Caller, place: &str) -> Result<Option<(String, 
         .and_then(|add_on| Some((name, add_on.manifest.instead_of(place)?))))
 }
 
+/// What the home can show instead of what goes on. No add-on can have this name.
+const OWN_CARDS: &str = "evoker/cards";
+
 fn set_screen(store: &mut Store, by: &Caller, place: &str, add_on: Option<String>) -> Result<()> {
     let name = add_on.unwrap_or_default();
-    if !name.is_empty() {
+    if name == OWN_CARDS && place == crate::add_on::HOME {
+        // The person's own cards, in the place of what goes on.
+    } else if !name.is_empty() {
         let found = store.add_on(&name)?.ok_or(Error::Missing(name.clone()))?;
         if found.manifest.instead_of(place).is_none() {
             return Err(Error::Refused(format!("{name} has nothing for that")));
@@ -944,6 +949,9 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             if let Some((_, piece)) = stands_in(&store, &by, place)? {
                 screens.insert(place.into(), piece.into());
             }
+        }
+        if kept(&format!("screen.{}", crate::add_on::HOME))?.as_deref() == Some(OWN_CARDS) {
+            screens.insert(crate::add_on::HOME.into(), OWN_CARDS.into());
         }
         Ok(json!({
             "addOns": add_ons,

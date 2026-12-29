@@ -594,7 +594,9 @@ pub fn in_words(want: &crate::add_on::Want) -> String {
                 .into()
         }
         "agents.read" => "see your agents".into(),
-        "notify" => "tell you what waits for you, and send you notifications".into(),
+        "notify" => {
+            "show you what goes on and what waits for you, and send you notifications".into()
+        }
         "replace" => {
             "take the place of Evoker's own screens, once you choose that in Settings".into()
         }

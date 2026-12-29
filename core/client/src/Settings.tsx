@@ -8,7 +8,8 @@ import { Building } from "./Building";
 import { Group, Kept, Row, useKeep } from "./fields";
 import { ModelsLine } from "./Models";
 import { Notify } from "./Notify";
-import { EditPages, entries } from "./Pages";
+import { standsIn } from "./Instead";
+import { CARDS, EditPages, entries } from "./Pages";
 import { Do, money, when } from "./parts";
 import { Signing } from "./SignIn";
 import { themes } from "./themes";
@@ -217,6 +218,13 @@ function Look({ me, renew }: Screen) {
           </label>
         ))}
       </fieldset>
+      <Row title="Home" about="What you see first.">
+        <select aria-label="What the home shows" value={me.screens.home === CARDS ? CARDS : standsIn(me, "home") ? "" : "ring"} onChange={(event) => void keep(own({ do: "setScreen", place: "home", addOn: event.currentTarget.value === CARDS ? CARDS : null }).then(renew))}>
+          {standsIn(me, "home") && <option value="" disabled>{standsIn(me, "home")!.addOn.title}</option>}
+          <option value="ring">What goes on</option>
+          <option value={CARDS}>Your cards</option>
+        </select>
+      </Row>
       <Row title="Newest message" about="In every chat. The place to write is beside it.">
         <select aria-label="Where the newest message is" value={first ? "1" : "0"} onChange={(event) => void keep(own({ do: "set", name: "chat.newestFirst", value: event.currentTarget.value }).then(renew))}>
           <option value="0">At the bottom</option>

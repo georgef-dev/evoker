@@ -189,7 +189,7 @@ impl Store {
                 text += " Its page is at the top.";
             }
             if manifest.cards.iter().any(|card| !can(&card.replaces)) {
-                text += " The pencil puts its cards on your screen.";
+                text += " The pencil under Your cards puts its cards there.";
             }
             if manifest.work().is_some() {
                 text += " You can limit what it spends in Settings.";
@@ -327,6 +327,7 @@ impl Store {
                 "DELETE FROM rules WHERE add_on = ?",
                 "DELETE FROM keys WHERE add_on = ?",
                 "DELETE FROM needs WHERE add_on = ?",
+                "DELETE FROM going WHERE add_on = ?",
             ] {
                 tx.execute(sql, [name])?;
             }

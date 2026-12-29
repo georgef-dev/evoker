@@ -17,4 +17,5 @@ One folder each, with an `evoker.json` at its top. An add-on uses nothing of `co
 
 `evoker add talk` gets one from here, and `evoker add who/what` one from anywhere on GitHub. From a folder,
 `evoker offer addons/talk` offers one to the person, who says yes or no in Evoker. The same again offers a
-newer version. `kit.js` and `kit.css` are the same file in the first three, so that each stands alone.
+newer version. `kit.js` and `kit.css` are the same file in the first three, so that each stands alone. What they share with Evoker's
+own screens they load from it, as [the guide](../docs/add-ons.md#parts-of-evokers-own-screens) says.

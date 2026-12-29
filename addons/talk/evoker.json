@@ -1,7 +1,7 @@
 {
   "name": "talk",
   "title": "Talk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": 0,
   "cards": [{ "name": "chat", "title": "Talk", "page": "chat.html", "size": [12, 44], "replaces": "chat" }],
   "wants": [

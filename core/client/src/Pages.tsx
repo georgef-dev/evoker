@@ -8,9 +8,13 @@ import { Do, newId } from "./parts";
 
 export interface Entry { key: string; title: string; to: string; id?: string; from?: string }
 
+/** What stands for the home when the person has their cards there. */
+export const CARDS = "evoker/cards";
+
 /** Every page but the first, in the person's order. What has no place yet comes last. */
 export function entries(me: Me): Entry[] {
   const all: Entry[] = [
+    ...(me.screens.home === CARDS ? [] : [{ key: "cards", title: "Your cards", to: "#/cards", from: "Evoker" }]),
     ...me.addOns.filter(({ on }) => on).flatMap(({ name, title, pages }) => pages
       .filter(({ path, replaces }) => path === "/" && !(replaces && me.screens[replaces]?.startsWith(`${name}/`))).slice(0, 1)
       .map((page) => ({ key: `add-on:${name}`, title: page.title, to: `#/add-on/${name}/`, from: title }))),
@@ -22,7 +26,7 @@ export function entries(me: Me): Entry[] {
 }
 
 const isAt = (at: string, { to }: Entry) => (to.endsWith("/") ? at.startsWith(to) : at === to);
-const SCREENS: Record<string, string> = { "#/settings": "Settings", "#/agents": "Agents", "#/checks": "Formal checks" };
+const SCREENS: Record<string, string> = { "#/cards": "Your cards", "#/settings": "Settings", "#/agents": "Agents", "#/checks": "Formal checks" };
 
 /** What a page is called, if it is there. */
 export function titleOf(me: Me, at: string): string | undefined {
@@ -179,7 +183,7 @@ export function PagesDialog({ me, renew, close }: { me: Me; renew: () => Promise
                 act({ do: "renamePage", id, title: field.value }).catch(() => {
                   field.value = title;
                 });
-              }} /> : <p>{title} <span class="meta">{title === from ? "Add-on" : `From ${from}`}</span></p>}
+              }} /> : <p>{title} <span class="meta">{title === from ? "Add-on" : from === "Evoker" ? "" : `From ${from}`}</span></p>}
               <button type="button" class="icon" aria-label={`Move ${title} up`} disabled={!index} onClick={() => move(index, index - 1)}>
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12l5-5 5 5" /></svg>
               </button>
