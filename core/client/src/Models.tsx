@@ -17,7 +17,7 @@ const useModels = () => useAsk<{ formalModels: { nodes: Model[] } }>(
 const words: Record<State, string> = {
   HOLDS: "Holds", FAILS: "Does not hold", CHECKING: "Being checked", WAITING: "Waits to be checked", UNABLE: "Could not be checked here",
 };
-const dot = (state: State) => ({ HOLDS: "dot", FAILS: "dot need", CHECKING: "dot live", WAITING: "dot", UNABLE: "dot need" })[state];
+const dot = (state: State) => ({ HOLDS: "dot done", FAILS: "dot need", CHECKING: "dot live", WAITING: "dot wait", UNABLE: "dot need" })[state];
 const order: State[] = ["FAILS", "UNABLE", "CHECKING", "WAITING", "HOLDS"];
 const ago = (at: string) => {
   const said = when(at);

@@ -13,3 +13,7 @@ export const OPEN = ["WAITING", "WORKING", "ASKING", "HELD"];
 const states: Record<string, string> = {
   WAITING: "Waiting", WORKING: "Working", ASKING: "Asks you", HELD: "Going in", DONE: "Done", FAILED: "Failed", STOPPED: "Stopped",
 };
+
+/** The mark before how it stands: a pulse, a tick, an open ring for what has yet to go on, or a dot. */
+export const mark = ({ state, waitsFor }: Work) =>
+  waitsFor === "RELEASE" ? "dot need" : `dot ${({ WORKING: "live", ASKING: "need", FAILED: "need", DONE: "done", WAITING: "wait", HELD: "wait" } as Record<string, string>)[state] ?? ""}`.trim();

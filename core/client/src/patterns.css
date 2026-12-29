@@ -2,8 +2,8 @@
    use which: change them together. */
 .title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--tap); margin-top: var(--space-5); }
 .group { margin-top: var(--space-6); }
-.group > h2 { padding-inline: var(--space-1); color: var(--ink); font-size: var(--text-item); font-weight: 650; }
-.group > .meta { max-width: 42rem; margin-top: 2px; padding-inline: var(--space-1); }
+.group > h2 { color: var(--ink); font-size: var(--text-item); font-weight: 650; }
+.group > .meta { max-width: 42rem; margin-top: 2px; }
 .panel { overflow: clip; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--panel); }
 .group > .panel { margin-top: var(--space-3); }
 .item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); min-height: 64px; padding: var(--space-3) var(--space-4); }
@@ -75,7 +75,7 @@ ul.panel { padding: 0; list-style: none; }
 .panel-head h2 + .meta { margin-top: 2px; }
 
 /* The way back from the page of one thing. */
-.back { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--tap); padding: 0; border: 0; background: transparent; color: var(--ink-soft); font: 600 var(--text-s) var(--font); cursor: pointer; }
+.back { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--tap); padding: 0; border: 0; background: transparent; color: var(--ink-soft); font: 600 var(--text-s) var(--font); text-decoration: none; cursor: pointer; }
 .back:hover { color: var(--ink); }
 .back::before { content: ""; width: 8px; height: 8px; margin-left: 3px; border: solid; border-width: 0 0 2px 2px; transform: rotate(45deg); }
 .page > .back { display: flex; }

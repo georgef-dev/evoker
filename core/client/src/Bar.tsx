@@ -2,7 +2,7 @@
 // screens are the small buttons at the end.
 import type { ComponentChildren } from "preact";
 import type { Me } from "./api";
-import { Logo } from "./Logo";
+import { LiveLogo } from "./Logo";
 import { Menu } from "./Pages";
 import { useWaiting } from "./Questions";
 
@@ -25,7 +25,7 @@ function Waits() {
 export function Bar({ me, at, children }: { me: Me; at: string; children?: ComponentChildren }) {
   return (
     <header>
-      <a class="logo" href="#/" aria-label="Evoker, home"><Logo /></a>
+      <a class="logo" href="#/" title="Home"><LiveLogo /></a>
       <Menu me={me} at={at} />
       <Waits />
       <Icon to="#/agents" title="Agents" at={at}>

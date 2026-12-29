@@ -2,11 +2,16 @@
 .lede { color: var(--ink-soft); max-width: var(--measure); }
 .wrong { color: var(--wrong); }
 textarea, input, select { min-width: 0; min-height: var(--tap); padding: 9px var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--page); color: var(--ink); font: 400 var(--text-m) / var(--leading) var(--font); }
+/* The same everywhere, and not the grey one of the browser. */
+select:not([multiple], [size]) { appearance: none; padding-right: 36px; background: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%) right 18px center / 5px 5px no-repeat, linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%) right 13px center / 5px 5px no-repeat, var(--page); cursor: pointer; text-overflow: ellipsis; }
 textarea { flex: 1; max-height: 12rem; resize: none; field-sizing: content; }
 ::placeholder { color: var(--ink-soft); opacity: 1; }
 .dot { display: inline-block; flex: none; width: var(--dot); height: var(--dot); margin-right: var(--space-2); border-radius: 50%; background: var(--line-strong); vertical-align: 0.1em; }
 .dot.live { background: var(--live); animation: beat 1.6s ease-in-out infinite; }
 .dot.need { background: var(--need); }
+/* Done is a tick, and what has yet to begin an open ring. */
+.dot.done { width: 5px; height: 9px; margin: 0 9px 0 1px; border: solid var(--ink-soft); border-width: 0 2px 2px 0; border-radius: 0; background: none; transform: rotate(45deg); }
+.dot.wait { border: 1.5px solid var(--ink-soft); background: none; }
 @keyframes beat { 50% { opacity: 0.35; } }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 .rows { padding: 0; list-style: none; }

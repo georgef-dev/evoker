@@ -11,7 +11,7 @@ import { Instead, standsIn } from "./Instead";
 import { Markdown } from "./Markdown";
 import { Do, money, time, when } from "./parts";
 import { Repositories } from "./Repositories";
-import { OPEN, state, WORK, type Work } from "./work";
+import { mark, OPEN, state, WORK, type Work } from "./work";
 
 function WorkCard() {
   const data = useAsk<{ allWork: { nodes: Work[] } }>(`{ allWork(first: 60) { nodes { ${WORK} } } }`);
@@ -30,7 +30,7 @@ function WorkRow({ work }: { work: Work }) {
   return (
     <li>
       <button type="button" class="row" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span class={work.state === "WORKING" ? "dot live" : work.state === "ASKING" ? "dot need" : "dot"} />
+        <span class={mark(work)} />
         <span class="row-text">{work.title}</span>
         <span class="meta">{state(work)} · {money(work.spentCents)}</span>
       </button>

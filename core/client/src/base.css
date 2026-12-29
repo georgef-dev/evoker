@@ -86,6 +86,8 @@ a:hover { text-decoration-color: currentColor; }
 /* The main thing to press. */
 .button.solid { border-color: var(--live); background: var(--live); color: var(--on-live); }
 .button.solid:hover { opacity: 0.88; }
+/* Nothing to send yet: it is no main thing to press before there is. */
+form .button.solid:disabled { border-color: var(--line-strong); background: transparent; color: var(--ink-soft); opacity: 1; }
 :is(.button, .app-bar .icon):disabled { opacity: 0.5; cursor: default; }
 
 /* For screen readers only. */
@@ -142,6 +144,8 @@ button.text-control {
 div.markdown > * + *, .markdown li > * + *, .markdown blockquote > * + * { margin-top: var(--space-3); }
 .markdown :is(h2, h3, h4, h5, h6) { font-size: var(--text-m); color: var(--ink); }
 .markdown ul, .markdown ol { padding-left: var(--space-5); }
+/* Safari gives each digit and the dot the same room. */
+.markdown li::marker { font-variant-numeric: normal; }
 .markdown li + li { margin-top: var(--space-1); }
 .markdown li:has(> .check, > p:first-child > .check) { list-style: none; }
 .markdown blockquote { padding-left: var(--space-4); border-left: 2px solid var(--line); color: var(--ink-soft); }

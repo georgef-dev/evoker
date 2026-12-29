@@ -12,7 +12,7 @@ main.page { max-width: none; padding-bottom: var(--space-8); }
 .panel-head .kept-field:hover { border-color: var(--line); }
 .panel-head .kept-field input { min-height: 36px; padding: 2px 8px; font-size: var(--text-l); font-weight: 650; }
 
-.note { display: block; width: 100%; max-height: 24rem; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-l); background: transparent; }
+.note { display: block; width: 100%; min-height: 6rem; max-height: 24rem; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-l); background: transparent; }
 .add-on { padding-bottom: var(--space-1); }
 .add-on > .item + .item, .add-on + .add-on { border-top: 1px solid var(--line); }
 .add-on > :is(.text-control, .wrong) { margin-inline: var(--space-4); }

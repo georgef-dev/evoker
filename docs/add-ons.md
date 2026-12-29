@@ -352,7 +352,7 @@ the long text when it is opened. Say each thing once.
 | One thing with much to it | `.panel` with `.panel-head` (its `h2`, a `.meta` with how it stands, a `.badge`), then items, then `.panel-foot`: small facts on the left, actions on the right |
 | Figures and facts | `dl.facts` in a panel, each a `div` with `dt` and `dd`. Not a line of text for each |
 | How far something is | `.meter-bar` with a `span` as wide as it is far. Add `low` when a limit is near. Always with the numbers in words |
-| How something stands | `.dot` and a word: `.dot.live` for what runs now, `.dot.need` for what waits for the person, a plain one for the rest. Never a colour alone |
+| How something stands | `.dot` and a word: `.dot.live` for what runs now, `.dot.need` for what waits for the person, `.dot.done` (a tick) for what is done, `.dot.wait` (an open ring) for what has yet to begin or go on, a plain one for the rest. Never a mark alone. If something is stopped until the person answers, say that, not that it is being worked on |
 | What waits for the person | `.need-box`, at the top: what it is, and the button that settles it |
 | Nothing there yet | `.panel` with `.empty`: a `.lede` that says what this is for, and the button that begins |
 | What agents and people wrote | `.markdown`, with the Markdown made into elements |

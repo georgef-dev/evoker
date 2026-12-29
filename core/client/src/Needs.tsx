@@ -18,6 +18,12 @@ export function NeedsDialog({ me, needs, at, close }: { me: Me; needs: Need[]; a
     addEventListener("hashchange", leave);
     return () => removeEventListener("hashchange", leave);
   }, []);
+  // Opened for one thing, it is done once that is.
+  const there = needs.some(({ id }) => id === at), was = useRef(there);
+  useEffect(() => {
+    if (was.current && !there) box.current?.close();
+    was.current = there;
+  }, [there]);
   return (
     <dialog ref={box} class="leave needs" onClose={close} aria-labelledby="needs-title" onClick={(event) => {
       const to = event.target as Element;

@@ -1,5 +1,5 @@
 // What waits for the person's word: one list of it, which the mark at the top opens from every page. A new
-// question also comes to them, in the chat, or else as a card in the corner. Only the core shows these.
+// question also comes to them, in the chat, or else as one line in the corner. Only the core shows these.
 import { type ComponentChildren, createContext } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { amount } from "./amount";
@@ -20,7 +20,7 @@ interface Waiting {
   show: (id?: string) => void;
   /** Said by each question that is on the page itself. */
   here: (id: string, on: boolean) => void;
-  /** Said by a page with a chat beside it: a card in the corner would lie over where the person writes. */
+  /** Said by a page with a chat beside it: a line in the corner would lie over where the person writes. */
   quiet: (on: boolean) => void;
 }
 const Context = createContext<Waiting>({ needs: undefined, show: () => undefined, here: () => undefined, quiet: () => undefined });
@@ -46,7 +46,7 @@ export function WaitingAround({ me, children }: { me: Me; children: ComponentChi
     document.title = count ? `(${count}) Evoker` : "Evoker";
   }, [count]);
   const questions = needs?.flatMap(({ question }) => question ?? []) ?? [];
-  const card = list || isQuiet ? undefined : questions.find(({ id }) => !shown.includes(id) && !later.includes(id));
+  const next = isQuiet ? undefined : needs?.find(({ question }) => question && !shown.includes(question.id) && !later.includes(question.id));
   const putOff = () => {
     const ids = questions.map(({ id }) => id);
     localStorage.setItem(LATER, JSON.stringify(ids));
@@ -55,28 +55,30 @@ export function WaitingAround({ me, children }: { me: Me; children: ComponentChi
   return (
     <Context.Provider value={{ needs, show, here, quiet }}>
       {children}
-      <div aria-live="polite">{card && <Corner key={card.id} question={card} more={count - 1} later={putOff} />}</div>
+      <div aria-live="polite">{next && <Corner key={next.id} need={next} later={putOff} />}</div>
       {list && needs && <NeedsDialog me={me} needs={needs} at={list.at} close={() => setList(undefined)} />}
     </Context.Provider>
   );
 }
 
-/** Nothing in it can be pressed at first: it may come up right under a finger. */
-function Corner({ question, more, later }: { question: Question; more: number; later: () => void }) {
+/** One line, so that the page stays readable: what it is about, and the way to answer it.
+ *  Nothing in it can be pressed at first: it may come up right under a finger. */
+function Corner({ need: { id, question }, later }: { need: Need; later: () => void }) {
   const { show } = useWaiting();
   const [still, setStill] = useState(true);
   useEffect(() => {
     const wait = setTimeout(() => setStill(false), 700);
     return () => clearTimeout(wait);
   }, []);
+  const { text, thread, work } = question!;
   return (
     <section class="corner" aria-label="A question for you" inert={still}>
-      <div class="corner-head">
-        <span class="dot need" /><h2>{question.thread ? question.thread.title : question.work ? `Work ${question.work.id} asks` : "A question for you"}</h2>
-        <button type="button" class="text-control" onClick={later}>Later</button>
+      <div class="corner-words">
+        <h2><span class="dot need" />{thread ? thread.title : work ? `Work ${work.id} asks` : "A question for you"}</h2>
+        <p class="meta">{text.split("\n")[0]!.replace(/[*_`#]/g, "")}</p>
       </div>
-      <Answer question={question} />
-      {more > 0 && <button type="button" class="text-control" onClick={() => show()}>{more === 1 ? "1 more waits" : `${more} more wait`}</button>}
+      <button type="button" class="button" onClick={() => show(id)}>Answer</button>
+      <button type="button" class="icon" title="Later" aria-label="Later" onClick={later}><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></button>
     </section>
   );
 }

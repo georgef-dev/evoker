@@ -5,7 +5,13 @@ header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: f
 .space { flex: 1; }
 .logo { display: flex; align-items: center; gap: 10px; font-size: var(--text-l); font-weight: 700; letter-spacing: -0.02em; }
 .logo .ring { fill: none; stroke: var(--ink); stroke-width: 2.4; }
-.logo .spark { fill: var(--live); stroke: var(--page); stroke-width: 2; }
+.logo .spark { fill: var(--live); stroke: var(--page); stroke-width: 2; transition: fill 0.4s; }
+/* The one thing here that moves for long: the spark goes round while agents work. */
+.logo .trail { fill: none; stroke: var(--live); stroke-width: 2.4; stroke-dasharray: 22 78; }
+.logo .needed .spark { fill: var(--need); }
+.logo .orbit { transform-box: view-box; transform-origin: 14px 14px; }
+.logo .turns .orbit { animation: orbit 5s linear infinite; }
+@keyframes orbit { to { transform: rotate(360deg); } }
 .icon { display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-soft); cursor: pointer; }
 .icon:hover { background: var(--raised); color: var(--ink); }
 
@@ -64,6 +70,9 @@ header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: f
 .going + .going { margin-top: var(--space-2); }
 .chat-box { display: flex; align-items: flex-end; gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--line); }
 .going-files + .chat-box { border-top: 0; }
+.chat-box textarea::placeholder { white-space: nowrap; }
+/* One solid button: that of the question that is first. */
+.chat-list .need-box ~ .need-box .button.solid { border-color: var(--line-strong); background: transparent; color: var(--ink); }
 .chat > .going-files { border-top: 1px solid var(--line); }
 .chat.over { outline: 2px dashed var(--live); outline-offset: -6px; border-radius: var(--radius-l); }
 .files { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
@@ -85,7 +94,9 @@ header { position: sticky; z-index: 3; top: env(safe-area-inset-top); display: f
 .answer input { flex: 1; }
 .answer:has(.kept-field) { flex-wrap: wrap; align-items: center; }
 .answer > p { flex: 1 0 100%; margin: 0; }
-.answer .kept-field > input { min-width: 0; }
+.answer .kept-field { width: 5.5rem; }
+.answer .kept-field > input { min-width: 0; padding-right: var(--space-1); }
+.answer:has(.kept-field) > .button:last-child { flex: 0 1 auto; padding-inline: var(--space-3); }
 .answer > [type="button"] { min-width: var(--tap); padding-inline: var(--space-2); }
 /* What there is to know before a change goes in, and the button for it. */
 .approve { width: 100%; }
@@ -118,7 +129,7 @@ main.whole { display: flex; flex-direction: column; max-width: none; height: cal
 .pages-ghost { position: absolute; top: 0; left: 0; display: flex; visibility: hidden; pointer-events: none; }
 a.logo { text-decoration: none; }
 
-.asks { flex: none; min-height: 32px; margin-inline: var(--space-2); padding: 0 var(--space-3); border: 0; border-radius: 99px; background: var(--need); color: var(--page); font: 700 var(--text-s) var(--font); white-space: nowrap; cursor: pointer; }
+.asks { position: relative; flex: none; min-height: 32px; margin-inline: var(--space-2); padding: 0 var(--space-3); border: 0; border-radius: 99px; background: var(--need); color: var(--page); font: 700 var(--text-s) var(--font); white-space: nowrap; cursor: pointer; }
 .fell-back { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4); margin: 0; padding: var(--space-2) var(--space-4); background: var(--need-surface); }
 /* What stands in for a card of the core has the whole card. */
 .card:has(> .frame) { padding: 0; overflow: hidden; }
@@ -142,6 +153,8 @@ a.logo { text-decoration: none; }
 .leave input { width: 18px; height: 18px; min-height: 0; margin: 0; }
 .logo { white-space: nowrap; }
 .asks .tight { display: none; }
+/* As large to press as every other button. */
+.asks::after { content: ""; position: absolute; inset: -6px 0; }
 
 /* The arrow of what opens a menu. */
 .more-arrow { flex: none; width: 7px; height: 7px; margin: -4px 2px 0 9px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
@@ -179,17 +192,18 @@ a.logo { text-decoration: none; }
 .pages-list .icon:disabled { opacity: 0.3; cursor: default; }
 .icon-room { flex: none; width: var(--tap); }
 
-/* A question that is nowhere else on the page. */
-.corner { position: fixed; z-index: 4; right: calc(var(--space-4) + env(safe-area-inset-right)); bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; width: 26rem; max-height: min(36rem, 75dvh); padding: var(--space-2) var(--space-4) var(--space-4); border: 1px solid var(--need); border-radius: var(--radius-l); background: var(--need-surface); box-shadow: 0 12px 40px var(--scrim); animation: come 0.25s ease-out; }
+/* A question that is nowhere else on the page: one line, beside the page and never over what is read. */
+.corner { position: fixed; z-index: 4; right: calc(var(--space-4) + env(safe-area-inset-right)); bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: var(--space-1); width: 22rem; min-height: 76px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border: 1px solid var(--need-line); border-radius: var(--radius-l); background: var(--need-surface); box-shadow: 0 8px 24px var(--scrim); animation: come 0.25s ease-out; }
 @keyframes come { from { transform: translateY(16px); opacity: 0; } }
-.corner-head { display: flex; flex: none; align-items: center; }
-.corner-head h2 { flex: 1; color: var(--ink); }
-.corner .asked-text { min-height: 3rem; overflow-y: auto; }
-.corner > :not(.asked-text) { flex: none; }
-.corner > a.text-control { padding-bottom: 0; }
+.corner-words { flex: 1; min-width: 0; margin-right: var(--space-2); }
+.corner h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.corner p { display: -webkit-box; overflow: hidden; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.corner h2 { color: var(--ink); }
+.corner .button { padding-inline: var(--space-3); }
 /* While things are moved about, nothing is in the way. */
 body:has(.editing) .corner { display: none; }
-body:has(.corner) main:not(.whole) { padding-bottom: 24rem; }
+body:has(.corner) main:not(.whole) { padding-bottom: 7rem; }
+@media (max-width: 1439px) { body:has(.corner) main.whole { padding-bottom: calc(100px + env(safe-area-inset-bottom)); } }
 
 @media (max-width: 560px) {
   .logo span, .pages, .asks .roomy { display: none; }
@@ -207,7 +221,7 @@ body:has(.corner) main:not(.whole) { padding-bottom: 24rem; }
   .needs { width: calc(100vw - 1rem); max-width: none; max-height: 92dvh; }
   .needs-in { padding-inline: var(--space-4); }
   .needs .title { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
-  .corner { right: var(--space-2); bottom: calc(var(--space-2) + env(safe-area-inset-bottom)); left: var(--space-2); width: auto; max-height: 65dvh; }
+  .corner { right: var(--space-2); bottom: calc(var(--space-2) + env(safe-area-inset-bottom)); left: var(--space-2); width: auto; }
 }
 .canvas > .lede { padding: var(--space-4); }
 

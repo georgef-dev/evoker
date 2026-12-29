@@ -8,7 +8,7 @@ import { Files, type Given, Going, Made, useFiles } from "./Files";
 import { Markdown } from "./Markdown";
 import { money, time, when } from "./parts";
 import { Questions } from "./Questions";
-import { OPEN, state, WORK, type Work } from "./work";
+import { mark, OPEN, state, WORK, type Work } from "./work";
 
 interface Message {
   id: string; by: string; text: string; createdAt: string; files: { nodes: Given[] };
@@ -131,14 +131,14 @@ export function Chat({ me, thread, about }: { me: Me; thread?: string; about?: s
   // What goes on now, beside the newest.
   const now = [
     ...running.map((work) => (
-      <p key={work.id} class="meta going"><span class={work.state === "WORKING" ? "dot live" : "dot"} />
+      <p key={work.id} class="meta going"><span class={mark(work)} />
         {state(work)}: {work.title} · {money(work.spentCents)}</p>
     )),
     me.waits && running.some(({ state }) => state === "WAITING") && (
       <p key="waits" class="meta going"><span class="dot need" />Work waits, as you set it: {me.waits === "day" ? <>{money(me.settings["limit.day"] as number)} in 24 hours is reached. <a href="#/settings">Change that</a></>
         : <>what is left of your week is yours. <a href="#/agents">Change that</a></>}</p>
     ),
-    me.paused && <p key="paused" class="meta going"><span class="dot" />{me.paused.by} is at its limit. {answering ? "Your answer comes" : "Agents go on by themselves"} at {time(me.paused.until)}.</p>,
+    me.paused && <p key="paused" class="meta going"><span class="dot wait" />{me.paused.by} is at its limit. {answering ? "Your answer comes" : "Agents go on by themselves"} at {time(me.paused.until)}.</p>,
     answering && !me.paused && <p key="answering" class="meta going"><span class="dot live" />Answering…</p>,
     <Questions key="questions" thread={thread} />,
   ];
@@ -233,7 +233,7 @@ function One({ of: { by, text, createdAt, files, fromChat, did }, thread }: { of
 }
 
 function Ended({ work }: { work: Work }) {
-  return <p class="meta going"><span class={work.state === "FAILED" ? "dot need" : "dot"} />{state(work)}: {work.title} · {money(work.spentCents)}</p>;
+  return <p class="meta going"><span class={mark(work)} />{state(work)}: {work.title} · {money(work.spentCents)}</p>;
 }
 
 function Answered({ one }: { one: Asked }) {
