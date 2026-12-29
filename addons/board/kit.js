@@ -21,6 +21,11 @@ const lasted = (from, to = Date.now()) => {
   return minutes < 1 ? "under a minute" : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 };
 
+// The mark beside a piece of work, as Evoker's own screens have it.
+const mark = ({ state, waitsFor }) => el("span", { className: `dot ${state === "WORKING" ? "live" : state === "ASKING" || waitsFor === "RELEASE" ? "need" : state === "DONE" ? "done" : state === "WAITING" ? "wait" : ""}`.trim(), ariaHidden: "true" });
+const SMALL = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+const some = (count, one, many) => `${SMALL[count] ?? count} ${count === 1 ? one : many}`;
+
 // Evoker's own reader, from /add-on-parts.js.
 const markdown = (text) => el("evoker-markdown", { className: "text", text });
 

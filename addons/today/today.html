@@ -12,22 +12,30 @@
     html[data-in="page"] body { max-width: 46rem; }
     /* On the canvas the chat has a card of its own. */
     html[data-in="card"] :is(form, #talk) { display: none; }
-    html[data-in="card"] h1 { margin: 0 0 var(--space-1); font-size: var(--text-l); }
+    html[data-in="card"] h1 { font-size: var(--text-xl); }
     html[data-in="card"] section { margin-top: var(--space-5); }
-    html[data-in="card"] h2 { margin-bottom: 0; }
-    h1 { margin: var(--space-5) 0 var(--space-2); }
-    form { display: flex; align-items: flex-end; gap: var(--space-2); margin: var(--space-5) 0; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-l); background: var(--panel); }
+    #hello { margin: var(--space-5) 0 var(--space-1); }
+    html[data-in="card"] #hello { margin-top: 0; }
+    h1 { margin: 0 0 var(--space-3); }
+    section { margin-top: var(--space-6); }
+    h2 { margin: 0 0 var(--space-1); color: var(--ink); font-size: var(--text-item); font-weight: 650; }
+    form { display: flex; align-items: flex-end; gap: var(--space-2); margin: var(--space-5) 0; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: 28px; background: var(--panel); }
+    form .button { border-radius: 99px; }
     form:focus-within { border-color: var(--ink-soft); }
     textarea { flex: 1; min-width: 0; max-height: 40vh; border-color: transparent; background: transparent; field-sizing: content; resize: none; }
     textarea:focus { outline: none; }
     #talk .mine { margin: 0 0 var(--space-3); color: var(--ink-soft); white-space: pre-wrap; }
     #talk .text { max-height: 22rem; overflow-y: auto; }
-    .rows .row { align-items: baseline; }
-    .row p, .row .meta { margin: 0; }
-    .row .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    #talk { padding: var(--space-4); }
+    .thing { overflow-wrap: anywhere; }
+    .thing-end { font-variant-numeric: normal; }
+    .thing-words > :nth-child(2) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    html[data-in="card"] .thing { min-height: 48px; }
+    html[data-in="card"] .thing-words > :first-child { font-size: var(--text-m); }
   </style>
   <body>
-    <h1 id="hello">Hello</h1>
+    <p id="hello" class="lede">Hello</p>
+    <h1 id="now" class="headline"></h1>
     <p id="line" class="lede"></p>
     <form id="box"><textarea id="text" rows="1" placeholder="Say what you want" aria-label="Your message"></textarea><button class="button solid">Send</button></form>
     <p id="wrong" class="wrong" hidden></p>
@@ -37,12 +45,11 @@
       const hour = new Date().getHours();
       get("hello").textContent = hour < 5 ? "Still up?" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
       const OPEN = ["WAITING", "WORKING", "ASKING", "HELD"];
-      const some = (count, one, many) => `${count} ${count === 1 ? one : many}`;
       const recent = (at) => at && Date.now() - new Date(at) < 24 * 3600 * 1000;
-      const row = (dot, title, words, meta) => el("li", { className: "row" }, el("span", { className: `dot ${dot}` }),
-        el("div", { className: "grow" }, el("p", {}, el("strong", { textContent: title })), words ? el("p", { className: "meta", textContent: words }) : null),
-        el("span", { className: "meta", textContent: meta ?? "" }));
-      const part = (title, rows) => rows.length ? el("section", {}, el("h2", { textContent: title }), el("ul", { className: "rows" }, ...rows)) : null;
+      const row = (dot, title, words, meta) => el("li", {}, el("div", { className: "thing" }, dot,
+        el("span", { className: "thing-words" }, el("span", { textContent: title }), words ? el("span", { textContent: words }) : null),
+        el("span", { className: "thing-end", textContent: meta ?? "" })));
+      const part = (title, rows) => rows.length ? el("section", {}, el("h2", { textContent: title }), el("ul", { className: "things" }, ...rows)) : null;
       // The first sentence of an answer, without Markdown.
       const first = (text) => (text ?? "").replace(/[*`#]/g, "").trim().split("\n")[0].slice(0, 180);
 
@@ -56,12 +63,11 @@
         const asks = LIST ? needs.length : asking;
         const done = all.filter(({ state, endedAt }) => !OPEN.includes(state) && recent(endedAt));
         const week = agents.nodes.reduce((sum, { spentWeekCents }) => sum + spentWeekCents, 0);
-        get("line").textContent = [
-          asks && !LIST ? `${some(asks, "thing waits", "things wait")} for your word.` : "",
-          open.length - asking ? `${some(open.length - asking, "thing goes on by itself", "things go on by themselves")}.` : asks ? "" : "Nothing goes on now.",
-          `${money(week)} this week.`,
-        ].filter(Boolean).join(" ");
-        if (LIST && asks) get("line").prepend(el("button", { type: "button", className: "text-control", textContent: `${some(asks, "thing waits", "things wait")} for you`, onclick: () => evoker.openNeeds() }), ". ");
+        const held = open.filter(({ waitsFor }) => waitsFor === "RELEASE").length;
+        const alone = open.length - asking - held;
+        get("now").textContent = asks ? `${some(asks, "thing needs", "things need")} you.` : "Nothing needs you.";
+        get("line").textContent = `${alone ? `${some(alone, "thing goes on by itself", "things go on by themselves")}.` : "Nothing goes on by itself now."} ${money(week)} this week.`;
+        if (LIST && asks) get("line").append(" ", el("button", { type: "button", className: "text-control", textContent: asks === 1 ? "See what it is" : "See what they are", onclick: () => evoker.openNeeds() }));
         const [answer, asked] = [messages.nodes[0], messages.nodes.find(({ by }) => by.startsWith("person:"))];
         get("talk").hidden = !answer;
         if (answer) {
@@ -72,10 +78,10 @@
           ].filter(Boolean));
         }
         get("rest").replaceChildren(...[
-          part("Going on", open.map(({ title, state, agent, startedAt, spentCents }) => row(state === "WORKING" ? "live" : state === "ASKING" ? "need" : "", title,
-            [state === "ASKING" ? "Asks you: see the top of the screen" : agent?.name, startedAt && lasted(startedAt)].filter(Boolean).join(" · "), money(spentCents)))),
-          part("Since yesterday", done.slice(0, 8).map(({ title, state, answer, endedAt }) => row("", state === "DONE" ? title : `${title} (${state === "FAILED" ? "failed" : "stopped"})`, first(answer), clock(endedAt)))),
-          part("What you’ve made", repositories.nodes.slice(0, 6).map(({ name, about, createdAt }) => row("", name, about, day(createdAt)))),
+          part("Going on", open.map(({ title, state, waitsFor, agent, startedAt, spentCents }) => row(mark({ state, waitsFor }), title,
+            [state === "ASKING" ? "Asks you: see the top of the screen" : waitsFor === "RELEASE" ? "Waits for your yes" : state === "WAITING" ? (startedAt ? "Waits to go on" : "Waits to begin") : agent?.name, startedAt && lasted(startedAt)].filter(Boolean).join(" · "), money(spentCents)))),
+          part("Since yesterday", done.slice(0, 8).map(({ title, state, answer, endedAt }) => row(mark({ state }), state === "DONE" ? title : `${title} (${state === "FAILED" ? "failed" : "stopped"})`, first(answer), clock(endedAt)))),
+          part("What you’ve made", repositories.nodes.slice(0, 6).map(({ name, about, createdAt }) => row(null, name, about, day(createdAt)))),
         ].filter(Boolean));
       }
 
@@ -92,7 +98,7 @@
         get("box").requestSubmit();
       });
       evoker.live(`{ messages(first: 20) { nodes { id by text } }
-        allWork(first: 60) { nodes { id title state answer spentCents startedAt endedAt agent { name } partOf { id } } }
+        allWork(first: 60) { nodes { id title state waitsFor answer spentCents startedAt endedAt agent { name } partOf { id } } }
         repositories(first: 6) { nodes { id name about createdAt } } agents(first: 50) { nodes { id spentWeekCents } } ${LIST ? "needs { id }" : ""} }`, {}, show, wrong);
     </script>
   </body>

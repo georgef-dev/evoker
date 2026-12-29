@@ -1,7 +1,7 @@
 {
   "name": "numbers",
   "title": "In numbers",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "api": 0,
   "cards": [{ "name": "now", "title": "In numbers", "page": "now.html", "size": [16, 13] }],
   "wants": [

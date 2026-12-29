@@ -1,7 +1,7 @@
 {
   "name": "needs",
   "title": "Needs you",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": 0,
   "cards": [{ "name": "needs", "title": "Needs you", "page": "needs.html", "size": [6, 14] }],
   "wants": [

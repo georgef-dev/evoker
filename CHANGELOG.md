@@ -18,6 +18,7 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 - **A card you add comes into view.** On a phone it could land far below, as if nothing had happened. What a card pushes down keeps its order.
 - **Open screens never stay on an older build.** They load anew when Evoker does, also when the version has the same number.
 - **For add-ons, the same look for less work.** `/add-on-parts.js` has the ring, the reader of Markdown, how work stands and the field for dollars, just as Evoker's own screens have them. `setGoing` puts what goes on in your add-on on the home, and `going` reads it. The guide says how to make a page in the new style. Projects 0.13 uses all of it.
+- **Today, Board, Talk, Needs you and In numbers have the new look.** Each first says in one sentence or one number how things stand, and marks work as Evoker's own screens do. Work that waits for your yes is amber on them too.
 - **For add-ons:** `"many": true` on a card, and `evoker.card`, which says which one it is. `evoker.openWindow` shows a page over the screen, such as to set a card up. `was` keeps placed cards when you rename or merge them. `limitCents` of work is null when it has no limit. `pausedUntil` of work, and `evoker.time`, say when it goes on.
 
 ## 0.1.6 (2026-12-27)
