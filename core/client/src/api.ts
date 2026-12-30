@@ -113,7 +113,7 @@ export interface Me {
   newer: string | null; updates: boolean;
   version: string; addOns: AddOn[]; name: string; theme: string;
   /** The cards of the first screen, and of each page the person made, for each kind of device. */
-  canvas: Record<string, unknown>; canvases: Record<string, Record<string, unknown>>;
+  canvases: Record<string, Record<string, unknown>>;
   pages: { id: string; title: string }[];
   /** The order of the pages, as `page:…` and `add-on:…`. */
   menu: string[] }

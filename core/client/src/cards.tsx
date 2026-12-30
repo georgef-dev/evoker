@@ -8,9 +8,9 @@ import { Chat } from "./Chat";
 import { Files } from "./Files";
 import { Frame } from "./Frame";
 import { DonePiece, NowPiece, RingPiece, ThingsPiece } from "./Home";
-import { Instead, standsIn } from "./Instead";
+import { Instead, Roomy, standsIn } from "./Instead";
 import { Markdown } from "./Markdown";
-import { Do, money, time, when } from "./parts";
+import { Do, Few, money, time, when } from "./parts";
 import { Repositories } from "./Repositories";
 import { mark, OPEN, state, WORK, type Work } from "./work";
 
@@ -21,7 +21,7 @@ function WorkCard() {
     <>
       <h2>Work</h2>
       {data && !work.length && <p class="meta">Nothing yet. Ask for something in the chat.</p>}
-      <ul class="rows" role="list">{work.map((one) => <WorkRow key={one.id} work={one} />)}</ul>
+      <Few of={work} many={5} show={(one) => <WorkRow key={one.id} work={one} />} />
     </>
   );
 }
@@ -30,10 +30,10 @@ export function WorkRow({ work }: { work: Work }) {
   const [open, setOpen] = useState(false);
   return (
     <li>
-      <button type="button" class="row" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" class="thing small" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span class={mark(work)} />
-        <span class="row-text">{work.title}</span>
-        <span class="meta">{state(work)} · {money(work.spentCents)}</span>
+        <span class="thing-words"><span>{work.title}</span><span>{state(work)}</span></span>
+        <span class="thing-end">{money(work.spentCents)}</span>
       </button>
       {open && <WorkDetail id={work.id} />}
     </li>
@@ -74,21 +74,23 @@ export function WorkDetail({ id }: { id: string }) {
 
 export interface CardKind { title: string; about: string; size?: [number, number] | null;
   /** It can be there any number of times. */ many?: boolean;
-  /** It lies on the page without a box, and is as high as what is in it. */ bare?: boolean;
+  /** It is as high as what is in it. */ bare?: boolean;
+  /** Its height is the most it takes: with less in it, it is lower. `tall` hears how high it is. */ room?: boolean;
   /** It is as high as it is wide. */ square?: boolean;
-  show: (me: Me, renew: () => Promise<void>) => ComponentChildren }
+  show: (me: Me, renew: () => Promise<void>, tall?: (height: number) => void) => ComponentChildren;
+  /** The same without its room around it, inside of what could not stand in for it. */ plain?: (me: Me) => ComponentChildren }
 export const cards: Record<string, CardKind> = {
   ring: { title: "The ring", about: "What goes on, at a glance", size: [10, 28], bare: true, square: true, show: () => <RingPiece /> },
   now: { title: "What needs you", about: "The first of it, to answer right there", size: [10, 14], bare: true, show: (me) => <NowPiece me={me} /> },
   things: { title: "What goes on", about: "Each thing on the ring, in words", size: [10, 20], bare: true, show: () => <ThingsPiece /> },
   done: { title: "Done today", about: "What was finished", size: [10, 6], bare: true, show: () => <DonePiece /> },
   chat: { title: "Chat", about: "Say what you want", show: (me) => <Chat me={me} /> },
-  work: { title: "Work", about: "What agents do and did", show: () => <WorkCard /> },
-  repositories: { title: "What you’ve made", about: "Your apps and everything else that was built", show: (me) => <Repositories me={me} /> },
+  work: { title: "Work", about: "What agents do and did", room: true, plain: () => <WorkCard />, show: (_, __, tall) => <Roomy tall={tall!}><WorkCard /></Roomy> },
+  repositories: { title: "What you’ve made", about: "Your apps and everything else that was built", room: true, plain: (me) => <Repositories me={me} />, show: (me, _, tall) => <Roomy tall={tall!}><Repositories me={me} /></Roomy> },
 };
 
 const framed = (addOn: AddOn, { name, title, page, size, many }: AddOn["cards"][number], id?: string): CardKind =>
-  ({ title, about: addOn.title, size, many, show: () => <Frame key={`${addOn.base}${name}#${id}`} addOn={addOn} file={page} title={title} within="card" card={id} /> });
+  ({ title, about: addOn.title, size, many, room: true, show: (_, __, tall) => <Frame key={`${addOn.base}${name}#${id}`} addOn={addOn} file={page} title={title} within="card" card={id} tall={tall} /> });
 
 /**
  * What a placed card is, and which of `allCards` that makes it. One that can be there many times has its id after a
@@ -107,7 +109,7 @@ export function placed(me: Me, all: Record<string, CardKind>, piece: string): { 
 export const allCards = (me: Me): Record<string, CardKind> => Object.fromEntries([
   ...Object.entries(cards).map(([place, kind]): [string, CardKind] => {
     const found = standsIn(me, place);
-    return [place, found ? { ...kind, show: (me, renew) => <Instead key={found.piece} of={found} place={place} title={kind.title}>{kind.show(me, renew)}</Instead> } : kind];
+    return [place, found ? { ...kind, show: (me, renew, tall) => <Instead key={found.piece} of={found} place={place} title={kind.title} tall={tall}>{(kind.plain ?? kind.show)(me, renew)}</Instead> } : kind];
   }),
   ...me.addOns.filter(({ on }) => on).flatMap((addOn) => addOn.cards.filter(({ replaces }) => !replaces)
     .map((card): [string, CardKind] => [`${addOn.name}/${card.name}`, framed(addOn, card)])),

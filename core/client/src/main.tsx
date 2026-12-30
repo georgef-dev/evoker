@@ -10,7 +10,7 @@ import { Frame, pageOf } from "./Frame";
 import { Home } from "./Home";
 import { type Stands, standsIn } from "./Instead";
 import { ModelsPage } from "./Models";
-import { CARDS, EditPages, PagesDialog } from "./Pages";
+import { EditPages, PagesDialog } from "./Pages";
 import { WaitingAround } from "./Questions";
 import { Settings } from "./Settings";
 import { SignIn } from "./SignIn";
@@ -103,7 +103,6 @@ function Screen({ me, renew, there, at }: { me: Me; renew: () => Promise<void>; 
     return page ? <Canvas key={page.id} me={me} renew={renew} there={there} page={page} />
       : <main class="whole"><Bar me={me} at={at} /><p class="lede">This page is not here any more. <a href="#/">Home</a></p></main>;
   }
-  if (at === "#/cards" || me.screens.home === CARDS) return <Canvas key="cards" me={me} renew={renew} there={there} at={at || "#/"} />;
   const ring = <Home key="home" me={me} renew={renew} there={there} />;
   const home = standsIn(me, "home");
   return home ? <OwnHome key={home.piece} me={me} home={home}>{ring}</OwnHome> : ring;

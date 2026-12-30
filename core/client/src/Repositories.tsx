@@ -2,7 +2,7 @@
 import { useState } from "preact/hooks";
 import { changed, type Me, own, useAsk } from "./api";
 import { appAt } from "./App";
-import { Do } from "./parts";
+import { Do, Few } from "./parts";
 
 interface Repository {
   id: string; owner: string; name: string; about: string; createdAt: string;
@@ -24,18 +24,16 @@ export function Repositories({ me }: { me: Me }) {
     <>
       <h2>What you’ve made</h2>
       {data && !data.repositories.nodes.length && <p class="meta">Nothing yet. Ask for something in the chat, or bring in what you have.</p>}
-      <ul class="rows" role="list">
-        {data?.repositories.nodes.map((one) => (
+      <Few of={data?.repositories.nodes ?? []} many={5} show={(one) => (
           <li key={one.id}>
-            <button type="button" class="row" aria-expanded={open === one.id} onClick={() => setOpen(open === one.id ? undefined : one.id)}>
+            <button type="button" class="thing small" aria-expanded={open === one.id} onClick={() => setOpen(open === one.id ? undefined : one.id)}>
               {one.problem && <span class="dot need" />}
-              <span class="row-text">{one.url && <span class="meta">{one.owner}/</span>}{one.name}</span>
-              <span class="meta">{one.url ? new URL(one.url).hostname : "Only in Evoker"}</span>
+              <span class="thing-words"><span>{one.url && <span class="meta">{one.owner}/</span>}{one.name}</span><span>{one.about}</span></span>
+              <span class="thing-end">{one.url ? new URL(one.url).hostname : ""}</span>
             </button>
             {open === one.id && <Detail of={one} me={me} />}
           </li>
-        ))}
-      </ul>
+        )} />
       {adding ? <BringIn me={me} done={() => setAdding(false)} />
         : <button type="button" class="text-control" onClick={() => setAdding(true)}>Bring in a repository</button>}
     </>

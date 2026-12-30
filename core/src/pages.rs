@@ -21,12 +21,9 @@ fn kept(by: &Caller, name: &str) -> String {
     format!("{}/{name}", by.key())
 }
 
-/// Where the cards of a page are kept. Without a page, those of the first screen.
-fn canvas(by: &Caller, device: &str, page: Option<&str>) -> String {
-    match page {
-        Some(page) => kept(by, &format!("canvas.{device}.{page}")),
-        None => kept(by, &format!("canvas.{device}")),
-    }
+/// Where the cards of a page are kept.
+fn canvas(by: &Caller, device: &str, page: &str) -> String {
+    kept(by, &format!("canvas.{device}.{page}"))
 }
 
 fn read<T: serde::de::DeserializeOwned + Default>(store: &Store, name: &str) -> Result<T> {
@@ -89,7 +86,7 @@ pub fn remove(store: &mut Store, by: &Caller, id: &str) -> Result<()> {
     }
     keep(store, by, &pages)?;
     for device in DEVICES {
-        store.forget(by, &canvas(by, device, Some(id)))?;
+        store.forget(by, &canvas(by, device, id))?;
     }
     Ok(())
 }
@@ -114,16 +111,13 @@ pub fn arrange(
     store: &mut Store,
     by: &Caller,
     device: &str,
-    page: Option<&str>,
+    page: &str,
     cards: Option<Vec<Value>>,
 ) -> Result<()> {
     if !DEVICES.contains(&device) || cards.as_ref().is_some_and(|cards| cards.len() > 100) {
         return refused("that cannot be kept");
     }
-    if let Some(id) = page
-        && id != HOME
-        && !all(store, by)?.iter().any(|page| page.id == id)
-    {
+    if page != HOME && !all(store, by)?.iter().any(|one| one.id == page) {
         return Err(Error::Missing("that page".into()));
     }
     let name = canvas(by, device, page);
@@ -134,7 +128,7 @@ pub fn arrange(
 }
 
 /// The cards of a page, for each kind of device.
-pub fn cards(store: &Store, by: &Caller, page: Option<&str>) -> Result<Value> {
+pub fn cards(store: &Store, by: &Caller, page: &str) -> Result<Value> {
     let of = |device| read::<Value>(store, &canvas(by, device, page));
     Ok(json!({ "phone": of("phone")?, "wide": of("wide")? }))
 }
@@ -162,20 +156,16 @@ mod tests {
             assert!(add(&mut store, &ann, id, name).is_err());
         }
 
-        arrange(&mut store, &ann, "wide", Some("m1"), chat()).unwrap();
-        assert_eq!(
-            cards(&store, &ann, Some("m1")).unwrap()["wide"],
-            json!(chat())
-        );
-        assert_eq!(cards(&store, &ann, None).unwrap()["wide"], Value::Null);
-        assert!(arrange(&mut store, &ben, "wide", Some("m1"), chat()).is_err());
-        assert!(arrange(&mut store, &ann, "watch", None, chat()).is_err());
+        arrange(&mut store, &ann, "wide", "m1", chat()).unwrap();
+        assert_eq!(cards(&store, &ann, "m1").unwrap()["wide"], json!(chat()));
+        assert!(arrange(&mut store, &ben, "wide", "m1", chat()).is_err());
+        assert!(arrange(&mut store, &ann, "watch", HOME, chat()).is_err());
 
         // The home is there without being made, and goes back to how it was.
-        arrange(&mut store, &ann, "phone", Some(HOME), chat()).unwrap();
-        let home = |store: &Store| cards(store, &ann, Some(HOME)).unwrap()["phone"].clone();
+        arrange(&mut store, &ann, "phone", HOME, chat()).unwrap();
+        let home = |store: &Store| cards(store, &ann, HOME).unwrap()["phone"].clone();
         assert_eq!(home(&store), json!(chat()));
-        arrange(&mut store, &ann, "phone", Some(HOME), None).unwrap();
+        arrange(&mut store, &ann, "phone", HOME, None).unwrap();
         assert_eq!(home(&store), Value::Null);
 
         rename(&mut store, &ann, "m1", "Money").unwrap();
@@ -184,10 +174,7 @@ mod tests {
         assert!(remove(&mut store, &ben, "m1").is_err());
         remove(&mut store, &ann, "m1").unwrap();
         assert_eq!(all(&store, &ann).unwrap(), []);
-        assert_eq!(
-            cards(&store, &ann, Some("m1")).unwrap()["wide"],
-            Value::Null
-        );
+        assert_eq!(cards(&store, &ann, "m1").unwrap()["wide"], Value::Null);
         assert!(add(&mut store, &Caller::Agent(None), "m3", "Mine").is_err());
     }
 }

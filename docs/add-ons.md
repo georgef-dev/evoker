@@ -48,7 +48,8 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
   one of your own types, or one of the core's (`Work`, `Repository`, `Agent`, `Artifact`, `Question`,
   `Message`). `!` means it must be there, `[Note!]!` is a list. Money is in cents.
 - `cards`: pieces for the person's canvas. `size` is in columns (24 across a wide screen) and rows of 16
-  pixels. The person can make them any size, so they must work narrow and low. A card is on a screen once,
+  pixels, and the most room the card takes: with less in it, it is lower. The person can give them any size, so they
+  must work narrow and low. A card is on a screen once,
   unless it has `"many": true`: see [a card that can be there many times](#a-card-that-can-be-there-many-times).
   `was` lists the names of cards of an earlier version that this one stands for now. Without it, those the person had
   placed go from their screens when you rename or merge cards.
@@ -462,7 +463,12 @@ ring.addEventListener("pick", ({ detail }) => evoker.open(`/trip/${detail}`));
 - **A card is not a small page.** It has an `h2` with its name, the few things that matter now, and opens the page
   for the rest. The person can put it on their home, beside the ring,
   and on every other page they arrange.
-  It has a panel around it already, so put `.item`s straight in it.
+  It lies right on the page like the pieces of the home itself, so give it no box, no background and no large headline.
+  Its list is `<ul class="things">` with a `.thing` for each line: a `.dot`, the `.thing-words`, and what it comes to in
+  `.thing-end`. An empty card says so in one short `.meta`.
+- **A card is as high as what is in it**, up to the size the person gave it. `innerHeight` is all the room there is, so show
+  only as much as fits, with a button to your page for the rest. What fills the room, such as a chart, makes its body
+  `height: 100vh`.
 - Nothing scrolls sideways at 390 pixels, and what is pressed is at least `--tap` high.
 
 ### A card that can be there many times

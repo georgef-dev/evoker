@@ -46,7 +46,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 17] = [
+const MIGRATIONS: [&str; 18] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -64,6 +64,7 @@ const MIGRATIONS: [&str; 17] = [
     include_str!("../needs.sql"),
     include_str!("../held_models.sql"),
     include_str!("../going.sql"),
+    include_str!("../one_home.sql"),
 ];
 
 pub struct Store {
@@ -723,6 +724,41 @@ pub fn is_repository_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cards_from_before_the_home_could_be_arranged_become_a_page() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("evoker.db");
+        let old = Connection::open(&file).unwrap();
+        for migration in &MIGRATIONS[..17] {
+            old.execute_batch(migration).unwrap();
+        }
+        old.execute_batch(
+            r#"INSERT INTO settings VALUES
+                 ('person:1/canvas.wide', '[{"piece":"chat"}]'), ('person:1/canvas.phone', '[{"piece":"work"}]'),
+                 ('person:1/pages', '[{"id":"m1","title":"Money"}]'),
+                 ('person:2/canvas.wide', '[{"piece":"chat"}]'), ('person:2/canvas.wide.home', '[]'),
+                 ('person:3/canvas.wide', '[{"piece":"chat"}]'), ('person:3/canvas.wide.home', '[]'),
+                 ('person:3/screen.home', 'evoker/cards'), ('person:4/canvas.wide', '[]'),
+                 ('person:5/screen.home', 'mine/home');
+             PRAGMA user_version = 17;"#,
+        )
+        .unwrap();
+        drop(old);
+        let store = Store::open(&file).unwrap();
+        let pages = |id: i64| crate::pages::all(&store, &Caller::Person(id)).unwrap();
+        let titles = |id| -> Vec<String> { pages(id).into_iter().map(|page| page.title).collect() };
+        assert_eq!(titles(1), ["Money", "Your cards"]);
+        let there = crate::pages::cards(&store, &Caller::Person(1), &pages(1)[1].id).unwrap();
+        assert_eq!(there["wide"][0]["piece"], "chat");
+        assert_eq!(there["phone"][0]["piece"], "work");
+        // Who arranged the home has that, unless they had the cards in its place.
+        assert_eq!(titles(2), [""; 0]);
+        assert_eq!(titles(3), ["Your cards"]);
+        assert_eq!(titles(4), [""; 0]);
+        assert_eq!(store.setting("person:3/screen.home").unwrap(), None);
+        assert!(store.setting("person:5/screen.home").unwrap().is_some());
+    }
 
     #[test]
     fn repositories_from_before_get_an_owner_and_keep_their_work() {

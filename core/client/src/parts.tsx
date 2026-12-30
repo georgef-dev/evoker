@@ -1,6 +1,6 @@
 // Small things every card uses.
 import type { ComponentChildren } from "preact";
-import { useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 export const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
@@ -37,6 +37,30 @@ export function Do({ what, solid, label, children }: { what: () => Promise<unkno
       {why && <p class="wrong" role="alert">{why}</p>}
     </>
   );
+}
+
+/** Says how high what is in it is, in pixels, now and whenever that changes. */
+export function Measured({ tell, children }: { tell: (height: number) => void; children: ComponentChildren }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const measure = () => tell(box.current!.offsetHeight);
+    const observer = new ResizeObserver(measure);
+    observer.observe(box.current!);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={box}>{children}</div>;
+}
+
+/** The first few of a long list, and a button for the rest. */
+export function Few<T>({ of, many, show }: { of: T[]; many: number; show: (one: T) => ComponentChildren }) {
+  const [all, setAll] = useState(false);
+  // One more is no longer than the button.
+  const few = all || of.length <= many + 1 ? of : of.slice(0, many);
+  return <>
+    {!!of.length && <ul class="things" role="list">{few.map(show)}</ul>}
+    {few.length < of.length && <button type="button" class="text-control" onClick={() => setAll(true)}>All {of.length}</button>}
+  </>;
 }
 
 /** An id for something the person puts on a screen. */

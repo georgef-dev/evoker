@@ -45,6 +45,10 @@ main.home:not(.editing) > .home-scroll { display: flex; flex: 1; flex-direction:
 /* Pieces of the home among the person's cards: no box around them, and as high as what is in them. */
 .bare { padding: 0 var(--space-3); }
 .editing .bare { height: 100%; overflow: clip; border: 1px dashed var(--line-strong); border-radius: var(--radius-l); opacity: 0.55; user-select: none; -webkit-user-select: none; }
+/* A card in the room the person gave it: lower when there is less in it, and what is more scrolls. */
+.room { height: 100%; overflow: clip; padding-inline: calc(var(--space-3) - 4px); }
+.room-in { height: 100%; padding: 4px 4px 0; overflow: hidden auto; overscroll-behavior: contain; }
+.room h2 { margin-bottom: var(--space-1); color: var(--ink); font-size: var(--text-l); font-weight: 750; }
 .held .bare { border-color: var(--live); opacity: 0.85; }
 /* Its name is on its edge, so that all of it is seen while it is placed. */
 .is-bare .grip span { flex: none; max-width: calc(100% - 64px); margin: -13px 0 0 var(--space-3); padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--page); font-size: var(--text-s); }
@@ -52,7 +56,7 @@ main.home:not(.editing) > .home-scroll { display: flex; flex: 1; flex-direction:
 .is-bare .remove svg { box-sizing: content-box; padding: 3px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--page); }
 main.home.editing .canvas { margin-top: var(--space-4); }
 .back-to { margin: var(--space-2) var(--space-1); }
-@media (max-width: 775px) { .editing .is-bare .remove { right: 0; } .bare { padding-inline: var(--space-1); } }
+@media (max-width: 775px) { .editing .is-bare .remove { right: 0; } .bare { padding-inline: var(--space-1); } .room { padding-inline: 0; } }
 
 @media (max-width: 960px) and (max-aspect-ratio: 13/10), (max-width: 620px) {
   .home-in { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-5); padding-inline: var(--space-2); }
@@ -69,3 +73,6 @@ main.home.editing .canvas { margin-top: var(--space-4); }
   .foot .chat-box { min-height: 56px; }
   .talk { width: 100vw; height: calc(100dvh - env(safe-area-inset-top)); margin: auto 0 0; border: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom); }
 }
+/* Two small buttons below a list stand apart, and a card that says its name needs no label with it. */
+.room .text-control + .text-control { margin-left: var(--space-4); }
+.is-bare:has(> .room) .grip span { display: none; }

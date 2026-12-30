@@ -60,7 +60,7 @@ pub fn run(folder: &Path, port: u16, agent: Option<String>, web: Option<String>)
         down += h;
     }
     for (device, cards) in [("wide", wide), ("phone", narrow)] {
-        let name = format!("{}/canvas.{device}", person.key());
+        let name = format!("{}/canvas.{device}.home", person.key());
         api.store()
             .set(&person, &name, &Value::Array(cards).to_string())?;
     }
@@ -92,8 +92,7 @@ pub fn run(folder: &Path, port: u16, agent: Option<String>, web: Option<String>)
     tokio::runtime::Runtime::new()?.block_on(async {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
         let url = format!("http://{}", listener.local_addr()?);
-        println!("The home, with what goes on:       {url}/");
-        println!("The screen with its cards on it:   {url}/#/cards");
+        println!("The home, with its cards on it:    {url}/");
         for page in &manifest.pages {
             println!("{:<34} {url}/#/add-on/{}{}", format!("The page {}:", page.title), manifest.name, page.path);
         }

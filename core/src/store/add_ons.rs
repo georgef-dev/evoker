@@ -189,7 +189,7 @@ impl Store {
                 text += " Its page is at the top.";
             }
             if manifest.cards.iter().any(|card| !can(&card.replaces)) {
-                text += " The pencil under Your cards puts its cards there.";
+                text += " The pencil at the top of your home puts its cards there.";
             }
             if manifest.work().is_some() {
                 text += " You can limit what it spends in Settings.";

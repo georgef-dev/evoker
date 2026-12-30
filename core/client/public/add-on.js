@@ -110,12 +110,22 @@
     evoker.visit(link.href);
   });
 
+  const height = () => parent.postMessage({ height: Math.ceil(document.body.getBoundingClientRect().height) }, "*");
+  if (given.in === "card") {
+    // The card is as high as this page, once what it asked is there: until then it stays as it was.
+    let soon;
+    const later = () => {
+      clearTimeout(soon);
+      soon = setTimeout(() => (waiting.size ? later() : height()), 30);
+    };
+    addEventListener("DOMContentLoaded", () => new ResizeObserver(later).observe(document.body));
+  }
   // The page around it shows Evoker's own again when what stands in for it breaks.
   addEventListener("error", ({ message }) => parent.postMessage({ broke: message || "It has an error." }, "*"));
   addEventListener("load", () => parent.postMessage({ up: true }, "*"));
   if (given.in === "window") {
     addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented) void end(); });
     // The window is as high as this page.
-    addEventListener("DOMContentLoaded", () => new ResizeObserver(() => parent.postMessage({ height: Math.ceil(document.body.getBoundingClientRect().height) }, "*")).observe(document.body));
+    addEventListener("DOMContentLoaded", () => new ResizeObserver(height).observe(document.body));
   }
 })();

@@ -31,7 +31,7 @@ only that. What you say about it in the one chat is passed on there, word for wo
 | **Good screens** | Agents that make a screen read [a guide](design.md) first: choose a character, keep what people can do, show only what is true, and look at it on a computer and a phone. What you say about a look goes first, and a repository keeps it in its `DESIGN.md` |
 | **Proof** | Checks, a review by another agent, and [formal models](models.md) that Evoker checks itself, each time one changes. Settings leads to a page with all of them and how each stands |
 | **Home** | A ring with a circle for each thing that goes on: how far it is, whether agents work on it, whether it needs you. Beside it what needs you most, and below it the place to say what you want. The pencil makes it into pieces that can be moved, resized and taken off, with any card beside them. Add-ons put their own things on it, and [use its parts](add-ons.md#parts-of-evokers-own-screens) on their pages |
-| **Canvas** | Where a person arranges things: the home, Your cards, which can be the home too, and those the person adds. Any card goes anywhere, at any size, arranged for each person and device. One menu has them and the pages of add-ons |
+| **Canvas** | Where a person arranges things: the home, and the pages they add. Any card goes anywhere, at any size, arranged for each person and device. One menu has them and the pages of add-ons |
 | **Themes** | How everything looks. Pick one, or make your own |
 | **Needs you** | A mark at the top of every page, and behind it one list of everything that waits for you, with what was checked beside each yes |
 | **Settings** | Your agents, your limits, and your add-ons with their off switches |

@@ -7,27 +7,10 @@ import { Bar } from "./Bar";
 import { allCards, type CardKind, placed } from "./cards";
 import { bottom, type Card, flow, freeSpot, inOrder, LEAST_ROWS, NARROW, ROW, settle, WIDE, within } from "./layout";
 import { Logo } from "./Logo";
-import { newId } from "./parts";
+import { Measured, newId } from "./parts";
 import { EditPages, fresh } from "./Pages";
 
 const WIDE_FROM = 760;
-
-/** What a screen starts with, until it is arranged: as high as the screen. */
-function first(columns: number, rows: number): Card[] {
-  if (columns === NARROW) {
-    return [
-      { piece: "chat", x: 0, y: 0, w: 12, h: rows },
-      { piece: "repositories", x: 0, y: rows, w: 12, h: 24 },
-      { piece: "work", x: 0, y: rows + 24, w: 12, h: 26 },
-    ];
-  }
-  const half = Math.floor(rows / 2);
-  return [
-    { piece: "chat", x: 0, y: 0, w: 12, h: rows },
-    { piece: "work", x: 12, y: 0, w: 12, h: half },
-    { piece: "repositories", x: 12, y: half, w: 12, h: rows - half },
-  ];
-}
 
 /** A page that was arranged on another kind of device only: the same cards, as they fit here. */
 function fitted(cards: Card[], columns: number): Card[] {
@@ -48,19 +31,11 @@ class Guard extends Component<{ children: ComponentChildren }, { failed: boolean
 const isCards = (value: unknown): value is Card[] =>
   Array.isArray(value) && value.every((card) => typeof card?.piece === "string" && [card.x, card.y, card.w, card.h].every(Number.isFinite));
 
-/** Says how many rows what is in it takes, now and whenever that changes. */
-function Grows({ tell, children }: { tell: (rows: number) => void; children: ComponentChildren }) {
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    // The place around it has some room of its own.
-    const measure = () => tell(Math.ceil((box.current!.offsetHeight + 8) / ROW));
-    const observer = new ResizeObserver(measure);
-    observer.observe(box.current!);
-    measure();
-    return () => observer.disconnect();
-  }, []);
-  return <div ref={box}>{children}</div>;
-}
+/** How many rows something of this height takes. The place around it has some room of its own. */
+const rowsOf = (height: number) => Math.ceil((height + 8) / ROW);
+
+/** How high each card was when it was last seen, so that a page does not move while its cards are read. */
+const SEEN = "cards/heights";
 
 export function Pencil({ press }: { press: () => void }) {
   return (
@@ -75,7 +50,7 @@ export function Pencil({ press }: { press: () => void }) {
 /** The home when the person arranges it or did: `start` is what they begin with, and `foot` stays below it all. */
 interface AsHome { device: "phone" | "wide"; start?: Card[]; foot: ComponentChildren; done: () => void }
 
-/** The person's cards: the first screen, a page they made, or the home their own way. */
+/** The person's cards: the home their own way, or a page they made. */
 export function Canvas({ me, renew, there, page, home, at = "#/" }: {
   me: Me; renew: () => Promise<void>; there: boolean; page?: Me["pages"][number]; home?: AsHome; at?: string;
 }) {
@@ -95,29 +70,37 @@ export function Canvas({ me, renew, there, page, home, at = "#/" }: {
   }, []);
   const device = home?.device ?? (room < WIDE_FROM ? "phone" : "wide");
   const columns = device === "phone" ? NARROW : WIDE;
-  const id = home ? "home" : page?.id;
-  const places = id ? me.canvases[id] ?? {} : me.canvas;
+  const id = home ? "home" : page!.id;
+  const places = me.canvases[id] ?? {};
   const kept = places[device];
   const elsewhere = places[device === "phone" ? "wide" : "phone"];
-  const [start] = useState(() => ({
-    phone: first(NARROW, Math.max(24, Math.floor((innerHeight - 64) / ROW))),
-    wide: first(WIDE, Math.max(30, Math.floor((innerHeight - 64) / ROW))),
-  }));
   const [drafts, setDrafts] = useState<Record<string, Card[]>>({});
-  const cards = (drafts[device] ?? (isCards(kept) ? kept : home ? home.start ?? [] : !page ? start[device] : isCards(elsewhere) ? fitted(elsewhere, columns) : [])).filter(({ piece }) => find(piece));
+  const cards = (drafts[device] ?? (isCards(kept) ? kept : home ? home.start ?? [] : isCards(elsewhere) ? fitted(elsewhere, columns) : [])).filter(({ piece }) => find(piece));
   // What is of an add-on that is off keeps its place.
   const away = (drafts[device] ?? (isCards(kept) ? kept : [])).filter(({ piece }) => !find(piece));
   const editPages = useContext(EditPages);
   const [editing, setEditing] = useState(() => !!home?.start || (!!page && fresh.id === page.id));
-  // How many rows each card takes that is as high as what is in it.
-  const [heights, setHeights] = useState<Record<string, number>>({});
-  const flowing = flow(cards, heights);
+  // How many rows what is in each card takes.
+  const [heights, setHeights] = useState<Record<string, number>>(() => JSON.parse(localStorage.getItem(`${SEEN}/${id}/${device}`) ?? "{}"));
+  useEffect(() => localStorage.setItem(`${SEEN}/${id}/${device}`, JSON.stringify(heights)), [heights]);
+  const tell = (piece: string) => (height: number) => {
+    const rows = rowsOf(height);
+    setHeights((all) => (all[piece] === rows ? all : { ...all, [piece]: rows }));
+  };
+  // A card with less in it than it has room for is lower.
+  const taken = (these: Card[], lower: boolean) => Object.fromEntries(these.flatMap(({ piece, h }) => {
+    const { bare, room } = kindOf(piece), rows = heights[piece];
+    return rows && (bare || (room && lower)) ? [[piece, bare ? rows : Math.min(rows, h)]] : [];
+  }));
+  const flowing = flow(cards, taken(cards, true));
   const edit = () => {
     // They go on from what they see. What has nothing to show now still needs room for its name.
-    const seen = flowing.reduce((all, { piece }) => {
+    // Each has all its room then, as that is what they change.
+    const roomy = flow(cards, taken(cards, false));
+    const seen = roomy.reduce((all, { piece }) => {
       const card = all.find((one) => one.piece === piece)!;
       return card.h < LEAST_ROWS ? settle(all, { ...card, h: LEAST_ROWS }) : all;
-    }, flowing);
+    }, roomy);
     setDrafts({ ...drafts, [device]: [...seen, ...away] });
     setEditing(true);
   };
@@ -136,7 +119,7 @@ export function Canvas({ me, renew, there, page, home, at = "#/" }: {
   const put = (shown: Card[]) => {
     const next = [...shown, ...away];
     setDrafts({ ...drafts, [device]: next });
-    own({ do: "arrange", device, page: id ?? null, cards: next }).then(() => {
+    own({ do: "arrange", device, page: id, cards: next }).then(() => {
       setWhy("");
       // Whoever comes back to this page finds it as it is now.
       void renew();
@@ -230,7 +213,7 @@ export function Canvas({ me, renew, there, page, home, at = "#/" }: {
   const others = Object.entries(all).filter(([name, { many }]) => many || !cards.some(({ piece }) => find(piece)!.of === name));
   return (
     <main class={[home && "home", editing && "editing"].filter(Boolean).join(" ") || undefined}>
-      {!(home && cards.some(({ piece }) => piece === "now")) && <h1 class="sr-only">{home ? "Home" : page?.title ?? "Your cards"}</h1>}
+      {!(home && cards.some(({ piece }) => piece === "now")) && <h1 class="sr-only">{home ? "Home" : page!.title}</h1>}
       {editing ? (
         <header>
           <span class="logo"><Logo /></span>
@@ -271,7 +254,7 @@ export function Canvas({ me, renew, there, page, home, at = "#/" }: {
       )}
       {editing && resetting && (
         <div class="need-box back-to">
-          <p><strong>Go back to the original home?</strong> How you arranged it here is gone then. Your {device === "phone" ? "computer" : "phone"} stays as it is, and so do your cards.</p>
+          <p><strong>Go back to the original home?</strong> How you arranged it here is gone then. Your {device === "phone" ? "computer" : "phone"} stays as it is.</p>
           <div class="buttons">
             <button type="button" class="button solid" onClick={() => void own({ do: "arrange", device, page: "home", cards: null }).then(renew).then(() => home!.done(), (error: Error) => setWhy(error.message))}>Go back to the original</button>
             <button type="button" class="button" onClick={() => setResetting(false)}>Keep it</button>
@@ -280,17 +263,20 @@ export function Canvas({ me, renew, there, page, home, at = "#/" }: {
       )}
       <div class={home && "home-scroll"}>
       <div class="canvas" ref={place} style={{ height: `${bottom(shown) * ROW + (editing ? 400 : 0)}px` }}>
-        {!cards.length && !editing && <p class="lede">This {page ? "page" : "screen"} is blank. The pencil lets you put things on it.</p>}
+        {!cards.length && !editing && <p class="lede">This page is blank. The pencil lets you put things on it.</p>}
         {/* Moved in the page, what is of an add-on would load anew each time. */}
         {(editing ? shown : inOrder(shown)).map((card) => {
           const { piece, x, y, w, h } = card;
           const now = cards.find((one) => one.piece === piece)!;
-          const { title, show, bare } = kindOf(piece);
+          const { title, show, bare, room: roomy } = kindOf(piece);
+          const free = bare || roomy;
+          // What an add-on draws knows how much room it has, also when it takes less.
+          const most = (held?.card.piece === piece ? held.card : now).h;
           return (
-            <div key={piece} data-piece={piece} class={["place", bare && "is-bare", held?.card.piece === piece && "held"].filter(Boolean).join(" ")}
+            <div key={piece} data-piece={piece} class={["place", free && "is-bare", held?.card.piece === piece && "held"].filter(Boolean).join(" ")}
               style={{ left: `${(x / columns) * 100}%`, top: `${y * ROW}px`, width: `${(w / columns) * 100}%`, height: `${h * ROW}px` }}>
-              <section class={bare ? "bare" : `card card-${piece.includes("/") ? "frame" : piece}`} aria-label={title} inert={editing}>
-                <Guard>{bare ? <Grows tell={(rows) => setHeights((all) => (all[piece] === rows ? all : { ...all, [piece]: rows }))}>{show(me, renew)}</Grows> : show(me, renew)}</Guard>
+              <section class={bare ? "bare" : roomy ? "bare room" : `card card-${piece}`} aria-label={title} inert={editing}>
+                <Guard>{bare ? <Measured tell={tell(piece)}>{show(me, renew)}</Measured> : roomy ? <div class="room-of" style={{ height: `${most * ROW - 8}px` }}>{show(me, renew, tell(piece))}</div> : show(me, renew)}</Guard>
               </section>
               {editing && <>
                 <button type="button" class="grip" aria-label={`Move ${title}`} onPointerDown={hold(now, false)} onKeyDown={keys(now, false)}>

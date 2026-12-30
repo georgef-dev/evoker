@@ -223,10 +223,10 @@ enum Own {
         place: String,
         add_on: Option<String>,
     },
-    /// Puts the cards of a page, or of the first screen, where the person wants them.
+    /// Puts the cards of a page, or of the home, where the person wants them.
     Arrange {
         device: String,
-        page: Option<String>,
+        page: String,
         cards: Option<Vec<serde_json::Value>>,
     },
     AddPage {
@@ -644,7 +644,7 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
             device,
             page,
             cards,
-        } => pages::arrange(&mut store, &by, &device, page.as_deref(), cards),
+        } => pages::arrange(&mut store, &by, &device, &page, cards),
         Own::AddPage { id, title } => pages::add(&mut store, &by, &id, &title),
         Own::RenamePage { id, title } => pages::rename(&mut store, &by, &id, &title),
         Own::RemovePage { id } => pages::remove(&mut store, &by, &id),
@@ -870,14 +870,9 @@ fn stands_in(store: &Store, by: &Caller, place: &str) -> Result<Option<(String, 
         .and_then(|add_on| Some((name, add_on.manifest.instead_of(place)?))))
 }
 
-/// What the home can show instead of what goes on. No add-on can have this name.
-const OWN_CARDS: &str = "evoker/cards";
-
 fn set_screen(store: &mut Store, by: &Caller, place: &str, add_on: Option<String>) -> Result<()> {
     let name = add_on.unwrap_or_default();
-    if name == OWN_CARDS && place == crate::add_on::HOME {
-        // The person's own cards, in the place of what goes on.
-    } else if !name.is_empty() {
+    if !name.is_empty() {
         let found = store.add_on(&name)?.ok_or(Error::Missing(name.clone()))?;
         if found.manifest.instead_of(place).is_none() {
             return Err(Error::Refused(format!("{name} has nothing for that")));
@@ -907,12 +902,9 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
         let kept = |name: &str| store.setting(&personal(&by, name));
         let own_pages = pages::all(&store, &by)?;
         let mut canvases = serde_json::Map::new();
-        canvases.insert(
-            pages::HOME.into(),
-            pages::cards(&store, &by, Some(pages::HOME))?,
-        );
+        canvases.insert(pages::HOME.into(), pages::cards(&store, &by, pages::HOME)?);
         for page in &own_pages {
-            canvases.insert(page.id.clone(), pages::cards(&store, &by, Some(&page.id))?);
+            canvases.insert(page.id.clone(), pages::cards(&store, &by, &page.id)?);
         }
         let add_ons: Vec<serde_json::Value> = store
             .add_ons()?
@@ -954,9 +946,6 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
                 screens.insert(place.into(), piece.into());
             }
         }
-        if kept(&format!("screen.{}", crate::add_on::HOME))?.as_deref() == Some(OWN_CARDS) {
-            screens.insert(crate::add_on::HOME.into(), OWN_CARDS.into());
-        }
         Ok(json!({
             "addOns": add_ons,
             "name": match by { Caller::Person(id) => store.person_name(id)?, _ => None },
@@ -974,7 +963,6 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "newer": crate::update::waiting(&store)?,
             "updates": crate::update::place().is_some(),
             "screens": screens,
-            "canvas": pages::cards(&store, &by, None)?,
             "pages": own_pages,
             "canvases": canvases,
             "menu": pages::menu(&store, &by)?,

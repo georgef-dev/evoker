@@ -8,7 +8,7 @@ import { needsLook, standing } from "./add-ons";
 import { Kept, useKeep } from "./fields";
 import { standsIn } from "./Instead";
 import { dot, useModels, inShort } from "./Models";
-import { CARDS, EditPages, entries } from "./Pages";
+import { EditPages, entries } from "./Pages";
 import { Do, money, when } from "./parts";
 import { themes } from "./themes";
 
@@ -209,12 +209,11 @@ function Screens({ me, renew }: Screen) {
   return (
     <Tile wide={6} title={`${count(more + 1, "page")}, and how they open`} said={said}>
       <div class="screens">
-        <Pictures label="Home shows" at={me.screens.home === CARDS ? CARDS : own_ ? "own" : "ring"} choose={(to) => void keep(own({ do: "setScreen", place: "home", addOn: to === CARDS ? CARDS : null }).then(renew))}
+        {own_ && <Pictures label="Home shows" at="own" choose={(to) => void (to !== "own" && keep(own({ do: "setScreen", place: "home", addOn: null }).then(renew)))}
           of={[
             ["ring", "What goes on", <><circle cx="24" cy="24" r="12" stroke="var(--line-strong)" stroke-width="5" /><path d="M24 12a12 12 0 0 1 8.500 20.500" stroke="var(--drawn)" stroke-width="5" stroke-linecap="round" /><g fill="var(--line-strong)"><rect x="46" y="14" width="18" height="4" rx="2" /><rect x="46" y="22" width="14" height="4" rx="2" /><rect x="46" y="30" width="18" height="4" rx="2" /></g></>],
-            [CARDS, "Your cards", <g fill="var(--line-strong)"><rect x="8" y="8" width="26" height="14" rx="3" /><rect x="8" y="26" width="26" height="14" rx="3" /><rect x="38" y="8" width="26" height="32" rx="3" fill="var(--drawn)" /></g>],
-            ...(own_ ? [["own", own_.addOn.title, <rect x="8" y="8" width="56" height="32" rx="4" fill="var(--drawn)" />, true] as [string, string, ComponentChildren, boolean]] : []),
-          ]} />
+            ["own", own_.addOn.title, <rect x="8" y="8" width="56" height="32" rx="4" fill="var(--drawn)" />],
+          ]} />}
         <Pictures label="Newest message" at={me.settings["chat.newestFirst"] === 1 ? "1" : "0"} choose={(value) => void keep(own({ do: "set", name: "chat.newestFirst", value }).then(renew))}
           of={[
             ["1", "At the top", <><g fill="var(--line-strong)" transform="translate(0 13)">{lines}</g><rect x="10" y="9" width="50" height="6" rx="3" fill="var(--drawn)" /></>],

@@ -24,7 +24,16 @@ h2 { margin-bottom: var(--space-3); color: var(--ink); font-size: var(--text-l);
 /* What tells how high a window is has no room outside itself. */
 [data-in="window"] body { box-sizing: border-box; min-height: 0; margin: 0; }
 [data-in="window"] body > :last-child { margin-bottom: 0; }
-/* On a card the panel is the card itself: items lie right on it. */
+/* A card lies right on the page, beside others, and is as high as what is in it. Its list is that of the home. */
+:where(html[data-in="card"]), :where(html[data-in="card"]) body { background: var(--page); }
+:where(html[data-in="card"]) body { min-height: 0; padding: 4px 4px var(--space-3); }
+html[data-in="card"] body > :last-child { margin-bottom: 0; }
+:where(html[data-in="card"]) h2 { margin: 0 0 var(--space-1); font-size: var(--text-l); font-weight: 750; line-height: 1.25; }
+html[data-in="card"] h2 + .meta { margin-bottom: var(--space-1); }
+html[data-in="card"] .thing { min-height: 50px; padding-block: 6px; }
+html[data-in="card"] .thing-words > :first-child { font-size: var(--text-m); font-weight: 650; }
+html[data-in="card"] :is(.thing-words > :nth-child(n + 2), .thing-end) { font-size: var(--text-s); }
+html[data-in="card"] .thing-words > span:not([class]) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 [data-in="card"] .item { padding-inline: 0; }
 [data-in="card"] .item + .item { border-top: 1px solid var(--line); }
 [hidden] { display: none !important; }

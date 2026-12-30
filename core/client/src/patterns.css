@@ -142,6 +142,14 @@ ul.panel { padding: 0; list-style: none; }
 .thing-end { flex: none; color: var(--ink-soft); font-weight: 600; font-variant-numeric: tabular-nums; }
 .thing.is-needs-you .thing-end { color: var(--need); }
 
+/* The same smaller, for long lists and for what is in a card. */
+.thing.small { min-height: 50px; padding-block: 6px; }
+.thing.small .thing-words > :first-child { font-size: var(--text-m); font-weight: 650; }
+.thing.small .thing-words > :nth-child(n + 2), .thing.small .thing-end { font-size: var(--text-s); }
+.thing.small .thing-end { font-variant-numeric: normal; }
+.thing.small .thing-words > * { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.thing-words > :empty { display: none !important; }
+
 /* The one thing that needs the person, where it is what the screen is about. */
 .need-box.big { padding: 26px 28px 28px; border: 1.5px solid var(--need); border-radius: 20px; }
 .need-box.big > .meta:first-child { color: var(--need); font-size: var(--text-m); font-weight: 650; }
