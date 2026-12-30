@@ -2,7 +2,8 @@
 //!
 //! A model is three files in a repository's `tla/`: `<name>.tla`; `<name>.cfg`, for which every rule
 //! must hold; and `<name>.broken.cfg`, the same with other constants, which leaves a protection
-//! out and for which a rule must fail. A model that cannot fail says nothing.
+//! out and for which a rule must fail. A model that cannot fail says nothing. It can have more setups,
+//! `<name>.<setup>.cfg`: the same with other constants again, for which every rule must hold too.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -20,6 +21,8 @@ const TIME_LIMIT: Duration = Duration::from_secs(5 * 60);
 pub const LONG: u64 = 60;
 /// The TLA+ tools, as they come with a download of Evoker.
 const JAR: &str = "tla2tools.jar";
+/// More setups than this are another model, or too many sizes of the same.
+const MOST_SETUPS: usize = 8;
 const MEMORY: &str = "-Xmx2g";
 /// How the tool ends when a rule fails: one about single states, or one about steps or progress.
 const RULE_FAILED: [i32; 2] = [12, 13];
@@ -33,10 +36,13 @@ pub struct Model {
     pub module: String,
     pub config: String,
     pub broken: String,
+    /// Its other setups: the name of each, and its configuration.
+    #[serde(default)]
+    pub setups: Vec<(String, String)>,
 }
 
 impl Model {
-    /// The same for the same three files. What stands around their text does not count: git gives it
+    /// The same for the same files. What stands around their text does not count: git gives it
     /// without.
     pub fn hash(&self) -> String {
         let mut all = ring::digest::Context::new(&ring::digest::SHA256);
@@ -44,8 +50,28 @@ impl Model {
             all.update(&(file.len() as u64).to_le_bytes());
             all.update(file.as_bytes());
         }
+        for (name, config) in &self.setups {
+            for text in [name.as_str(), config.trim()] {
+                all.update(&(text.len() as u64).to_le_bytes());
+                all.update(text.as_bytes());
+            }
+        }
         let hash = all.finish();
         hash.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Each of its setups as a model of its own, the main one first. What is found of one counts
+    /// for as long as it stays, whatever becomes of the others.
+    pub fn parts(&self) -> Vec<(Option<&str>, Model)> {
+        let part = |config: &str| Model {
+            config: config.into(),
+            setups: Vec::new(),
+            ..self.clone()
+        };
+        let others = self.setups.iter();
+        std::iter::once((None, part(&self.config)))
+            .chain(others.map(|(name, config)| (Some(name.as_str()), part(config))))
+            .collect()
     }
 }
 
@@ -67,12 +93,13 @@ pub enum Place {
     Here,
 }
 
-/// The names of the models among a folder's files: each `.cfg` that is not a broken one.
+/// The names of the models among a folder's files: each `.cfg` that is no other setup of one.
 pub fn names<'a>(files: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     let mut names: Vec<String> = files
         .into_iter()
         .filter_map(|file| file.strip_suffix(".cfg"))
-        .filter(|name| !name.ends_with(".broken"))
+        // What has a dot is the broken one of a model, or another setup.
+        .filter(|name| !name.contains('.'))
         .map(str::to_owned)
         .collect();
     names.sort();
@@ -82,6 +109,22 @@ pub fn names<'a>(files: impl IntoIterator<Item = &'a str>) -> Vec<String> {
 /// The files of the model named so.
 pub fn files(name: &str) -> [String; 3] {
     ["tla", "cfg", "broken.cfg"].map(|ending| format!("{name}.{ending}"))
+}
+
+/// The files with the other setups of a model, each with its name.
+pub fn setups<'a>(name: &str, files: impl IntoIterator<Item = &'a str>) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = files
+        .into_iter()
+        .filter_map(|file| {
+            let setup = file
+                .strip_prefix(name)?
+                .strip_prefix('.')?
+                .strip_suffix(".cfg")?;
+            (setup != "broken").then(|| (setup.to_owned(), file.to_owned()))
+        })
+        .collect();
+    found.sort();
+    found
 }
 
 /// Every model in a folder on this computer.
@@ -103,20 +146,44 @@ pub fn read_one(folder: &Path, name: &str) -> Result<Model> {
             Error::Refused(format!("the model {name} needs a file {file}: {error}"))
         })
     });
+    let mut there = Vec::new();
+    for entry in std::fs::read_dir(folder)? {
+        there.push(entry?.file_name().to_string_lossy().into_owned());
+    }
+    let setups = setups(name, there.iter().map(String::as_str))
+        .into_iter()
+        .map(|(setup, file)| Ok((setup, std::fs::read_to_string(folder.join(file))?)))
+        .collect::<Result<_>>()?;
     Ok(Model {
         name: name.into(),
         module: module?,
         config: config?,
         broken: broken?,
+        setups,
     })
 }
 
-/// Checks a model. It fails only when the tool cannot run here.
+/// Checks a model with all its setups. It fails only when the tool cannot run here.
 pub fn check(model: &Model, place: Place) -> Result<Outcome> {
     if let Err(why) = well_formed(model) {
         return Ok(Outcome::Fails(why));
     }
-    let name = &model.name;
+    let mut all = 0;
+    for (setup, part) in model.parts() {
+        match check_part(setup, &part, place)? {
+            Outcome::Holds { states } => all += states,
+            fails => return Ok(fails),
+        }
+    }
+    Ok(Outcome::Holds { states: all })
+}
+
+/// Checks one setup of a model that is [`well_formed`]. That a rule can fail is shown with the main one.
+pub fn check_part(setup: Option<&str>, model: &Model, place: Place) -> Result<Outcome> {
+    let name = &setup.map_or_else(
+        || model.name.clone(),
+        |setup| format!("{}, with {}.{setup}.cfg", model.name, model.name),
+    );
     let ran = search(model, &model.config, place)?;
     let Some(status) = ran.status else {
         return Ok(Outcome::Fails(format!(
@@ -133,6 +200,9 @@ pub fn check(model: &Model, place: Place) -> Result<Outcome> {
             )));
         }
     };
+    if setup.is_some() {
+        return Ok(Outcome::Holds { states });
+    }
     Ok(match can_fail(model, place)? {
         Ok(()) => Outcome::Holds { states },
         Err(why) => Outcome::Fails(why),
@@ -161,7 +231,7 @@ pub fn can_fail(model: &Model, place: Place) -> Result<std::result::Result<(), S
 }
 
 /// Why the model may not count, before anything runs.
-fn well_formed(model: &Model) -> std::result::Result<(), String> {
+pub fn well_formed(model: &Model) -> std::result::Result<(), String> {
     let name = &model.name;
     let plain = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
     if !plain {
@@ -183,6 +253,35 @@ fn well_formed(model: &Model) -> std::result::Result<(), String> {
             "{name}: {name}.broken.cfg must be {name}.cfg with other CONSTANTS and nothing else \
              changed"
         ));
+    }
+    if model.setups.len() > MOST_SETUPS {
+        return Err(format!(
+            "{name}: it has more than {MOST_SETUPS} other setups; keep those that can break a rule in a way of their own"
+        ));
+    }
+    let mut seen = vec![constants, others];
+    for (setup, text) in &model.setups {
+        let file = format!("{name}.{setup}.cfg");
+        let plain = setup
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_');
+        if setup.is_empty() || !plain || setup.eq_ignore_ascii_case("broken") {
+            return Err(format!(
+                "{name}: the name of a setup has only letters and digits, and {file} has another"
+            ));
+        }
+        let (rest, constants) = sections(text);
+        if rest != config {
+            return Err(format!(
+                "{name}: {file} must be {name}.cfg with other CONSTANTS and nothing else changed"
+            ));
+        }
+        if seen.contains(&constants) {
+            return Err(format!(
+                "{name}: {file} has the CONSTANTS of another of its files, so it checks nothing new"
+            ));
+        }
+        seen.push(constants);
     }
     Ok(())
 }
@@ -455,6 +554,7 @@ mod tests {
             module: MODULE.into(),
             config: config("TRUE"),
             broken: config("FALSE"),
+            setups: Vec::new(),
         }
     }
 
@@ -519,6 +619,55 @@ mod tests {
     }
 
     #[test]
+    fn every_rule_must_hold_in_each_setup() {
+        let of = |max: &str| config("TRUE").replace("Max = 3", max);
+        let with = |setups: &[(&str, String)]| Model {
+            setups: setups
+                .iter()
+                .map(|(name, config)| ((*name).to_owned(), config.clone()))
+                .collect(),
+            ..door()
+        };
+        assert_eq!(
+            check(
+                &with(&[("large", of("Max = 5")), ("one", of("Max = 1"))]),
+                Place::Here
+            )
+            .unwrap(),
+            Outcome::Holds { states: 4 + 6 + 2 }
+        );
+        // The first is right, and the second is not.
+        let module = MODULE.replace("inside <= Max", "inside <= 4");
+        let wrong = Model {
+            module,
+            broken: config("FALSE").replace("Max = 3", "Max = 4"),
+            ..with(&[("large", of("Max = 5"))])
+        };
+        let why = fails(&wrong);
+        assert!(
+            why.contains("Door.large.cfg") && why.contains("NotFull is violated"),
+            "{why}"
+        );
+        for (name, config, says) in [
+            ("same", config("TRUE"), "checks nothing new"),
+            ("open", config("FALSE"), "checks nothing new"),
+            (
+                "less",
+                of("Max = 5").replace("INVARIANT NotFull", "INVARIANT Other"),
+                "nothing else changed",
+            ),
+            ("broken.two", of("Max = 5"), "only letters"),
+        ] {
+            let why = fails(&with(&[(name, config)]));
+            assert!(why.contains(says), "{name}: {why}");
+        }
+        // Without other setups it is the same model as ever, and each setup counts for itself.
+        let two = with(&[("large", of("Max = 5"))]);
+        assert_ne!(two.hash(), door().hash());
+        assert_eq!(two.parts()[0].1.hash(), door().hash());
+    }
+
+    #[test]
     fn the_box_changes_nothing_about_the_answer() {
         if crate::sandbox::check_available().is_err() {
             return;
@@ -540,6 +689,13 @@ mod tests {
             std::fs::write(folder.path().join(file), content).unwrap();
         }
         assert_eq!(read(folder.path()).unwrap(), [door()]);
+        std::fs::write(folder.path().join("Door.large.cfg"), config("TRUE")).unwrap();
+        std::fs::write(folder.path().join("Doors.cfg"), "").unwrap();
+        assert_eq!(
+            read_one(folder.path(), "Door").unwrap().setups,
+            [("large".to_owned(), config("TRUE"))]
+        );
+        std::fs::remove_file(folder.path().join("Doors.cfg")).unwrap();
         std::fs::remove_file(folder.path().join("Door.broken.cfg")).unwrap();
         let error = read(folder.path()).unwrap_err().to_string();
         assert!(error.contains("Door.broken.cfg"), "{error}");

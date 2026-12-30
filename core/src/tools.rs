@@ -141,8 +141,8 @@ fn list() -> Value {
         ),
         tool(
             "check_model",
-            "Has Evoker check a formal model in your folder `tla`, and notes the proof if it holds. One it has seen hold is not searched again, so it costs nothing to ask. See `guide` with about: model.",
-            json!({ "name": text("Its name: tla/Name.tla, tla/Name.cfg and tla/Name.broken.cfg"),
+            "Has Evoker check a formal model in your folder `tla`, and notes the proof if it holds. A setup it has seen hold is not searched again, so it costs nothing to ask. See `guide` with about: model.",
+            json!({ "name": text("Its name: tla/Name.tla, tla/Name.cfg and tla/Name.broken.cfg. Its other setups, tla/Name.<setup>.cfg, are checked with it"),
                 "shows": text("The rule it shows, in one plain sentence") }),
             &["name", "shows"]
         ),
@@ -607,8 +607,20 @@ impl Desk {
                 let came = crate::checking::check(&self.host, &one, &model)?;
                 match came.outcome {
                     crate::models::Outcome::Holds { states } => {
+                        let setups = match model.setups.len() {
+                            0 => String::new(),
+                            more => {
+                                let names: Vec<_> =
+                                    model.setups.iter().map(|(name, _)| name.as_str()).collect();
+                                format!(
+                                    " of its {} setups (its main one, {})",
+                                    more + 1,
+                                    names.join(", ")
+                                )
+                            }
+                        };
                         let found = format!(
-                            "The model {} holds in each of {states} states, and fails with its protection left out.",
+                            "The model {} holds in each of {states} states{setups}, and fails with its protection left out.",
                             model.name
                         );
                         self.host

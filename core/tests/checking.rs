@@ -30,6 +30,7 @@ fn door(max: u8) -> Model {
         module: DOOR.into(),
         config: config("TRUE"),
         broken: config("FALSE"),
+        setups: Vec::new(),
     }
 }
 
@@ -41,6 +42,9 @@ fn put(host: &Host, repository: i64, model: &Model) {
     let files = [&model.module, &model.config, &model.broken];
     for (name, text) in evoker::models::files(&model.name).iter().zip(files) {
         std::fs::write(tla.join(name), text).unwrap();
+    }
+    for (setup, text) in &model.setups {
+        std::fs::write(tla.join(format!("{}.{setup}.cfg", model.name)), text).unwrap();
     }
     // Not one for Evoker: it lacks two of the three files.
     std::fs::write(tla.join("Other.cfg"), "INIT Init\n").unwrap();
@@ -92,7 +96,8 @@ async fn models_in_place_are_checked_once_and_again_when_they_change() {
     // While an agent makes it, the person sees that it does not hold, and later that it does.
     let made = |outcome| {
         let one = api.store().check_made(work, &door(3), "Never too full");
-        api.store().model_checked(&one.unwrap(), &Ok(outcome), 1)
+        api.store()
+            .model_checked(&one.unwrap(), &Ok(outcome), 1, None)
     };
     made(Outcome::Fails("a way it breaks".into())).unwrap();
     let there = seen(&host).await;
@@ -150,6 +155,19 @@ async fn models_in_place_are_checked_once_and_again_when_they_change() {
             .before
     );
     api.store().forget_made(work).unwrap();
+
+    // Another setup is found beside it, and only that one is searched.
+    let mut more = door(4);
+    more.setups = vec![("large".into(), door(9).config)];
+    let main = more.parts()[0].1.hash();
+    let since = api.store().held_before("Door", &main).unwrap().unwrap().at;
+    put(&host, id, &more);
+    evoker::checking::look(&host, &mut known).unwrap();
+    let there = seen(&host).await;
+    assert_eq!(there[0]["state"], "HOLDS", "{there}");
+    assert_eq!(there[0]["states"], 5 + 10);
+    let still = api.store().held_before("Door", &main).unwrap().unwrap().at;
+    assert_eq!(still, since);
 
     // One that breaks is shown with what the tool found.
     let mut wrong = door(4);

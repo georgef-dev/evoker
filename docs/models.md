@@ -23,6 +23,7 @@ Not for screens, words, a simple app, or what one test shows. When the person as
    - `tla/Door.cfg`: the smallest constants with which the rule can still break, and the rules as `INVARIANT` or `PROPERTY`.
    - `tla/Door.broken.cfg`: the same, but with other `CONSTANTS`, so that a protection is left out. A rule
      must then fail. A model that cannot fail says nothing.
+   - If the rule has to hold for other sizes or choices too, one more file for each: see "More than one setup".
 3. Call the tool `check_model` with the name and the rule in plain words. Evoker runs the search itself. If
    the rules hold, and fail with the protection left out, it notes the proof. Otherwise you get what it
    found: the steps that lead to the mistake.
@@ -58,6 +59,18 @@ CHECK_DEADLOCK FALSE
 
 `Door.broken.cfg` is the same with `Locks = FALSE`.
 
+## More than one setup
+
+When the same rule must hold with other constants too, give the model another setup and never copy the module:
+`tla/Door.<setup>.cfg`, such as `tla/Door.oneseat.cfg` with `Max = 1`. It is `Door.cfg` with other `CONSTANTS` and
+nothing else changed, and its name has letters and digits only. Every rule must hold in each. `Door.broken.cfg`
+stays one for all of them.
+
+`check_model` checks them together, and searches only those that are new or changed. There can be 8 beside the main one.
+Take one only for a case that can break the rule in a way of its own: with and without reminders, one person or two.
+The same case with larger numbers is no other case. A mode that takes other steps can be a constant too, such as
+`Reminders = TRUE`, and one model then speaks of both.
+
 ## Keep it small
 
 Nearly every mistake shows with two of a thing. Each one more, and each variable more, makes the search many
@@ -66,8 +79,7 @@ times longer: a good model has some thousands of states and is checked in second
 - Begin with one or two of everything. Take more only when the rule cannot break with fewer, such as a mistake
   that needs three at once. Say in a comment why.
 - Leave out what the rule does not speak of. A rule about sending twice needs no prices.
-- Rather two small models for two rules than one large for both. Do not copy a model to change one constant,
-  unless the other case can break the rule in a way of its own.
+- Rather two small models for two rules than one large for both. Another case of the same rule is another setup, not a copy.
 - Small also means that less is looked at. Say with `prove` what sizes were checked, and what was left out.
 
 Evoker tells you when a check took over a minute, and stops a search after five.

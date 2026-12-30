@@ -16,6 +16,7 @@ person notices, in plain words. What is under "Next" is shown nowhere until it g
 - **What a project has cost** is added up again when another add-on, such as one of your own, has work too. It said $0.00.
 - **The same card many times.** An add-on can let you put a card on your screens as often as you like, each one set up its own way, such as a chart for each project.
 - **Formal checks take less time.** A model that Evoker saw hold is never searched again while its files stay the same, also when other work or a review asks. "Check again" still does. Agents are told to begin with small models, and hear it when a check took over a minute.
+- **One formal model for several cases.** A model can have more setups, such as with and without reminders, in a small file each. All must hold, and only a setup that is new or changed is searched. Agents had to copy the whole model for that.
 - **The mark tells how things stand.** The spark of Evoker’s logo goes round while agents work, and is amber while something needs you.
 - **Easier to read at a glance.** A tick is done, an open ring has yet to begin. Only the main thing to press has the bright colour, and menus look the same in every browser.
 - **A card you add comes into view.** On a phone it could land far below, as if nothing had happened. What a card pushes down keeps its order.

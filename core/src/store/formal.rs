@@ -20,6 +20,13 @@ pub struct ToCheck {
     pub hash: String,
 }
 
+/// A setup of a model that held.
+pub struct HeldBefore {
+    pub states: u64,
+    pub seconds: u64,
+    pub at: String,
+}
+
 impl Store {
     /// What was being checked when Evoker ended, and what could not be, waits again.
     pub fn check_again_later(&mut self) -> Result<()> {
@@ -178,12 +185,13 @@ impl Store {
         })
     }
 
-    /// Notes what came out, unless the model changed meanwhile.
+    /// Notes what came out, unless the model changed meanwhile. `at` is when, if that was before now.
     pub fn model_checked(
         &mut self,
         one: &ToCheck,
         came: &Result<Outcome>,
         seconds: u64,
+        at: Option<&str>,
     ) -> Result<()> {
         let (state, states, found) = match came {
             Ok(Outcome::Holds { states }) => ("HOLDS", i64::try_from(*states).ok(), None),
@@ -198,20 +206,11 @@ impl Store {
             tx.execute(
                 &format!(
                     "UPDATE formal_models SET state = ?, states = ?, seconds = ?, found = ?,
-                            checked_at = {NOW}
+                            checked_at = coalesce(?, {NOW})
                       WHERE id = ? AND hash = ?"
                 ),
-                params![state, states, seconds as i64, found, one.id, one.hash],
+                params![state, states, seconds as i64, found, at, one.id, one.hash],
             )?;
-            if state == "HOLDS" {
-                tx.execute(
-                    &format!(
-                        "INSERT OR REPLACE INTO held_models (name, hash, states, seconds, checked_at)
-                         VALUES (?, ?, ?, ?, {NOW})"
-                    ),
-                    params![one.name, one.hash, states, seconds as i64],
-                )?;
-            }
             record(
                 tx,
                 &Caller::Agent(None),
@@ -222,32 +221,34 @@ impl Store {
         })
     }
 
-    /// Gives a model what came out when Evoker checked the very same files before, if it held: in how many
-    /// states, and how many seconds that took.
-    pub fn held_before(&mut self, one: &ToCheck) -> Result<Option<(u64, u64)>> {
-        self.write(|tx| {
-            let held = tx
-                .query_row(
-                    "UPDATE formal_models SET (state, states, seconds, found, checked_at)
-                          = ('HOLDS', held.states, held.seconds, NULL, held.checked_at)
-                       FROM (SELECT * FROM held_models WHERE name = ?2 AND hash = ?3) held
-                      WHERE formal_models.id = ?1 AND formal_models.hash = ?3
-                     RETURNING states, seconds",
-                    params![one.id, one.name, one.hash],
-                    |row| Ok((row.get::<_, i64>(0)? as u64, row.get::<_, i64>(1)? as u64)),
-                )
-                .optional()?;
-            if held.is_some() {
-                record(
-                    tx,
-                    &Caller::Agent(None),
-                    "model.checked",
-                    "FormalModel",
-                    one.id,
-                )?;
-            }
-            Ok(held)
-        })
+    /// What came out when Evoker checked one setup of a model before, if it held.
+    pub fn held_before(&self, name: &str, hash: &str) -> Result<Option<HeldBefore>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT states, seconds, checked_at FROM held_models WHERE name = ? AND hash = ?",
+                [name, hash],
+                |row| {
+                    Ok(HeldBefore {
+                        states: row.get::<_, i64>(0)?.unsigned_abs(),
+                        seconds: row.get::<_, i64>(1)?.unsigned_abs(),
+                        at: row.get(2)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// Notes that one setup of a model holds, so that it is not searched again.
+    pub fn note_held(&mut self, name: &str, hash: &str, states: u64, seconds: u64) -> Result<()> {
+        self.conn.execute(
+            &format!(
+                "INSERT OR REPLACE INTO held_models (name, hash, states, seconds, checked_at)
+                 VALUES (?, ?, ?, ?, {NOW})"
+            ),
+            params![name, hash, states as i64, seconds as i64],
+        )?;
+        Ok(())
     }
 
     /// Has one that is in place checked anew, whatever came out before.
@@ -262,9 +263,9 @@ impl Store {
             if there == 0 {
                 return Err(Error::Refused("it is being checked, or still made".into()));
             }
+            // Of all its setups, whichever version they were noted for.
             tx.execute(
-                "DELETE FROM held_models
-                  WHERE (name, hash) = (SELECT name, hash FROM formal_models WHERE id = ?)",
+                "DELETE FROM held_models WHERE name = (SELECT name FROM formal_models WHERE id = ?)",
                 [id],
             )?;
             record(tx, by, "model.checked", "FormalModel", id)
