@@ -119,7 +119,7 @@ fn list() -> Value {
         ),
         tool(
             "ask",
-            "Asks the person something that only they can choose. End your turn after it: the answer comes with your next one.",
+            "Asks the person something that only they can choose. End your turn after it: the answer comes with your next one. The pictures you attached to this work stand under the question, each with its number, so attach what they are to choose from before you ask.",
             json!({ "question": text("One question that makes sense by itself"),
                 "choices": { "type": "array", "items": { "type": "string" }, "description": "Your suggestion first" } }),
             &["question"]

@@ -4,6 +4,7 @@ import { type ComponentChildren, createContext } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Amount, useAmount } from "./Amount";
 import { changed, type Me, own, useAsk } from "./api";
+import { Made } from "./Files";
 import { Markdown } from "./Markdown";
 import { NeedsDialog } from "./Needs";
 import { Do, money } from "./parts";
@@ -112,7 +113,7 @@ export function Answer({ question: { id, text, choices, limitCents, work } }: { 
   const answer = (answer: string) => own({ do: "answer", question: Number(id), answer }).then(changed);
   return (
     <>
-      <div class="asked-text"><Markdown text={text} /></div>
+      <div class="asked-text"><Markdown text={text} />{work && limitCents === null && <Made work={work.id} pictures />}</div>
       {!!choices.length && <div class="buttons">
         {choices.map((choice, index) => <Do key={choice} solid={index === 0} what={() => answer(choice)}>{choice}</Do>)}
       </div>}
