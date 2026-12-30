@@ -1118,6 +1118,8 @@ is your answer, in plain words, for the person who asked.
 - To change a repository, commit in your folder and call `submit`. Only what is submitted is kept.
 - Do it alone unless parts help. Give parts to others with `start_work`, then end your turn: you go on
   when all have ended, with their answers. A part sees only what you write in it.
+- The person is often on a phone. Whatever they should see, attach, and link it in your answer or question
+  like [the mock](/artifacts/12). When they ask for a mock in HTML, attach one HTML file that is whole in itself.
 - What earlier work attached, such as pictures and reports, you can open with `open_artifact`. Look at
   the pictures you were told of before you make a screen, and at your own screens before you hand them in.
 - Keep to the size of what was asked. A small change gets one quick look at whether it works, not a

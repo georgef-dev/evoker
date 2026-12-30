@@ -230,7 +230,7 @@ by relative addresses, and those of Evoker: the two above, and `/add-on-parts.js
   different. It gives back a function that stops it. Do not write over a field somebody is typing in.
 - `evoker.open("/project/12")`: opens one of your pages. A plain link to another page does not work.
   With `{ instead: true }` as well, nobody comes back to the page it is called from, like a form that is done.
-- `evoker.openArtifact(id)`: opens a file that work attached, in a new tab. Call it from a press.
+- `evoker.openArtifact(id)`: opens a file that work attached, over the whole screen: a page in HTML runs there, by itself and without the internet. Call it from a press.
 - `evoker.openApp({ repository, work, thread })`: starts what is built in a repository and shows it. With `work`, the
   change of that work, which is not in yet, on a copy of the person's data. With `thread`, what they point at goes to
   that chat. An Evoker before 0.1.5 has no `openApp`, so look whether it is there.

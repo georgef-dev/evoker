@@ -31,7 +31,7 @@
 const id = evoker.path.split("/")[2]; // "12", on that page</pre>
 <p>A plain link to another page does not work in the frame. With <code>evoker.open(path, { instead: true })</code>, nobody comes back to the page it is called from, like a form that is done.</p>
 <h2 id="artifacts">evoker.openArtifact</h2>
-<p><code>evoker.openArtifact(id)</code> opens a file that work attached, such as a picture, in a new tab. Call it when the person presses something.</p>
+<p><code>evoker.openArtifact(id)</code> opens a file that work attached, such as a picture or a mock in HTML, over the whole screen. A page in HTML runs by itself there and reaches nothing. Call it when the person presses something.</p>
 <h2 id="open-app">evoker.openApp</h2>
 <p><code>evoker.openApp({ repository, work, thread })</code> starts what is built in a repository and shows it. With <code>work</code> it is the change of that work, which is not in yet, on a copy of the person’s data. With <code>thread</code>, what they point at goes to that chat. How a repository says how it starts is in <a href="opening.html">Opening what was built</a>.</p>
 <p>Evoker has it from version 0.1.5, so look whether it is there: <code>typeof evoker.openApp === "function"</code>.</p>

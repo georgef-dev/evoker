@@ -58,7 +58,7 @@ part("ring", { things: [] as Circle[], big: "", small: "", at: "", still: false 
 part("markdown", { text: "", under: 2, inline: false }, ({ text, under, inline }) => (
   // What work attached has no address in here. Evoker opens it.
   <div class="evoker-text" onClick={(event) => {
-    const file = (event.target as Element).closest?.('a[href^="/artifacts/"]')?.getAttribute("href")?.match(/\d+$/)?.[0];
+    const file = (event.target as Element).closest?.('a[href^="#/look/"]')?.getAttribute("href")?.match(/\d+$/)?.[0];
     if (!file) return;
     event.preventDefault();
     window.evoker?.openArtifact(file);

@@ -147,11 +147,11 @@ function element(token: Tokens.Generic, context: Context): ComponentChildren {
       if (context.inLink) return content;
       const written = decode(token.href);
       // What work attached is Evoker's own to show.
-      const href = /^\/artifacts\/\d+$/.test(written) ? written : safeUrl(written);
+      const href = /^\/artifacts\/\d+$/.test(written) ? written.replace("/artifacts/", "#/look/") : safeUrl(written);
       if (!href) return token.type === "image" ? token.raw : <>{content} ({token.href})</>;
       // With nothing to show for it, the address is the name.
       return (
-        <a href={href} title={token.title ? decode(token.title) : undefined} target={href.startsWith("/") ? "_blank" : undefined} rel="noreferrer">
+        <a href={href} title={token.title ? decode(token.title) : undefined} rel="noreferrer">
           {visible(content) ? content : href}
         </a>
       );

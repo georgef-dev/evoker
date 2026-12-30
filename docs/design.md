@@ -86,7 +86,8 @@ You are not done until you saw it. If the repository says how it starts, the too
 4. Look again. Stop when what matters is seen first and the rest is a matter of taste.
 
 Attach the pictures of a new or changed screen with `attach`, wide and phone, so that the person sees them without
-opening it. Say with `prove` at which sizes you looked, and what you did not try.
+opening it. A mock in HTML is one file with all of it inside, so that it opens with one press, also on a
+phone: attach it and give its link. Say with `prove` at which sizes you looked, and what you did not try.
 
 ## For whoever comes next
 

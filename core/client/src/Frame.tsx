@@ -129,7 +129,7 @@ export function Frame({ addOn, file, title, path = "/", within, card, place, bro
         location.hash = appAt(data.openApp.repository, work, thread);
       }
       if (typeof data.openNeeds === "string") show(data.openNeeds || undefined);
-      if (/^\d+$/.test(data.openArtifact)) window.open(`/artifacts/${data.openArtifact}`, "_blank", "noopener");
+      if (/^\d+$/.test(data.openArtifact)) location.hash = `#/look/${data.openArtifact}`;
       if (!data.ask) return;
       const { query, variables } = data.ask;
       tell({ id: data.id, ...await askAs(addOn.name, String(query), variables, place).then((data) => ({ data }), (error: Error) => ({ error: error.message })) });

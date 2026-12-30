@@ -161,7 +161,7 @@ fn list() -> Value {
         ),
         tool(
             "attach",
-            "Keeps a file for the person: a report, a screenshot, something you built.",
+            "Keeps a file for the person: a report, a screenshot, a mock. An HTML file opens with one press on any of their devices, so attach a mock as one, not only as pictures. It must be whole in itself: styles, scripts, pictures and fonts inside the one file. It cannot reach the internet, open other files, or use localStorage or cookies. When you speak of a file, link it as this tool tells you: a file name alone opens nothing.",
             json!({ "path": text("The file in your folder") }),
             &["path"]
         ),
@@ -577,7 +577,9 @@ impl Desk {
                 let dir = self.host.data.join("artifacts");
                 crate::private::create_dir_all(&dir)?;
                 crate::private::write(&dir.join(id.to_string()), content)?;
-                Ok(format!("Kept as artifact {id}."))
+                Ok(format!(
+                    "Kept as artifact {id}. Link it for the person like this: [what it is](/artifacts/{id})"
+                ))
             }
             "open_artifact" => {
                 let id = call.with["id"].as_i64().unwrap_or_default();

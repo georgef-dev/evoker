@@ -4,7 +4,9 @@ import { addFile, useAsk } from "./api";
 
 export interface Given { id: string; name: string }
 
-const isPicture = (name: string) => /\.(png|jpe?g|gif|webp)$/i.test(name);
+export const isPicture = (name: string) => /\.(png|jpe?g|gif|webp)$/i.test(name);
+/** A page that an agent made to be looked at, such as a mock. */
+export const isPage = (name: string) => /\.html?$/i.test(name);
 
 /** What a picture is called, for a person: agents name the number when they speak of it. */
 const nameOf = ({ id, name }: Given, from: string) => {
@@ -12,7 +14,7 @@ const nameOf = ({ id, name }: Given, from: string) => {
   return from === "artifacts" ? `${id} · ${words}` : words;
 };
 
-/** Pictures as pictures, which open large over the page, and everything else as a link. */
+/** Pictures as pictures, which open large over the page, pages as a link that opens them, and the rest to download. */
 export function Files({ of, from, named }: { of: Given[]; from: "files" | "artifacts"; /** Says below each picture what it is. */ named?: boolean }) {
   const [broken, setBroken] = useState<string[]>([]);
   const [open, setOpen] = useState<string>();
@@ -27,6 +29,7 @@ export function Files({ of, from, named }: { of: Given[]; from: "files" | "artif
             event.preventDefault();
             setOpen(file.id);
           }}><img src={`/${from}/${file.id}`} alt={named ? "" : file.name} loading="lazy" onError={() => setBroken((all) => [...all, file.id])} />{named && <span>{nameOf(file, from)}</span>}</a>
+        : from === "artifacts" && isPage(file.name) ? <a key={file.id} class="button" href={`#/look/${file.id}`}>Open {nameOf(file, from)}</a>
         : <a key={file.id} class="file" href={`/${from}/${file.id}`} download={file.name}>{file.name}</a>))}
       {open && pictures.length > 0 && <Large of={pictures} from={from} at={open} close={() => setOpen(undefined)} />}
     </div>
@@ -91,10 +94,16 @@ function Large({ of, from, at, close }: { of: Given[]; from: string; at: string;
 }
 
 /** What the agent of some work kept for the person. */
-export function Made({ work, pictures }: { work: string; /** Only those, with what they are called. */ pictures?: boolean }) {
+export function Made({ work, pictures }: { work: string; /** Only those and pages, with what they are called. */ pictures?: boolean }) {
   const data = useAsk<{ work: { artifacts: { nodes: Given[] } } | null }>(`{ work(id: ${work}) { artifacts(first: 20) { nodes { id name } } } }`);
   const all = [...(data?.work?.artifacts.nodes ?? [])].reverse();
-  return <Files of={pictures ? all.filter(({ name }) => isPicture(name)) : all} from="artifacts" named={pictures} />;
+  if (!pictures) return <Files of={all} from="artifacts" />;
+  return (
+    <>
+      <Files of={all.filter(({ name }) => isPage(name))} from="artifacts" />
+      <Files of={all.filter(({ name }) => isPicture(name))} from="artifacts" named />
+    </>
+  );
 }
 
 const MOST = 10;

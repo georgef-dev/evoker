@@ -9,6 +9,7 @@ import { Beside } from "./Beside";
 import { Frame, pageOf } from "./Frame";
 import { Home } from "./Home";
 import { type Stands, standsIn } from "./Instead";
+import { LookPage, readLook } from "./Look";
 import { ModelsPage } from "./Models";
 import { EditPages, PagesDialog } from "./Pages";
 import { WaitingAround } from "./Questions";
@@ -83,6 +84,8 @@ function Screen({ me, renew, there, at }: { me: Me; renew: () => Promise<void>; 
   if (at === "#/settings" || at.startsWith("#/settings/")) return <Settings me={me} renew={renew} at={at} />;
   if (at === "#/agents") return <Agents me={me} renew={renew} at={at} />;
   if (at === "#/checks") return <ModelsPage me={me} at={at} renew={renew} />;
+  const look = readLook(at);
+  if (look) return <LookPage key={at} me={me} id={look} />;
   if (readApp(at)) return <AppPage key={at} me={me} at={at} />;
   const [, name, path] = at.match(/^#\/add-on\/([^/]+)(\/.*)?$/) ?? [];
   if (name) {

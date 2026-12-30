@@ -1234,11 +1234,45 @@ async fn artifact(
     if let Err(refused) = server.person(&headers) {
         return refused;
     }
-    kept(&server.host.data.join("artifacts").join(id.to_string()))
+    let path = server.host.data.join("artifacts").join(id.to_string());
+    let name = server.api.store().artifact(id).map(|one| one.name);
+    match name {
+        Ok(name) if is_page(&name) => mock(&path),
+        _ => kept(&path),
+    }
+}
+
+fn is_page(name: &str) -> bool {
+    let name = name.to_lowercase();
+    name.ends_with(".html") || name.ends_with(".htm")
+}
+
+/// What a page that an agent attached may do: run what is in it. It has no origin, so it is nobody
+/// here, and it reaches nothing, neither Evoker nor the internet.
+const MOCK_POLICY: &str = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; \
+    style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; \
+    form-action 'none'; base-uri 'none'; frame-ancestors 'self'; \
+    sandbox allow-scripts allow-forms allow-modals";
+
+fn mock(path: &std::path::Path) -> Response {
+    let Ok(content) = std::fs::read(path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    (
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CONTENT_SECURITY_POLICY, MOCK_POLICY),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::CACHE_CONTROL, "private, no-cache"),
+        ],
+        content,
+    )
+        .into_response()
 }
 
 /// A file somebody gave or an agent made. Only a picture is shown, and nothing ever as a page of
-/// Evoker's.
+/// Evoker's: see [`mock`] for the pages that agents make.
 fn kept(path: &std::path::Path) -> Response {
     let Ok(content) = std::fs::read(path) else {
         return StatusCode::NOT_FOUND.into_response();
