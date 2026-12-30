@@ -20,6 +20,8 @@ pub enum Permission {
     RepositoriesMake,
     AgentsRead,
     RulesSet,
+    /// Put formal checks off for everything, and back on.
+    ChecksSet,
     /// Reach the sites its manifest names.
     Network,
     /// Have the person's devices tell them something.
@@ -30,7 +32,7 @@ pub enum Permission {
     Stored(String),
 }
 
-const FIXED: [(&str, Permission); 13] = [
+const FIXED: [(&str, Permission); 14] = [
     ("chat.read", Permission::ChatRead),
     ("chat.speak", Permission::ChatSpeak),
     ("threads", Permission::Threads),
@@ -41,14 +43,16 @@ const FIXED: [(&str, Permission); 13] = [
     ("repositories.make", Permission::RepositoriesMake),
     ("agents.read", Permission::AgentsRead),
     ("rules.set", Permission::RulesSet),
+    ("checks.set", Permission::ChecksSet),
     ("network", Permission::Network),
     ("notify", Permission::Notify),
     ("replace", Permission::Replace),
 ];
 /// What no add-on may be called: the first words of the permissions, and of what the core keeps.
-pub const TAKEN: [&str; 12] = [
+pub const TAKEN: [&str; 13] = [
     "agents",
     "chat",
+    "checks",
     "core",
     "evoker",
     "network",

@@ -81,6 +81,7 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
 | `repositories.make` | Make new private repositories on the person's GitHub, under an owner they chose. Also needs `work.start` with `CHANGE` |
 | `agents.read` | See the agents, and choose who does work it starts |
 | `rules.set` | Set limits for all work about one of its things |
+| `checks.set` | Show the person the switch that puts formal checks off for everything, with `setChecksLater`. Only from a page or a card, when they press it: a program cannot |
 | `network` | Reach the `sites` it names, from its program. See "The internet" |
 | `notify` | Show what goes on with your things on Evoker's home, with `setGoing`, put what waits for the person on its list, with `setNeeds`, and send notifications to their devices, with `notify` |
 | `<add-on>.read` | Read what another add-on stores |

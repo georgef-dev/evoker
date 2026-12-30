@@ -3,8 +3,8 @@
 use rusqlite::{OptionalExtension, params};
 
 use super::{NOW, Store, person, record, work};
-use crate::caller::Caller;
-use crate::error::{Error, Result};
+use crate::caller::{Caller, Permission};
+use crate::error::{Error, Result, refused};
 use crate::models::{Model, Outcome};
 
 /// How much of what the tool said is kept.
@@ -31,6 +31,34 @@ impl Store {
     /// Whether the person has put the checks off.
     pub fn models_later(&self) -> Result<bool> {
         Ok(self.setting(crate::checking::LATER)?.is_some())
+    }
+
+    /// Puts the checks off, or back on, for everything. It is the person's to choose: an add-on may
+    /// show them the switch on its pages, but its program cannot press it, and neither can an agent.
+    pub fn put_models_off(&mut self, by: &Caller, later: bool) -> Result<()> {
+        match by {
+            Caller::Person(_) | Caller::AddOn { program: false, .. } => {
+                by.check(&Permission::ChecksSet)?;
+            }
+            _ => return refused("only the person puts formal checks off, on a page or a card"),
+        }
+        if later == self.models_later()? {
+            return Ok(());
+        }
+        self.write(|tx| {
+            match later {
+                true => tx.execute(
+                    "INSERT INTO settings VALUES (?, 'yes')",
+                    [crate::checking::LATER],
+                )?,
+                false => tx.execute(
+                    "DELETE FROM settings WHERE name = ?",
+                    [crate::checking::LATER],
+                )?,
+            };
+            // It is about all of them, so it names none.
+            record(tx, by, "checks.changed", "FormalModel", 0)
+        })
     }
 
     /// What was being checked when Evoker ended, and what could not be, waits again.

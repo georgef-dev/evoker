@@ -1195,6 +1195,32 @@
   "inputFields": null,
   "fields": [
    {
+    "name": "setChecksLater",
+    "args": [
+     {
+      "name": "later",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "SCALAR",
+        "name": "Boolean",
+        "ofType": null
+       }
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
+   {
     "name": "notify",
     "args": [
      {
@@ -2738,6 +2764,19 @@
        "name": "Going",
        "ofType": null
       }
+     }
+    }
+   },
+   {
+    "name": "checksLater",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
      }
     }
    },

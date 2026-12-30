@@ -608,6 +608,7 @@ pub fn in_words(want: &crate::add_on::Want) -> String {
         }
         "network" => format!("reach {}, and send it what it knows", want.sites.join(", ")),
         "rules.set" => "set limits for the work it starts".into(),
+        "checks.set" => "show you the switch that puts formal checks off, for everything".into(),
         other => format!(
             "read what the add-on {} stores",
             other.trim_end_matches(".read")

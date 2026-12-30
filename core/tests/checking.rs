@@ -193,7 +193,7 @@ async fn models_in_place_are_checked_once_and_again_when_they_change() {
 
 #[tokio::test]
 async fn an_agent_does_not_wait_for_a_search_and_a_person_can_put_them_off() {
-    use evoker::checking::{LATER, is_open, news, seek};
+    use evoker::checking::{is_open, news, seek};
     let data = tempfile::tempdir().unwrap();
     let mut store = Store::open(&data.path().join("evoker.db")).unwrap();
     store.invite("ann").unwrap();
@@ -244,7 +244,7 @@ async fn an_agent_does_not_wait_for_a_search_and_a_person_can_put_them_off() {
     assert!(!news(&host, work)[0].0);
 
     // Put off, nothing is searched, neither for an agent nor what is in place.
-    api.store().set(&ME, LATER, "yes").unwrap();
+    api.store().put_models_off(&ME, true).unwrap();
     assert!(ask(door(7)).unwrap().contains("put formal checks off"));
     assert!(!is_open(&host, work));
     put(&host, id, &door(8));
@@ -252,7 +252,7 @@ async fn an_agent_does_not_wait_for_a_search_and_a_person_can_put_them_off() {
     evoker::checking::look(&host, &mut known).unwrap();
     assert_eq!(seen(&host).await[0]["state"], "WAITING");
     // And it is made up for.
-    api.store().forget(&ME, LATER).unwrap();
+    api.store().put_models_off(&ME, false).unwrap();
     evoker::checking::look(&host, &mut known).unwrap();
     assert_eq!(seen(&host).await[0]["state"], "HOLDS");
 }

@@ -372,8 +372,26 @@ fn managing(mutation: Object, core: &Core) -> Object {
         core.clone(),
     );
     let (of_notify, of_needs, of_going) = (core.clone(), core.clone(), core.clone());
-    let (of_release, of_back) = (core.clone(), core.clone());
+    let (of_release, of_back, of_checks) = (core.clone(), core.clone(), core.clone());
     mutation
+        .field(
+            Field::new(
+                "setChecksLater",
+                TypeRef::named_nn(TypeRef::BOOLEAN),
+                move |ctx| {
+                    let core = of_checks.clone();
+                    FieldFuture::new(async move {
+                        let later = ctx.args.try_get("later")?.boolean()?;
+                        core.store().put_models_off(&asking(&ctx)?.caller, later)?;
+                        Ok(Some(Value::from(true)))
+                    })
+                },
+            )
+            .argument(InputValue::new(
+                "later",
+                TypeRef::named_nn(TypeRef::BOOLEAN),
+            )),
+        )
         .field(
             Field::new("notify", TypeRef::named_nn(TypeRef::BOOLEAN), move |ctx| {
                 let core = of_notify.clone();

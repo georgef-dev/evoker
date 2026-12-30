@@ -1,5 +1,6 @@
 // The formal models Evoker knows, and what came out when it checked each. Settings shows how
 // they stand, and leads to a page with all.
+import { useId } from "preact/hooks";
 import { changed, type Me, own, useAsk } from "./api";
 import { Bar } from "./Bar";
 import { Group, Row, useKeep } from "./fields";
@@ -35,6 +36,19 @@ export function inShort(models: Model[]): [State, string] {
   return [fails ? "FAILS" : unable ? "UNABLE" : open ? "CHECKING" : "HOLDS", said.filter(Boolean).join(" · ") || "None yet"];
 }
 
+/** The one switch for when rules are checked, wherever it is shown. */
+export function When({ me, change }: { me: Me; change: (what: Promise<unknown>) => void }) {
+  const name = useId();
+  return (
+    <fieldset class="choice checks-when"><legend class="sr-only">When rules are checked</legend>
+      {([[false, "While building"], [true, "Later"]] as const).map(([later, words]) => (
+        <label key={words}><input type="radio" name={name} checked={me.modelsLater === later} onChange={() => change(own({ do: "checkModelsLater", later }))} /><span>{words}</span></label>
+      ))}
+    </fieldset>
+  );
+}
+export const whenSays = (later: boolean) => (later ? "Agents build without them. What is in place is checked when you choose “While building” again." : "Checks run beside the work, and agents don’t wait for them.");
+
 export function ModelsPage({ me, at, renew }: { me: Me; at: string; renew: () => Promise<void> }) {
   const [said, keep] = useKeep();
   const models = useModels();
@@ -52,12 +66,8 @@ export function ModelsPage({ me, at, renew }: { me: Me; at: string; renew: () =>
       <div class="title"><h1>Formal checks</h1></div>
       <p class="lede checks-lede">A formal model describes one rule. Evoker goes through every order in which things can happen, and looks for one that breaks it. It checks by itself when a model changes, and never the same one twice.</p>
       <Group>
-        <Row title="Check rules" about={me.modelsLater ? "Agents build without them. Nothing is lost: what is in place is checked when you choose “While building” again." : "Checks run beside the work, and agents don’t wait for them."} tall>
-          <fieldset class="choice checks-when"><legend class="sr-only">When rules are checked</legend>
-            {([[false, "While building"], [true, "Later"]] as const).map(([later, words]) => (
-              <label key={words}><input type="radio" name="checks" checked={me.modelsLater === later} onChange={() => void keep(own({ do: "checkModelsLater", later }).then(renew))} /><span>{words}</span></label>
-            ))}
-          </fieldset>
+        <Row title="Check rules" about={whenSays(me.modelsLater)} tall>
+          <When me={me} change={(what) => void keep(what.then(renew))} />
         </Row>
         <p class="said-line">{said}</p>
       </Group>

@@ -267,6 +267,7 @@ fn build(store: &Arc<Mutex<Store>>, reach: &Reach, add_ons: &[Manifest]) -> Resu
                 .field(read::owners(&core))
                 .field(read::needs(&core))
                 .field(read::going(&core))
+                .field(read::checks_later(&core))
                 .field(read::thread_about(&core)),
         )
         .register(write::core(mutation, &core))

@@ -122,8 +122,8 @@ export const reference = ({ schema, safe, stop, listing, tabs }) => {
   const page = (group, name, body, aside) => pages.push({ file: `${group}/${name}`, title: name, group, body, aside });
   for (const { field, name, of, page: many, text, told, more: note } of queries) {
     if (note) {
-      const gives = `<div class="field"><p class="sig"><b>${of}</b>${typed(field.type)}</p><p>${safe(note)}</p>${more("Show fields", fields(of), true)}</div>`;
-      page("queries", name, top(name, "query", text, words.types[of][1]) + `<h2>Returns</h2>${gives}`, example(`{ ${name} { ${type(of).fields.map((f) => f.name).join(" ")} } }`, "Example"));
+      const gives = `<div class="field"><p class="sig"><b>${of}</b>${typed(field.type)}</p><p>${safe(note)}</p>${type(of)?.fields ? more("Show fields", fields(of), true) : ""}</div>`;
+      page("queries", name, top(name, "query", text, words.types[of]?.[1] ?? "repositories.read") + `<h2>Returns</h2>${gives}`, example(`{ ${name}${type(of).fields ? ` { ${type(of).fields.map((f) => f.name).join(" ")} }` : ""} }`, "Example"));
       continue;
     }
     const back = many

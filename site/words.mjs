@@ -138,6 +138,7 @@ export const reads = {
 export const others = {
   going: ["Going", "Gives all that goes on, what began first at the beginning.", "It is the ring on Evoker’s home."],
   needs: ["Need", "Gives everything that waits for the person, the newest first, at most 200.", "It is the list behind the mark at the top of every page."],
+  checksLater: ["Boolean", "Says whether the person has put formal checks off.", "Then agents build without them, and what is in place is checked when they are on again."],
   threadAbout: ["Thread", "Finds the thread about one of your things.", "Empty when it has none, or it was closed."],
   owners: ["Owner", "Lists under whom a repository can be made on GitHub: the person’s own account first, then their organisations.", "Empty when the person did not sign in to GitHub, which they do in Evoker’s Settings. An organisation can be missing when their sign-in may not list it."],
 };
@@ -180,6 +181,7 @@ export const changes = {
     hold: true         # it then waits for release or sendBack
   )
 }`],
+  setChecksLater: ["Puts formal checks off for everything, or back on. It is the same switch as in Evoker’s Settings, so call it only when the person presses yours. A program cannot.", "checks.set", `mutation { setChecksLater(later: true) }`],
   release: ["Lets a change in that your rule held.", "work.steer, or nothing for work you started", `mutation { release(id: 7) { state } }`],
   sendBack: ["Sends held work back to its agent, with what to do.", "work.steer, or nothing for work you started", `mutation { sendBack(id: 7, why: "The title is gone") { state } }`],
   wakeAt: ["Wakes your program at a time. Set the next one for something that repeats, or leave the time out to forget it.", "nothing", `mutation { wakeAt(name: "every-morning", at: "2027-01-31T08:00:00Z") }`],
@@ -208,7 +210,7 @@ export const permissions = {
   "work.start": "Start work that may READ, or also CHANGE", "work.steer": "Stop work you did not start",
   "repositories.read": "See the repositories", "repositories.make": "Make new private repositories on the person’s GitHub, under the owner they chose",
   "agents.read": "See the agents, and choose who does your work",
-  "rules.set": "Set rules for work about your things", notify: "Put what waits for the person on Evoker’s list, and send notifications", network: "Reach the sites you name, from your program",
+  "rules.set": "Set rules for work about your things", "checks.set": "Show the switch that puts formal checks off for everything, on a page or card", notify: "Put what waits for the person on Evoker’s list, and send notifications", network: "Reach the sites you name, from your program",
   replace: "Stand in for one of Evoker’s own screens", "<add-on>.read": "Read what another add-on stores",
 };
 
@@ -217,7 +219,7 @@ export const events = {
   "work.asking": "It asks the person something.", "work.held": "Its change waits to go in.", "work.done": "It is done.", "work.failed": "It could not be done.",
   "work.stopped": "Somebody stopped it.", "question.asked": "Something waits for the person.", "question.answered": "The person answered.",
   "need.added": "An add-on put something on the list of what waits.", "need.changed": "What it says there is different.", "need.gone": "It waits no more.", "going.changed": "An add-on changed what goes on on the home.",
-  "repository.changed": "Something new went in.", "model.checked": "A formal model was found, or its check began or ended.", "agent.changed": "An agent was added or changed.", "row.changed": "One of your own things changed.",
+  "repository.changed": "Something new went in.", "model.checked": "A formal model was found, or its check began or ended.", "checks.changed": "The person put formal checks off, or back on. The thing is 0.", "agent.changed": "An agent was added or changed.", "row.changed": "One of your own things changed.",
 };
 
 /** What the changes take. */
@@ -231,6 +233,7 @@ export const args = {
     atOnce: "How many agents may do it at a time. The rest waits.", reviewers: "Agents that look at each change. All must let it pass.", lookAt: "What they are told to look at too.",
     needs: "Proof a change needs before it goes in: TESTS or MODEL.", hold: "Whether a change then waits for release or sendBack.",
   },
+  setChecksLater: { later: "True puts them off, false has them made while agents build." },
   release: { id: "The held work." },
   sendBack: { id: "The held work.", why: "What to do. The agent reads it." },
   wakeAt: { name: "Your name for it. The program gets it back.", at: "When. Leave it out to forget it." },
@@ -246,7 +249,7 @@ export const args = {
 /** What comes back from the changes that do not give the work. */
 export const gives = {
   newRepository: ["Repository", "The id of the new repository."], say: ["Message", "The id of the message."],
-  putOnGithub: [null, "Always true: the person was asked. The repository has a url once they said yes."], setRule: [null, "Always true."], wakeAt: [null, "Always true."], closeThread: [null, "Always true."], notify: [null, "Whether a device takes it."],
+  putOnGithub: [null, "Always true: the person was asked. The repository has a url once they said yes."], setRule: [null, "Always true."], setChecksLater: [null, "Always true."], wakeAt: [null, "Always true."], closeThread: [null, "Always true."], notify: [null, "Whether a device takes it."],
 };
 
 export const scalars = {

@@ -7,7 +7,7 @@ import { type AddOn, type Backup, backups, type Me, own, useAsk } from "./api";
 import { needsLook, standing } from "./add-ons";
 import { Kept, useKeep } from "./fields";
 import { standsIn } from "./Instead";
-import { dot, useModels, inShort } from "./Models";
+import { dot, useModels, inShort, When, whenSays } from "./Models";
 import { EditPages, entries } from "./Pages";
 import { Do, money, when } from "./parts";
 import { themes } from "./themes";
@@ -174,14 +174,16 @@ function Way({ me, renew }: Screen) {
   );
 }
 
-function Checks({ me }: { me: Me }) {
+function Checks({ me, renew }: Screen) {
+  const [kept, keep] = useKeep();
   const models = useModels();
   if (!models) return null;
   const [state, said] = inShort(models);
   const bad = state === "FAILS" || state === "UNABLE";
   return (
-    <Tile wide={5} need={bad} to="#/checks" more="See them" title={models.length === 0 ? "No rules are checked yet" : bad ? said.split(" · ")[0] : me.modelsLater ? "Rules are checked later" : state === "CHECKING" ? "Rules are being checked" : `All ${count(models.length, "rule")} hold`}
-      about="Rules that must never break, tried in every order in which things can happen.">
+    <Tile wide={5} need={bad} to="#/checks" more="See them" title={models.length === 0 ? "No formal checks yet" : bad ? said.split(" · ")[0] : me.modelsLater ? "Formal checks are off for now" : state === "CHECKING" ? "Formal checks are running" : `Formal checks: all ${count(models.length, "rule")} hold`}
+      said={kept} about={whenSays(me.modelsLater)}>
+      <When me={me} change={(what) => void keep(what.then(renew))} />
       <div class="marks" role="img" aria-label={said}>{models.slice(0, 60).map((model) => <span key={model.id} title={model.rule ?? model.name}><span class={dot(model.state)} /></span>)}{models.length > 60 && <span class="meta">and {models.length - 60} more</span>}</div>
     </Tile>
   );
@@ -301,7 +303,7 @@ export function Tiles({ me, renew }: Screen) {
       </Tile>
       <Note {...both} />
       <Way {...both} />
-      <Checks me={me} />
+      <Checks me={me} renew={renew} />
       <Screens {...both} />
       <Devices me={me} />
       <BackupsTile me={me} />

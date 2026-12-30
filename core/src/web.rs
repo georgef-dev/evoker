@@ -568,8 +568,7 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
                 true => store.send_back_by(&by, work, &text),
                 false => store.tell_work(&by, work, &format!("The person: {text}")),
             }),
-        Own::CheckModelsLater { later: true } => store.set(&by, crate::checking::LATER, "yes"),
-        Own::CheckModelsLater { later: false } => store.forget(&by, crate::checking::LATER),
+        Own::CheckModelsLater { later } => store.put_models_off(&by, later),
         Own::CheckModel { id } => store.check_model_again(&by, id),
         Own::StopWork { id } => store.stop_work(&by, id),
         Own::AddConnector {

@@ -92,6 +92,56 @@ async fn one_query_goes_from_a_repository_to_its_work_and_the_idea_behind_it() {
 }
 
 #[tokio::test]
+async fn only_a_person_puts_formal_checks_off_also_on_a_page_of_an_add_on() {
+    let api = api();
+    let (off, on) = (
+        "mutation { setChecksLater(later: true) }",
+        "mutation { setChecksLater(later: false) }",
+    );
+    let later =
+        async || fine(&api, &Caller::Person(1), "{ checksLater }").await["checksLater"].clone();
+    let allowed: BTreeSet<_> = [Permission::ChecksSet, Permission::RepositoriesRead].into();
+    let page = add_on(
+        "ideas",
+        &[Permission::ChecksSet, Permission::RepositoriesRead],
+    );
+    let program = Caller::AddOn {
+        name: "ideas".into(),
+        allowed: allowed.clone(),
+        program: true,
+    };
+    let outside = Caller::Program {
+        name: "phone".into(),
+        allowed,
+    };
+    let without = add_on(
+        "ideas",
+        &[Permission::RepositoriesRead, Permission::RulesSet],
+    );
+    for caller in [
+        &program,
+        &outside,
+        &without,
+        &Caller::Agent(None),
+        &Caller::Agent(Some(1)),
+    ] {
+        assert_eq!(ask(&api, caller, off).await.1.len(), 1, "{caller}");
+    }
+    assert_eq!(later().await, json!(false));
+    // Twice changes nothing more, and the person's own switch is the same one.
+    fine(&api, &page, off).await;
+    fine(&api, &page, off).await;
+    assert_eq!(later().await, json!(true));
+    assert_eq!(
+        fine(&api, &page, "{ checksLater }").await["checksLater"],
+        json!(true)
+    );
+    assert_eq!(ask(&api, &program, on).await.1.len(), 1);
+    fine(&api, &Caller::Person(1), on).await;
+    assert_eq!(later().await, json!(false));
+}
+
+#[tokio::test]
 async fn no_way_through_a_query_goes_around_a_permission() {
     let api = api();
     let first = keep(&api, "Secret", "").await;

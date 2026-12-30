@@ -171,6 +171,25 @@ pub fn approval_object() -> Object {
         .field(text("goes", |one| &one.goes))
 }
 
+/// Whether the person has put formal checks off.
+pub fn checks_later(core: &Core) -> Field {
+    let core = core.clone();
+    Field::new(
+        "checksLater",
+        TypeRef::named_nn(TypeRef::BOOLEAN),
+        move |ctx| {
+            let core = core.clone();
+            FieldFuture::new(async move {
+                let later = asking(&ctx)?
+                    .caller
+                    .check(&Permission::RepositoriesRead)
+                    .and_then(|()| core.store().models_later());
+                Ok(Some(Value::from(later?)))
+            })
+        },
+    )
+}
+
 /// All that waits for the person.
 pub fn needs(core: &Core) -> Field {
     let core = core.clone();
