@@ -24,6 +24,15 @@
     .used { height: 4px; margin-top: var(--space-2); border-radius: 2px; background: var(--raised); overflow: hidden; }
     .used i { display: block; height: 100%; background: var(--ink-soft); }
     .used.near i { background: var(--need); }
+    /* Its lanes lie right on the home, with the lines of the home's own list. */
+    html[data-in="card"] #lanes { gap: var(--space-4) var(--space-6); }
+    html[data-in="card"] #lanes h2 { margin-bottom: 0; }
+    html[data-in="card"] .one { position: relative; margin: 0; padding: 7px 0 7px 25px; border: 0; border-radius: var(--radius); background: none; line-height: 1.3; }
+    html[data-in="card"] .one:hover strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+    html[data-in="card"] .one .dot { position: absolute; top: 0.95em; left: 0; margin: 0; }
+    html[data-in="card"] .one .dot.done { left: 2px; top: 0.75em; }
+    html[data-in="card"] .one.asks p + p { color: var(--need); }
+    html[data-in="card"] .used { max-width: 14rem; }
     #detail > * + * { margin-top: var(--space-4); }
     .proof { margin: 0; padding: 0; list-style: none; }
     .proof li + li { margin-top: var(--space-3); }
@@ -66,7 +75,7 @@
             // What asks for the person is first.
             const first = ({ state, waitsFor }) => (state === "ASKING" || waitsFor === "RELEASE" ? 0 : 1);
             here.sort((a, b) => first(a) - first(b) || states.indexOf(a.state) - states.indexOf(b.state));
-            const list = title === "Finished" ? all.filter(({ state }) => states.includes(state)).slice(0, 12) : here;
+            const list = title === "Finished" ? all.filter(({ state }) => states.includes(state)).slice(0, document.documentElement.dataset.in === "card" ? 6 : 12) : here;
             return el("section", {}, el("h2", {}, title, el("span", { className: "meta", textContent: here.length || "" })),
               ...(list.length ? list.map(one) : [el("p", { className: "meta", textContent: title === "Now" ? "Nobody works now." : title === "Next" ? "Nothing waits." : "Nothing yet." })]));
           }));

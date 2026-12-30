@@ -6,14 +6,12 @@
   <link rel="stylesheet" href="/add-on.css" />
   <script src="/add-on.js"></script>
   <style>
-    h2 { margin: 0 0 var(--space-2); color: var(--ink); font-size: var(--text-xl); font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
-    .thing { align-items: flex-start; min-height: 48px; }
-    .thing .dot { flex: none; margin-top: 0.35em; }
+    .thing { align-items: flex-start; }
+    .thing .dot { flex: none; margin-top: 0.3em; }
     .thing-words > span { overflow-wrap: anywhere; }
-    .thing-words > :first-child { font-size: var(--text-m); }
-    .thing-words > :nth-child(2) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   </style>
   <h2 id="now">Needs you</h2>
+  <p id="none" class="meta" hidden>Nothing needs you.</p>
   <p id="wrong" class="wrong" role="alert" hidden></p>
   <ul id="list" class="things" role="list"></ul>
   <script>
@@ -34,10 +32,9 @@
       node.onclick = () => evoker.openNeeds(id);
       return make("li", "", node);
     };
-    const SMALL = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
     evoker.live("{ needs { id title text question { id } work { id approval { checked } } } }", {}, ({ needs }) => {
       get("wrong").hidden = true;
-      get("now").textContent = needs.length ? `${SMALL[needs.length] ?? needs.length} ${needs.length === 1 ? "thing needs" : "things need"} you.` : "Nothing needs you.";
+      get("none").hidden = needs.length > 0;
       get("list").replaceChildren(...needs.map(line));
     }, (error) => {
       get("wrong").textContent = error.message;

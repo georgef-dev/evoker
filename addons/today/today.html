@@ -12,10 +12,14 @@
     html[data-in="page"] body { max-width: 46rem; }
     /* On the canvas the chat has a card of its own. */
     html[data-in="card"] :is(form, #talk) { display: none; }
-    html[data-in="card"] h1 { font-size: var(--text-xl); }
-    html[data-in="card"] section { margin-top: var(--space-5); }
+    html[data-in="card"] :is(#hello, h1) { display: none; }
+    html[data-in="page"] #name { display: none; }
+    html[data-in="card"] #line { color: var(--ink-soft); font-size: var(--text-s); }
+    html[data-in="card"] section { margin-top: var(--space-3); }
+    html[data-in="card"] section > h2 { color: var(--ink-soft); font-size: var(--text-s); font-weight: 650; }
+    html[data-in="card"] .thing > .dot { align-self: flex-start; margin-top: 0.3em; }
+    html[data-in="card"] .thing-end { align-self: flex-start; }
     #hello { margin: var(--space-5) 0 var(--space-1); }
-    html[data-in="card"] #hello { margin-top: 0; }
     h1 { margin: 0 0 var(--space-3); }
     section { margin-top: var(--space-6); }
     h2 { margin: 0 0 var(--space-1); color: var(--ink); font-size: var(--text-item); font-weight: 650; }
@@ -30,10 +34,9 @@
     .thing { overflow-wrap: anywhere; }
     .thing-end { font-variant-numeric: normal; }
     .thing-words > :nth-child(2) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-    html[data-in="card"] .thing { min-height: 48px; }
-    html[data-in="card"] .thing-words > :first-child { font-size: var(--text-m); }
   </style>
   <body>
+    <h2 id="name">Today</h2>
     <p id="hello" class="lede">Hello</p>
     <h1 id="now" class="headline"></h1>
     <p id="line" class="lede"></p>
@@ -54,7 +57,10 @@
       const first = (text) => (text ?? "").replace(/[*`#]/g, "").trim().split("\n")[0].slice(0, 180);
 
       // Since 0.1.6 Evoker has one list of all that waits, and not only of questions.
+      const CARD = document.documentElement.dataset.in === "card";
       const LIST = typeof evoker.openNeeds === "function";
+      let redraw = () => undefined;
+      addEventListener("resize", () => CARD && redraw());
       function show({ messages, allWork, repositories, agents, needs }) {
         wrong();
         const all = allWork.nodes.filter(({ partOf }) => !partOf);
@@ -67,7 +73,7 @@
         const alone = open.length - asking - held;
         get("now").textContent = asks ? `${some(asks, "thing needs", "things need")} you.` : "Nothing needs you.";
         get("line").textContent = `${alone ? `${some(alone, "thing goes on by itself", "things go on by themselves")}.` : "Nothing goes on by itself now."} ${money(week)} this week.`;
-        if (LIST && asks) get("line").append(" ", el("button", { type: "button", className: "text-control", textContent: asks === 1 ? "See what it is" : "See what they are", onclick: () => evoker.openNeeds() }));
+        if (LIST && asks && !CARD) get("line").append(" ", el("button", { type: "button", className: "text-control", textContent: asks === 1 ? "See what it is" : "See what they are", onclick: () => evoker.openNeeds() }));
         const [answer, asked] = [messages.nodes[0], messages.nodes.find(({ by }) => by.startsWith("person:"))];
         get("talk").hidden = !answer;
         if (answer) {
@@ -77,12 +83,19 @@
             waits ? el("p", { className: "meta" }, el("span", { className: "dot live" }), " Answering…") : markdown(answer.text),
           ].filter(Boolean));
         }
-        get("rest").replaceChildren(...[
-          part("Going on", open.map(({ title, state, waitsFor, agent, startedAt, spentCents }) => row(mark({ state, waitsFor }), title,
+        const draw = (few) => get("rest").replaceChildren(...[
+          part("Going on", open.slice(0, few).map(({ title, state, waitsFor, agent, startedAt, spentCents }) => row(mark({ state, waitsFor }), title,
             [state === "ASKING" ? "Asks you: see the top of the screen" : waitsFor === "RELEASE" ? "Waits for your yes" : state === "WAITING" ? (startedAt ? "Waits to go on" : "Waits to begin") : agent?.name, startedAt && lasted(startedAt)].filter(Boolean).join(" · "), money(spentCents)))),
-          part("Since yesterday", done.slice(0, 8).map(({ title, state, answer, endedAt }) => row(mark({ state }), state === "DONE" ? title : `${title} (${state === "FAILED" ? "failed" : "stopped"})`, first(answer), clock(endedAt)))),
-          part("What you’ve made", repositories.nodes.slice(0, 6).map(({ name, about, createdAt }) => row(null, name, about, day(createdAt)))),
+          part("Since yesterday", done.slice(0, Math.min(few, 8)).map(({ title, state, answer, endedAt }) => row(mark({ state }), state === "DONE" ? title : `${title} (${state === "FAILED" ? "failed" : "stopped"})`, first(answer), clock(endedAt)))),
+          CARD ? null : part("What you’ve made", repositories.nodes.slice(0, 6).map(({ name, about, createdAt }) => row(null, name, about, day(createdAt)))),
+          CARD ? el("button", { type: "button", className: "text-control", textContent: "All of today", onclick: () => evoker.open("/") }) : null,
         ].filter(Boolean));
+        // On a card only as much as there is room for.
+        redraw = () => {
+          let few = CARD ? 4 : Infinity;
+          for (draw(few); CARD && few > 1 && document.body.scrollHeight > innerHeight; draw(--few));
+        };
+        redraw();
       }
 
       get("box").addEventListener("submit", async (event) => {
