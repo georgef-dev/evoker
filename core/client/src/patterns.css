@@ -149,6 +149,12 @@ ul.panel { padding: 0; list-style: none; }
 .thing.small .thing-end { font-variant-numeric: normal; }
 .thing.small .thing-words > * { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .thing-words > :empty { display: none !important; }
+/* The way something has to go, a piece for each step: done, being done, waiting for the person, or yet to come. */
+span.trail { display: flex; gap: 3px; max-width: 24rem; margin-block: 7px 3px; }
+span.trail > i { flex: 1; height: 5px; border-radius: 3px; background: var(--line-strong); opacity: 0.55; }
+span.trail > .done { background: var(--ink-soft); opacity: 1; }
+span.trail > .now { background: var(--live); opacity: 1; }
+span.trail > .need { background: var(--need); opacity: 1; }
 
 /* The one thing that needs the person, where it is what the screen is about. */
 .need-box.big { padding: 26px 28px 28px; border: 1.5px solid var(--need); border-radius: 20px; }

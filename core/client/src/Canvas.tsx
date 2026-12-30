@@ -4,7 +4,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact
 import { type Me, own } from "./api";
 import { ways } from "./align";
 import { Bar } from "./Bar";
-import { allCards, type CardKind, placed } from "./cards";
+import { allCards, type CardKind, current, placed } from "./cards";
 import { bottom, type Card, flow, freeSpot, inOrder, LEAST_ROWS, NARROW, ROW, settle, WIDE, within } from "./layout";
 import { Logo } from "./Logo";
 import { Measured, newId } from "./parts";
@@ -72,12 +72,14 @@ export function Canvas({ me, renew, there, page, home, at = "#/" }: {
   const columns = device === "phone" ? NARROW : WIDE;
   const id = home ? "home" : page!.id;
   const places = me.canvases[id] ?? {};
-  const kept = places[device];
-  const elsewhere = places[device === "phone" ? "wide" : "phone"];
+  const arranged = places[device];
+  const kept = isCards(arranged) ? current(me, all, arranged) : undefined;
+  const other = places[device === "phone" ? "wide" : "phone"];
+  const elsewhere = isCards(other) ? current(me, all, other) : undefined;
   const [drafts, setDrafts] = useState<Record<string, Card[]>>({});
-  const cards = (drafts[device] ?? (isCards(kept) ? kept : home ? home.start ?? [] : isCards(elsewhere) ? fitted(elsewhere, columns) : [])).filter(({ piece }) => find(piece));
+  const cards = (drafts[device] ?? kept ?? (home ? home.start ?? [] : elsewhere ? fitted(elsewhere, columns) : [])).filter(({ piece }) => find(piece));
   // What is of an add-on that is off keeps its place.
-  const away = (drafts[device] ?? (isCards(kept) ? kept : [])).filter(({ piece }) => !find(piece));
+  const away = (drafts[device] ?? kept ?? []).filter(({ piece }) => !find(piece));
   const editPages = useContext(EditPages);
   const [editing, setEditing] = useState(() => !!home?.start || (!!page && fresh.id === page.id));
   // How many rows what is in each card takes.
@@ -249,7 +251,7 @@ export function Canvas({ me, renew, there, page, home, at = "#/" }: {
               choose([...cards, { piece, ...freeSpot(cards, w, high, columns), w, h: high }]);
             }}>+ {title}</button>
           ))}
-          {home && isCards(kept) && !resetting && <button type="button" class="text-control" onClick={() => setResetting(true)}>Back to the original</button>}
+          {home && kept && !resetting && <button type="button" class="text-control" onClick={() => setResetting(true)}>Back to the original</button>}
         </div>
       )}
       {editing && resetting && (

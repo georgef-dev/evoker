@@ -71,14 +71,17 @@ pub struct Card {
     /// The person can put it on their screens as often as they like. Each then has an id of its own.
     #[serde(default)]
     pub many: bool,
-    /// Names of cards of an earlier version that this one stands for now.
+    /// Names of cards that this one stands for now: of an earlier version, or, like `notes/list`, of another add-on
+    /// (`evoker/work`: of the core) once that one is not there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub was: Vec<String>,
 }
 
 /// The cards of the core, and its page, that something of an add-on can stand in for. What needs the
 /// person's yes, Settings and the top of the screen are always the core's.
-pub const CARDS: [&str; 3] = ["chat", "work", "repositories"];
+pub const CARDS: [&str; 2] = ["chat", "repositories"];
+/// The core had this card once. What could stand in for it is a card of its own now.
+const CARD_ONCE: &str = "work";
 pub const HOME: &str = "home";
 
 /// A whole page, at its path under the add-on's own.
@@ -150,7 +153,7 @@ impl Manifest {
         if text.len() > MAX_MANIFEST {
             return refused("evoker.json is too long");
         }
-        let manifest: Manifest = serde_json::from_str(text)?;
+        let mut manifest: Manifest = serde_json::from_str(text)?;
         if !is_name(&manifest.name) {
             return refused("an add-on's name has only small letters and digits");
         }
@@ -163,6 +166,9 @@ impl Manifest {
         manifest.shapes()?;
         manifest.permissions()?;
         manifest.check_parts()?;
+        for card in &mut manifest.cards {
+            card.replaces.take_if(|place| place == CARD_ONCE);
+        }
         Ok(manifest)
     }
 
@@ -183,7 +189,10 @@ impl Manifest {
             check_file(&card.page)?;
         }
         for was in self.cards.iter().flat_map(|card| &card.was) {
-            if !is_word(was, |c| c.is_ascii_lowercase()) || !names.insert(was) {
+            let (from, name) = was.split_once('/').unwrap_or(("", was));
+            let known = from.is_empty() || (is_name(from) && from != self.name);
+            let good = is_word(name, |c| c.is_ascii_lowercase()) && !was.starts_with('/');
+            if !known || !good || !names.insert(was) {
                 return refused(format!(
                     "was: {was:?} cannot be the name of a card, or is there twice"
                 ));
@@ -209,7 +218,7 @@ impl Manifest {
         for (place, card) in cards.chain(pages) {
             let Some(place) = place else { continue };
             let known = if card {
-                CARDS.contains(&place.as_str())
+                CARDS.contains(&place.as_str()) || place == CARD_ONCE
             } else {
                 place == HOME
             };

@@ -6,13 +6,12 @@ import { LIST, wrong } from "./community.mjs";
 // What each of ours does, in this order.
 const OURS = {
   projects: "Give a project something to reach. A lead works out the steps, agents build them one by one, and you get told what came of it. Built by Evoker itself.",
-  today: "A calm first page: what waits for you, what goes on, and what was finished since yesterday. Also a card.",
+  today: "What was finished today and yesterday, as a card. Its page is a calm first page: what waits for you, what goes on, and what is done.",
   talk: "A chat with days and search, that shows work where you asked for it.",
   board: "All work in three lanes: now, next and finished.",
-  needs: "What waits for you, as a card: questions, changes to approve, and what your other add-ons say. Press one to settle it.",
   numbers: "One card with what matters now: who works, what waits for you, what was finished and what it cost.",
 };
-const PLACES = { chat: "the chat", work: "the list of work", repositories: "the list of what you’ve made", home: "the first page" };
+const PLACES = { chat: "the chat", repositories: "the list of what you’ve made", home: "the first page" };
 
 export const addOns = ({ safe, stop, listing, permissions }) => {
   const folder = join(import.meta.dirname, "../addons");

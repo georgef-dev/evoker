@@ -324,11 +324,23 @@ fn an_add_on_can_stand_in_for_a_screen_of_the_core() {
     let talk = manifest(r#","replaces":"chat""#, want).unwrap();
     assert_eq!(talk.instead_of("chat").as_deref(), Some("talk/chat"));
     assert_eq!(talk.instead_of("work"), None);
+    // One written when the core still had a list of work has a card of its own now.
+    let board = manifest(
+        r#","replaces":"work","was":["evoker/work","lists/all"]"#,
+        want,
+    )
+    .unwrap();
+    assert_eq!(board.instead_of("work"), None);
+    assert_eq!(board.cards[0].replaces, None);
     for (card, wants) in [
         (r#","replaces":"chat""#, ""),
         ("", want),
         (r#","replaces":"home""#, want),
         (r#","replaces":"settings""#, want),
+        (r#","was":["talk/old"]"#, ""),
+        (r#","was":["/old"]"#, ""),
+        (r#","was":["lists/a/b"]"#, ""),
+        (r#","was":["lists/all","lists/all"]"#, ""),
     ] {
         assert!(manifest(card, wants).is_err(), "{card} {wants}");
     }

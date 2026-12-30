@@ -4,15 +4,15 @@ import { FirstAgent } from "./AddAgent";
 import { type Me, useAsk } from "./api";
 import { Bar } from "./Bar";
 import { Canvas, Pencil } from "./Canvas";
-import { WorkDetail, WorkRow } from "./cards";
+import { tookOver, WorkDetail, WorkRow } from "./cards";
 import { Chat, EXAMPLES, Held, SEEN } from "./Chat";
 import { bottom, type Card, NARROW, ROW, settle, WIDE, within } from "./layout";
 import { Waits } from "./Needs";
-import { money, time } from "./parts";
+import { Few, money, time } from "./parts";
 import { useWaiting } from "./Questions";
 import { type Circle, pressing, Ring } from "./Ring";
 import { useWriting } from "./Say";
-import { WORK, type Work } from "./work";
+import { OPEN, WORK, type Work } from "./work";
 
 interface Going extends Circle {
   text: string; atWork: number; spentCents: number; pausedUntil: number | null; page: string | null; work: { id: string } | null;
@@ -24,14 +24,14 @@ const words = (one: Going) => (one.state === "NEEDS_YOU" ? "Needs you" : one.of 
 
 /** What was read last, so that a piece that is drawn anew does not begin empty. */
 const last: { going?: Going[] | null; work?: AllWork } = {};
-interface AllWork { allWork: { nodes: (Work & { endedAt: string | null })[] }; agents: { nodes: { id: string }[] } }
+interface AllWork { allWork: { nodes: Work[] }; agents: { nodes: { id: string }[] } }
 function useGoing() {
   const read = useAsk<{ going: Going[] | null }>(GOING)?.going;
   if (read !== undefined) last.going = read;
   return read ?? last.going;
 }
 function useAllWork() {
-  const read = useAsk<AllWork>(`{ allWork(first: 100) { nodes { ${WORK} endedAt } } agents(first: 1) { nodes { id } } }`);
+  const read = useAsk<AllWork>(`{ allWork(first: 100) { nodes { ${WORK} } } agents(first: 1) { nodes { id } } }`);
   if (read) last.work = read;
   return read ?? last.work;
 }
@@ -59,7 +59,21 @@ const pick = (all: Going[], id: string) => {
   point(both.at);
 };
 
-// The home is made of these four pieces. A person can put them where they like, on any of their screens.
+/** How far it is, a piece for each step. More than these are told in numbers alone. */
+const STEPS = 20;
+const Trail = ({ of: { done, of, state, atWork } }: { of: Going }) => (of && of > 1 && of <= STEPS
+  ? <span class="trail" aria-hidden="true">{Array.from({ length: of }, (_, at) => <i key={at} class={at < done! ? "done" : at > done! ? undefined : state === "NEEDS_YOU" ? "need" : atWork ? "now" : undefined} />)}</span> : null);
+
+/** All that ended, for as long as no add-on has a card for that. */
+function useEnded(me: Me) {
+  const work = useAllWork();
+  if (me.addOns.some((one) => tookOver(one, "evoker/work") ?? tookOver(one, "evoker/done"))) return [];
+  return work?.allWork.nodes.filter(({ state, partOf }) => !partOf && !OPEN.includes(state)) ?? [];
+}
+const Ended = ({ of }: { of: Work[] }) => (of.length
+  ? <details class="home-done"><summary>What was finished</summary><Few of={of} many={5} show={(one) => <WorkRow key={one.id} work={one} />} /></details> : null);
+
+// The home is made of these three pieces. A person can put them where they like, on any of their screens.
 
 export function RingPiece() {
   const going = useGoing();
@@ -69,11 +83,12 @@ export function RingPiece() {
   return <Ring things={all} big={all.reduce((sum, { atWork }) => sum + atWork, 0)} small="at work" at={at} look={point} pick={(id) => pick(all, id)} />;
 }
 
-export function ThingsPiece() {
+export function ThingsPiece({ me }: { me: Me }) {
   const going = useGoing();
   const { open } = useBoth();
   const [more, setMore] = useState(false);
-  if (!going?.length) return null;
+  const ended = useEnded(me);
+  if (!going?.length) return ended.length ? <div class="piece"><Ended of={ended} /></div> : null;
   const list = pressing(going);
   // What was opened from the ring is seen, wherever it stands.
   const few = list.length > AT_FIRST + 1 && !more ? list.filter(({ id }, index) => index < AT_FIRST || id === open) : list;
@@ -83,7 +98,7 @@ export function ThingsPiece() {
         {few.map((one) => {
           const inside = <>
             <span class={`dot ${{ NEEDS_YOU: "need", WORKING: "live", WAITING: "wait", DONE: "done" }[one.state]}`} />
-            <span class="thing-words"><span>{one.title}</span><span>{[one.pausedUntil ? `Paused until ${time(one.pausedUntil)}` : one.text, one.spentCents ? money(one.spentCents) : ""].filter(Boolean).join(" · ")}</span></span>
+            <span class="thing-words"><span>{one.title}</span><span>{[one.pausedUntil ? `Paused until ${time(one.pausedUntil)}` : one.text, one.spentCents ? money(one.spentCents) : ""].filter(Boolean).join(" · ")}</span><Trail of={one} /></span>
             <span class="thing-end">{words(one)}</span>
           </>;
           const kind = `thing is-${one.state.toLowerCase().replace("_", "-")}`;
@@ -101,6 +116,7 @@ export function ThingsPiece() {
         })}
       </ul>
       {few.length < list.length && <button type="button" class="text-control" onClick={() => setMore(true)}>All {list.length}</button>}
+      <Ended of={ended} />
     </div>
   );
 }
@@ -139,18 +155,6 @@ export function NowPiece({ me }: { me: Me }) {
       <Held me={me} waiting={!!going?.some(({ state }) => state === "WAITING")} />
       {blank && !nobody && <Examples />}
     </div>
-  );
-}
-
-export function DonePiece() {
-  const work = useAllWork();
-  const today = new Date().toDateString();
-  const done = work?.allWork.nodes.filter(({ state, partOf, endedAt }) => state === "DONE" && !partOf && endedAt && new Date(endedAt).toDateString() === today) ?? [];
-  if (!done.length) return null;
-  return (
-    <details class="home-done"><summary><span class="dot done" />{done.length === 100 ? "100 or more things" : count(done.length, "thing", "things")} done today</summary>
-      <ul class="rows" role="list">{done.map((one) => <WorkRow key={one.id} work={one} />)}</ul>
-    </details>
   );
 }
 
@@ -217,8 +221,7 @@ export function Home({ me, renew, there, at = "#/" }: { me: Me; renew: () => Pro
           <div class="home-ring" data-piece="ring"><RingPiece /></div>
           <div class="home-side">
             <div data-piece="now"><NowPiece me={me} /></div>
-            <div data-piece="things"><ThingsPiece /></div>
-            <div data-piece="done"><DonePiece /></div>
+            <div data-piece="things"><ThingsPiece me={me} /></div>
           </div>
         </div>
       )}</div>

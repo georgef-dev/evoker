@@ -2,7 +2,7 @@
 import type { AddOn, Me } from "./api";
 import { money } from "./parts";
 
-export const PLACES: Record<string, string> = { chat: "your chat", work: "your list of work", repositories: "your list of what you’ve made", home: "your home" };
+export const PLACES: Record<string, string> = { chat: "your chat", repositories: "your list of what you’ve made", home: "your home" };
 export const reached = ({ dayCents, spentDayCents }: AddOn) => dayCents !== null && spentDayCents >= dayCents;
 /** Something about it only the person can put right. */
 export const needsLook = (addOn: AddOn) => !!addOn.why || (addOn.on && (addOn.keys.some(({ given }) => !given) || (addOn.startsWork && reached(addOn))));

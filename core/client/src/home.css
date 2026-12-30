@@ -16,11 +16,8 @@ main.home:not(.editing) > .home-scroll { display: flex; flex: 1; flex-direction:
 .home-need > .text-control { margin-top: var(--space-1); }
 .piece .need-box > details > summary { padding-block: 0; }
 .piece .detail { padding: 0 0 var(--space-4) 25px; }
-.home-done > summary { color: var(--ink-soft); font-weight: 600; }
-.home-done > summary { display: flex; align-items: center; list-style: none; }
-.home-done > summary::-webkit-details-marker { display: none; }
+.home-done > summary { width: fit-content; color: var(--ink-soft); font-weight: 600; cursor: pointer; }
 .home-done > summary:hover { color: var(--ink); }
-.home-done .dot.done { width: 7px; height: 12px; margin: 0 17px 3px 1px; }
 
 .foot { flex: none; padding: var(--space-3) clamp(8px, 2.6vw, 40px) calc(var(--space-4) + env(safe-area-inset-bottom)); background: var(--page); }
 .foot .chat-box { align-items: center; min-height: 60px; padding: 7px 8px 7px var(--space-2); border: 1px solid var(--line); border-radius: 30px; background: var(--raised); }

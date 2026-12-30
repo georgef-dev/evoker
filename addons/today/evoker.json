@@ -1,15 +1,15 @@
 {
   "name": "today",
   "title": "Today",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "api": 0,
-  "cards": [{ "name": "today", "title": "Today", "page": "today.html", "size": [8, 28] }],
+  "cards": [{ "name": "today", "title": "Today", "page": "card.html", "size": [8, 20], "was": ["evoker/done"] }],
   "pages": [{ "path": "/", "title": "Today", "page": "today.html", "replaces": "home" }],
   "wants": [
     { "permission": "replace", "why": "To be the first thing you see" },
     { "permission": "chat.read", "why": "To show the last answer" },
     { "permission": "chat.speak", "why": "To send what you type" },
-    { "permission": "work.read", "why": "To show what goes on and what was finished" },
+    { "permission": "work.read", "why": "To show what was finished, and what goes on" },
     { "permission": "repositories.read", "why": "To show what you made lately" },
     { "permission": "agents.read", "why": "To show what your agents cost this week" }
   ]

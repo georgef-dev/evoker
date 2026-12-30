@@ -52,10 +52,14 @@ New fields there cannot need a value (`String`, not `String!`), as older things 
   must work narrow and low. A card is on a screen once,
   unless it has `"many": true`: see [a card that can be there many times](#a-card-that-can-be-there-many-times).
   `was` lists the names of cards of an earlier version that this one stands for now. Without it, those the person had
-  placed go from their screens when you rename or merge cards.
+  placed go from their screens when you rename or merge cards. It can also name a card of another add-on, like
+  `"lists/all"`, or one the core once had, like `"evoker/work"`: when that one is not there any more, or switched off,
+  yours takes its spot. Use it when your card does the same job.
+- **One card for one question.** Before you make a card, look at what is on the home already: what needs the person, what
+  goes on, the chat, what was made. Add to those with `setNeeds` and `setGoing` instead of showing the same again.
 - `pages`: whole pages. The one at `/` gets a link at the top of the screen. A page also gets every path
   below its own that no other page has: with a page at `/project`, `evoker.path` may be `/project/12`.
-- `replaces`: on a card, `"chat"`, `"work"` or `"repositories"`; on a page, `"home"`. It can then stand in
+- `replaces`: on a card, `"chat"` or `"repositories"`; on a page, `"home"`. It can then stand in
   for that screen of Evoker, once the person switches it on in Settings. It needs the permission
   `replace`. See [standing in for a screen](#standing-in-for-a-screen).
 - `thread`: on a page, the type of the things that have a chat beside it, such as `"Note"`. The path of the page
@@ -259,7 +263,7 @@ longer than one piece of work, such as projects or trips, put them there with `s
 - One circle for each thing the person has in mind, not for each piece of work. Few is better: the ring has room for
   about five, and Evoker takes those that matter most.
 - `text` is a short line below its name: what is done now, or what comes next.
-- `done` and `of` say how far it is, in things that are really done. Leave them out when nobody can tell. Never guess, and
+- `done` and `of` say how far it is, in things that are really done. Up to twenty show as steps on its line. Leave them out when nobody can tell. Never guess, and
   never give a percentage that somebody made up.
 - `about` names all things of yours that the work for it is about. From that work Evoker finds by itself how many agents
   are on it, what it cost, and whether it asks something. **You do not say that it is being worked on**, so it is never
@@ -326,7 +330,7 @@ A card or page with `replaces` takes the whole place of Evoker's own, for a pers
   over whatever page is open. Settings, agents and the top of the screen are always Evoker's.
 - It does all that the screen it stands in for does, or says where to go for it.
 
-`evoker try` shows it in its place. `addons/talk`, `addons/board` and `addons/today` are examples.
+`evoker try` shows it in its place. `addons/talk` and `addons/today` are examples.
 
 ## The look, and themes
 

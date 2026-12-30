@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Today</title>
+  <link rel="stylesheet" href="/add-on.css" />
+  <link rel="stylesheet" href="kit.css" />
+  <script src="/add-on.js"></script>
+  <script src="kit.js"></script>
+  <style>
+    h2 { margin: 0; }
+    h3 { margin: var(--space-3) 0 0; color: var(--ink-soft); font-size: var(--text-s); font-weight: 650; }
+    .thing { overflow-wrap: anywhere; }
+    .thing > .dot { align-self: flex-start; margin-top: 0.3em; }
+    .thing-end { align-self: flex-start; font-variant-numeric: normal; }
+  </style>
+  <body>
+    <h2>Today</h2>
+    <p id="wrong" class="wrong" hidden></p>
+    <p id="line" class="meta"></p>
+    <div id="lists"></div>
+    <script>
+      // What was finished, and nothing else: what goes on and what waits have pieces of their own on the home.
+      const dayOf = (at) => new Date(at).toDateString();
+      const row = ({ title, state, answer, endedAt }) => el("li", {}, el("div", { className: "thing" }, mark({ state }),
+        el("span", { className: "thing-words" }, el("span", { textContent: state === "DONE" ? title : `${title} (${state === "FAILED" ? "failed" : "stopped"})` }),
+          el("span", { textContent: (answer ?? "").replace(/[*`#]/g, "").trim().split("\n")[0].slice(0, 180) })),
+        el("span", { className: "thing-end", textContent: clock(endedAt) })));
+      let ended = [];
+      const draw = () => {
+        const [today, yesterday] = [0, 1].map((ago) => { const day = new Date(); day.setDate(day.getDate() - ago); return ended.filter((one) => dayOf(one.endedAt) === day.toDateString()); });
+        get("line").textContent = today.length ? `${some(today.length, "thing", "things")} finished` : "Nothing finished yet.";
+        // Only as much as there is room for.
+        const fits = (few) => {
+          const older = yesterday.slice(0, Math.max(0, few - today.length));
+          const all = today.length + yesterday.length;
+          get("lists").replaceChildren(...[
+            today.length ? el("ul", { className: "things" }, ...today.slice(0, few).map(row)) : null,
+            older.length ? el("h3", { textContent: "Yesterday" }) : null,
+            older.length ? el("ul", { className: "things" }, ...older.map(row)) : null,
+            Math.min(few, today.length) + older.length < all ? el("button", { type: "button", className: "text-control", textContent: `All ${all}`, on: { click: () => evoker.open("/") } }) : null,
+          ].filter(Boolean));
+          return document.body.scrollHeight <= innerHeight;
+        };
+        for (let few = Math.min(12, today.length + yesterday.length); !fits(few) && few > 1; few--);
+      };
+      evoker.live("{ allWork(first: 100) { nodes { id title state answer endedAt partOf { id } } } }", {}, ({ allWork }) => {
+        wrong();
+        ended = allWork.nodes.filter(({ partOf, endedAt }) => !partOf && endedAt).sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
+        draw();
+      }, wrong);
+      addEventListener("resize", draw);
+      // A new day begins also when nothing happens.
+      setInterval(draw, 60000);
+    </script>
+  </body>
+</html>

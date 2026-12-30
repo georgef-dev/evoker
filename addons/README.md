@@ -6,10 +6,9 @@ One folder each, with an `evoker.json` at its top. An add-on uses nothing of `co
 | Folder | What it is |
 | --- | --- |
 | `talk` | A chat with days, search, and work where it was asked for. Can stand in for the chat |
-| `board` | Work in lanes: now, next, finished. Can stand in for the list of work |
-| `today` | What waits, what goes on, what was finished: a calm first page that can stand in for the home, or a card |
+| `board` | All work in lanes: now, next, finished |
+| `today` | A card with what was finished, and a calm first page that can stand in for the home |
 | `numbers` | A card with what matters now, in numbers: who works, what waits for you, what was finished and spent |
-| `needs` | A card with what waits for you, from Evoker's own list |
 | `projects` | Projects with objectives: each has a lead that stays and works out the features, agents build and check them, within your limits. All of them know what you decided. Built by Evoker itself |
 
 `community.json` lists the add-ons of others, as [the website](https://evoker.run/add-ons.html) shows them.
