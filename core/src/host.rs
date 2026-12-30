@@ -34,6 +34,8 @@ pub struct Host {
     pub pretend_web: Option<String>,
     /// The add-ons whose programs were woken and have not ended.
     awake: Mutex<HashSet<String>>,
+    /// The formal models agents had checked, until they know what came out.
+    pub sought: crate::checking::Sought,
     /// One run at a time for each add-on.
     turns: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// Nothing begins, and what runs ends, while a person goes back to a backup.
@@ -83,6 +85,7 @@ impl Host {
             trying,
             pretend_web: None,
             awake: Mutex::default(),
+            sought: Mutex::default(),
             turns: Mutex::default(),
             resting: AtomicBool::new(false),
             running: AtomicUsize::new(0),

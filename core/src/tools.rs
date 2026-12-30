@@ -141,7 +141,7 @@ fn list() -> Value {
         ),
         tool(
             "check_model",
-            "Has Evoker check a formal model in your folder `tla`, and notes the proof if it holds. A setup it has seen hold is not searched again, so it costs nothing to ask. Others wait while it searches, so do not use it for rows of throwaway models. See `guide` with about: model.",
+            "Has Evoker check a formal model in your folder `tla`, and notes the proof if it holds. A setup it has seen hold is not searched again, so it costs nothing to ask. If it takes long you get to go on, and are told later what came out. The searches of all agents share a few places, so do not use it for rows of throwaway models. See `guide` with about: model.",
             json!({ "name": text("Its name: tla/Name.tla, tla/Name.cfg and tla/Name.broken.cfg. Its other setups, tla/Name.<setup>.cfg, are checked with it"),
                 "shows": text("The rule it shows, in one plain sentence") }),
             &["name", "shows"]
@@ -327,9 +327,23 @@ pub fn answer(desk: &Desk, mut stream: UnixStream) {
     let answer = take(&mut stream)
         .and_then(|call| {
             // Between its steps is when an agent can take in something new.
-            let hears = |desk: &Desk| match desk.work {
-                Some(work) => desk.host.api.store().hears(work),
-                None => Ok(None),
+            let hears = |desk: &Desk| -> Result<Option<String>> {
+                match desk.work {
+                    Some(work) => {
+                        let mut all: Vec<String> = crate::checking::news(&desk.host, work)
+                            .into_iter()
+                            .map(|(holds, said)| match holds {
+                                true => said,
+                                false => {
+                                    format!("A formal model you had checked does not hold:\n{said}")
+                                }
+                            })
+                            .collect();
+                        all.extend(desk.host.api.store().hears(work)?);
+                        Ok((!all.is_empty()).then(|| all.join("\n\n")))
+                    }
+                    None => Ok(None),
+                }
             };
             if call.tool == HEARS {
                 return Ok(hears(desk)?.unwrap_or_default());
@@ -603,45 +617,7 @@ impl Desk {
                 let shows = needed("shows")?;
                 let model: crate::models::Model = serde_json::from_slice(&file()?)?;
                 // The person sees every check, also those that fail.
-                let one = self.host.api.store().check_made(work, &model, shows)?;
-                let came = crate::checking::check(&self.host, &one, &model)?;
-                match came.outcome {
-                    crate::models::Outcome::Holds { states } => {
-                        let setups = match model.setups.len() {
-                            0 => String::new(),
-                            more => {
-                                let names: Vec<_> =
-                                    model.setups.iter().map(|(name, _)| name.as_str()).collect();
-                                format!(
-                                    " of its {} setups (its main one, {})",
-                                    more + 1,
-                                    names.join(", ")
-                                )
-                            }
-                        };
-                        let found = format!(
-                            "The model {} holds in each of {states} states{setups}, and fails with its protection left out.",
-                            model.name
-                        );
-                        self.host
-                            .api
-                            .store()
-                            .prove(work, shows, "MODEL", Some(true), &found)?;
-                        let mut said = format!("{found} Noted as proof.");
-                        if came.before {
-                            said += " Evoker had checked these very files before, so nothing was searched again.";
-                        }
-                        if came.seconds > crate::models::LONG {
-                            said += &format!(
-                                " The search took {} seconds, which is long. Unless the rule needs this size, make it \
-                                 smaller, as `guide` with about: model says. If it does need it, say why in a comment.",
-                                came.seconds
-                            );
-                        }
-                        Ok(said)
-                    }
-                    crate::models::Outcome::Fails(why) => refused(why),
-                }
+                crate::checking::seek(&self.host, work, model, shows, crate::checking::PATIENCE)
             }
             "guide" if text("about") == Some("model") => Ok(MODELS.into()),
             "guide" if text("about") == Some("app") => Ok(APPS.into()),

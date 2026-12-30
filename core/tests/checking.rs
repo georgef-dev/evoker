@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
+use std::time::Duration;
 
 use evoker::api::Api;
 use evoker::caller::Caller;
@@ -181,4 +182,77 @@ async fn models_in_place_are_checked_once_and_again_when_they_change() {
     let there = seen(&host).await;
     assert_eq!(there[0]["state"], "FAILS");
     assert!(there[0]["found"].as_str().unwrap().contains("NotFull"));
+    // It is in place already, so the person is told.
+    let said = host.api.ask(ME, "{ messages { nodes { text } } }").await;
+    let said = serde_json::to_value(said).unwrap().to_string();
+    assert!(
+        said.contains("in which a rule breaks: “Never too full”"),
+        "{said}"
+    );
+}
+
+#[tokio::test]
+async fn an_agent_does_not_wait_for_a_search_and_a_person_can_put_them_off() {
+    use evoker::checking::{LATER, is_open, news, seek};
+    let data = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&data.path().join("evoker.db")).unwrap();
+    store.invite("ann").unwrap();
+    store.add_agent(&ME, "maker", 1, "opus", None, 4).unwrap();
+    let id = store.add_repository(&ME, "core", "club", "x").unwrap();
+    evoker::git::ensure(data.path(), id).unwrap();
+    let api = Arc::new(Api::new(store, &[]).unwrap());
+    let host = Arc::new(Host::new(api.clone(), data.path(), None).unwrap());
+    let agent = Some("maker");
+    let work = api
+        .store()
+        .delegate(None, "Doors", "Do it", true, Some(id), agent, None, None)
+        .unwrap();
+    let until_there = || {
+        for _ in 0..600 {
+            if !is_open(&host, work) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        panic!("the search never ended");
+    };
+
+    // It goes on at once, asks again without a second search, and is told once what came out.
+    let ask = |model| seek(&host, work, model, "Never too full", Duration::ZERO);
+    assert!(ask(door(6)).unwrap().contains("go on with your work now"));
+    assert!(ask(door(6)).unwrap().contains("go on with your work now"));
+    assert!(is_open(&host, work));
+    assert!(news(&host, work).is_empty());
+    until_there();
+    let came = news(&host, work);
+    assert_eq!(came.len(), 1);
+    assert!(
+        came[0].0 && came[0].1.contains("Noted as proof"),
+        "{came:?}"
+    );
+    assert!(news(&host, work).is_empty());
+    let kinds = ["MODEL".to_owned()];
+    assert!(api.store().lacks(work, &kinds).unwrap().is_empty());
+
+    // One that breaks is told as such.
+    let mut wrong = door(6);
+    wrong.name = "Other".into();
+    wrong.module = wrong.module.replace("Door", "Other");
+    std::mem::swap(&mut wrong.config, &mut wrong.broken);
+    ask(wrong).unwrap();
+    until_there();
+    assert!(!news(&host, work)[0].0);
+
+    // Put off, nothing is searched, neither for an agent nor what is in place.
+    api.store().set(&ME, LATER, "yes").unwrap();
+    assert!(ask(door(7)).unwrap().contains("put formal checks off"));
+    assert!(!is_open(&host, work));
+    put(&host, id, &door(8));
+    let mut known = HashMap::new();
+    evoker::checking::look(&host, &mut known).unwrap();
+    assert_eq!(seen(&host).await[0]["state"], "WAITING");
+    // And it is made up for.
+    api.store().forget(&ME, LATER).unwrap();
+    evoker::checking::look(&host, &mut known).unwrap();
+    assert_eq!(seen(&host).await[0]["state"], "HOLDS");
 }

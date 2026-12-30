@@ -14,6 +14,13 @@ All three must be so:
 
 Not for screens, words, a simple app, or what one test shows. When the person asks for one, make it.
 
+**Models go beside the building, not before it.** Do not plan them as a stage or an objective of their own that the rest waits
+for, unless the person asked for that. Whoever builds the part with the rule makes its model, in the same work. One or two
+in a project are usual, and most have none.
+
+The person can put formal checks off. `check_model` then says so: write no models, build and test as usual, and say with
+`prove` that the rule was not checked. What is in `tla` stays there and is checked later.
+
 ## How to go about it
 
 1. Say the rule in one sentence, and what must never happen.
@@ -27,6 +34,8 @@ Not for screens, words, a simple app, or what one test shows. When the person as
 3. Call the tool `check_model` with the name and the rule in plain words. Evoker runs the search itself. If
    the rules hold, and fail with the protection left out, it notes the proof. Otherwise you get what it
    found: the steps that lead to the mistake.
+   **Do not wait for a search.** If it is not over after some seconds you get to go on, and are told what came out
+   as soon as it is there. Build meanwhile, and finish your work also when it still runs.
 4. Build what the model says. When the code and the model part ways, the proof is worth nothing: name the
    places in the code, and test the unlucky order there as well.
 
@@ -82,7 +91,7 @@ times longer: a good model has some thousands of states and is checked in second
 - Rather two small models for two rules than one large for both. Another case of the same rule is another setup, not a copy.
 - Small also means that less is looked at. Say with `prove` what sizes were checked, and what was left out.
 
-- Do not send in a row of throwaway models to see what happens. Evoker checks one at a time, so each holds up everybody
+- Do not send in a row of throwaway models to see what happens. All agents share a few places, so each holds up everybody
   else's. Think first about which protection matters most, and leave that one out in `Door.broken.cfg`. Try others only
   if the answer would change what you build, a few at most, one after the other, with the smallest constants.
 

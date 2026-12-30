@@ -82,7 +82,7 @@ function App() {
 function Screen({ me, renew, there, at }: { me: Me; renew: () => Promise<void>; there: boolean; at: string }) {
   if (at === "#/settings" || at.startsWith("#/settings/")) return <Settings me={me} renew={renew} at={at} />;
   if (at === "#/agents") return <Agents me={me} renew={renew} at={at} />;
-  if (at === "#/checks") return <ModelsPage me={me} at={at} />;
+  if (at === "#/checks") return <ModelsPage me={me} at={at} renew={renew} />;
   if (readApp(at)) return <AppPage key={at} me={me} at={at} />;
   const [, name, path] = at.match(/^#\/add-on\/([^/]+)(\/.*)?$/) ?? [];
   if (name) {

@@ -2,7 +2,7 @@
 
 use rusqlite::{OptionalExtension, params};
 
-use super::{NOW, Store, person, record};
+use super::{NOW, Store, person, record, work};
 use crate::caller::Caller;
 use crate::error::{Error, Result};
 use crate::models::{Model, Outcome};
@@ -28,6 +28,11 @@ pub struct HeldBefore {
 }
 
 impl Store {
+    /// Whether the person has put the checks off.
+    pub fn models_later(&self) -> Result<bool> {
+        Ok(self.setting(crate::checking::LATER)?.is_some())
+    }
+
     /// What was being checked when Evoker ended, and what could not be, waits again.
     pub fn check_again_later(&mut self) -> Result<()> {
         self.write(|tx| {
@@ -211,6 +216,26 @@ impl Store {
                 ),
                 params![state, states, seconds as i64, found, at, one.id, one.hash],
             )?;
+            // Work does not wait for a search, so this may come out after it went in.
+            if let (Some(repository), "FAILS") = (one.repository, state)
+                && !one.place.starts_with("work:")
+            {
+                let (rule, place): (Option<String>, String) = tx.query_row(
+                    "SELECT f.rule, r.name FROM formal_models f JOIN repositories r ON r.id = ?2 WHERE f.id = ?1",
+                    params![one.id, repository],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?;
+                let rule = rule.map_or_else(String::new, |rule| format!(": “{}”", rule.trim_end_matches('.')));
+                work::message(
+                    tx,
+                    "evoker",
+                    &format!(
+                        "A formal check of **{place}** found an order of things in which a rule breaks{rule}. It is `{}`, \
+                         under Settings, Formal checks. Say so here if I should have it looked at.",
+                        one.name
+                    ),
+                )?;
+            }
             record(
                 tx,
                 &Caller::Agent(None),

@@ -2,7 +2,7 @@
 // they stand, and leads to a page with all.
 import { changed, type Me, own, useAsk } from "./api";
 import { Bar } from "./Bar";
-import { Group } from "./fields";
+import { Group, Row, useKeep } from "./fields";
 import { Do, when } from "./parts";
 import { Back } from "./trail";
 
@@ -35,7 +35,8 @@ export function inShort(models: Model[]): [State, string] {
   return [fails ? "FAILS" : unable ? "UNABLE" : open ? "CHECKING" : "HOLDS", said.filter(Boolean).join(" · ") || "None yet"];
 }
 
-export function ModelsPage({ me, at }: { me: Me; at: string }) {
+export function ModelsPage({ me, at, renew }: { me: Me; at: string; renew: () => Promise<void> }) {
+  const [said, keep] = useKeep();
   const models = useModels();
   const places = new Map<string, Model[]>();
   const sorted = [...(models ?? [])].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
@@ -50,9 +51,19 @@ export function ModelsPage({ me, at }: { me: Me; at: string }) {
       <Back me={me} to="#/settings" />
       <div class="title"><h1>Formal checks</h1></div>
       <p class="lede checks-lede">A formal model describes one rule. Evoker goes through every order in which things can happen, and looks for one that breaks it. It checks by itself when a model changes, and never the same one twice.</p>
+      <Group>
+        <Row title="Check rules" about={me.modelsLater ? "Agents build without them. Nothing is lost: what is in place is checked when you choose “While building” again." : "Checks run beside the work, and agents don’t wait for them."} tall>
+          <fieldset class="choice checks-when"><legend class="sr-only">When rules are checked</legend>
+            {([[false, "While building"], [true, "Later"]] as const).map(([later, words]) => (
+              <label key={words}><input type="radio" name="checks" checked={me.modelsLater === later} onChange={() => void keep(own({ do: "checkModelsLater", later }).then(renew))} /><span>{words}</span></label>
+            ))}
+          </fieldset>
+        </Row>
+        <p class="said-line">{said}</p>
+      </Group>
       {[...places].map(([place, all]) => (
         <Group key={place} title={place} about={place === "Evoker itself" ? "How Evoker’s own core was designed." : undefined}>
-          {all.map((model) => <One key={model.id} model={model} />)}
+          {all.map((model) => <One key={model.id} model={model} later={me.modelsLater} />)}
         </Group>
       ))}
       {models && !models.some(({ repository, work }) => repository || work) && (
@@ -63,9 +74,9 @@ export function ModelsPage({ me, at }: { me: Me; at: string }) {
   );
 }
 
-function One({ model: { id, name, rule, inPlace, state, states, seconds, found, checkedAt, work } }: { model: Model }) {
+function One({ model: { id, name, rule, inPlace, state, states, seconds, found, checkedAt, work }, later }: { model: Model; later: boolean }) {
   const said = [
-    words[state], state === "HOLDS" && states !== null && `${states.toLocaleString("en-US")} ${states === 1 ? "situation" : "situations"} looked at`,
+    later && state === "WAITING" ? "Checked later, as you chose" : words[state], state === "HOLDS" && states !== null && `${states.toLocaleString("en-US")} ${states === 1 ? "situation" : "situations"} looked at`,
     state === "HOLDS" && seconds !== null && seconds > 60 && `took ${time(seconds)}`,
     checkedAt && !["CHECKING", "WAITING"].includes(state) && ago(checkedAt),
   ].filter(Boolean).join(" · ");
@@ -80,7 +91,7 @@ function One({ model: { id, name, rule, inPlace, state, states, seconds, found, 
         {state === "FAILS" && <p>{inPlace ? "What Evoker found is below. Ask in the chat to have it looked at." : "What Evoker found is below. The agent that makes it has read this too."}</p>}
         {found && <pre class="found" tabIndex={0}>{found}</pre>}
         <p class="meta">{[`tla/${name}.tla`, work && `Made in work ${work.id}: ${work.title}`, seconds !== null && `Took ${time(seconds)}`].filter(Boolean).join(" · ")}</p>
-        {inPlace && !["CHECKING", "WAITING"].includes(state) && <Do what={() => own({ do: "checkModel", id: Number(id) }).then(changed)}>Check again</Do>}
+        {inPlace && !later && !["CHECKING", "WAITING"].includes(state) && <Do what={() => own({ do: "checkModel", id: Number(id) }).then(changed)}>Check again</Do>}
       </div>
     </details>
   );

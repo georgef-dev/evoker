@@ -280,6 +280,10 @@ enum Own {
     LookAgain {
         repository: i64,
     },
+    /// Puts formal checks off while things are built, or has them run again.
+    CheckModelsLater {
+        later: bool,
+    },
     /// Has a formal model checked anew.
     CheckModel {
         id: i64,
@@ -564,6 +568,8 @@ async fn own(State(server): State<Server>, headers: HeaderMap, Json(own): Json<O
                 true => store.send_back_by(&by, work, &text),
                 false => store.tell_work(&by, work, &format!("The person: {text}")),
             }),
+        Own::CheckModelsLater { later: true } => store.set(&by, crate::checking::LATER, "yes"),
+        Own::CheckModelsLater { later: false } => store.forget(&by, crate::checking::LATER),
         Own::CheckModel { id } => store.check_model_again(&by, id),
         Own::StopWork { id } => store.stop_work(&by, id),
         Own::AddConnector {
@@ -962,6 +968,7 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "version": version(),
             "newer": crate::update::waiting(&store)?,
             "updates": crate::update::place().is_some(),
+            "modelsLater": store.models_later()?,
             "screens": screens,
             "pages": own_pages,
             "canvases": canvases,

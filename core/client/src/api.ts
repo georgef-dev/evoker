@@ -104,6 +104,8 @@ export interface Me {
   spent: { day: number; week: number };
   devices: { id: string; name: string | null; seenAt: number | null; here: boolean; kinds: string[] | null }[];
   /** What of an add-on stands in for screens of the core. */
+  /** Whether formal checks are put off. */
+  modelsLater: boolean;
   screens: Record<string, string>;
   /** How the person can sign in, beside a link. */
   ways: { person: number; password: boolean; passkeys: { id: string; title: string; origin: string; madeAt: number }[] } | null;

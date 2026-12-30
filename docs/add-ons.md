@@ -352,47 +352,63 @@ Also there: `input`, `select`, `textarea`, `.fields` around labelled fields, `.m
 ## Designing a page
 
 **An add-on looks like a part of Evoker, unless the person asked for something else.** What they say about the
-look goes first. Otherwise follow this section. Evoker's own pages, Agents and Settings, are made of the same
-pieces from the same `/add-on.css`: `evoker try` shows them too, so open yours beside them and compare.
+look goes first. Otherwise follow this section.
 
-First decide what the person comes to the page for, and in which order:
+**A page is words, large numbers and one picture, right on the page. It is not a stack of boxes.** Put side by side, that is:
 
-1. What waits for them, if anything. When it is what the page is about, it is the largest thing on it.
-2. What goes on now, and how far it is.
-3. What came out: the result itself, or a link to it.
-4. Everything else, folded away or on a page of its own.
+| Evoker's look | Not Evoker's look |
+| --- | --- |
+| One large sentence that says how things stand | A title, and a row of boxes with a number in each |
+| One picture as wide as the page: a ring, bars, a trail, a chart | A small bar inside each row of a box |
+| Lists right on the page, told apart by space or a thin line | Each list in a frame with round corners |
+| Two or three sizes of text that are far apart | Everything in the same small size, only bolder here and there |
+| Notes on how it was counted folded away at the end | A line of explanation below every heading |
 
-A page that only lists names is too little. Show what you know of each thing: how it stands, how far it is, when
-something last happened, what it cost. A page that shows all of it at once is too much. Show the short form, and
-the long text when it is opened. Say each thing once.
+**A box is only for three things:** what waits for the person (`.need-box`), a form or settings (`.panel`), and a card
+the person can move about. If your page has more than one kind of box, or a box around a list, it is the old look.
 
-**Say it in one sentence, show it in one picture, then list it.** Evoker's home does that: "One thing needs you.", the
-ring, and a line for each circle. A first page of yours can do the same with its own things: a `.headline` that is a
-whole short sentence about now, one thing to look at, and the list. The rest of the page stays calm: large words and
-empty room do more than boxes. One bright colour is for what is alive, and amber only for what needs the person.
+Decide in this order, before you write any of it:
+
+1. **The sentence.** What does the person want to know when they open it? Say that, with the real name or number in
+   it: "Reviews took the most time.", "Two trips need a date.", "27 loose ends."
+2. **The picture.** What is the one thing to look at? Things that go on: the ring. Parts of a whole, or things compared:
+   `.shares`. Steps: a trail. Days: a chart. It takes the full width, and the rest is quieter than it.
+3. **The list** of what the picture shows. Often the picture is the list: each bar opens what is in it.
+4. **The rest,** folded away with `.lines` or on a page of its own: old things, how it was counted, what is not known.
+
+What waits for the person goes above all of it. Say each thing once: a number that is in the picture is not also in a
+row of totals. One bright colour is for what is alive, and amber only for what needs the person now.
+
+### When you are asked to bring a page to the newest look
+
+That is a new page, not new class names. Leave the old page aside, write down what a person can see and do on it, and
+decide the four things above anew. Then see that all they could do is still there. Look at pictures of the old and the new
+one beside each other from far away: if the same boxes stand in the same order, you have not begun yet.
 
 ### The pieces
 
 | For | Use |
 | --- | --- |
-| The top of a page | `.title` with the `h1`, and at most one or two buttons on its right |
-| The page of one thing | `button.back` above the title, with `evoker.from ?? "Projects"` as its text and `evoker.back("/")` as what it does |
-| A part of a page | `section.group`: an `h2`, at most one sentence in `p.meta`, then a `.panel` |
-| A list of things | `.panel` with one `.item` for each: `.item-words` (its name, below it `.meta`), and `.item-end` for a word or a control. No loose lines on the bare page |
-| Something that opens a page | `button.item`. It gets an arrow by itself |
-| What goes on, right on the page | `ul.things` with an `a.thing`, `button.thing` or `div.thing` in each `li`: a `.dot`, `.thing-words` with a name and a line below it, and `.thing-end` for how far it is. With `is-needs-you` that end is amber. For the few things a page is about. Longer lists and settings go in a `.panel` |
-| What a page says first | `h1.headline`: one short sentence about how things stand. Only on a page that is about now, and in place of `.title` |
-| How far several things are | `<evoker-ring>`, always with the same in words beside it. `.with-ring` puts a ring and a list side by side |
-| Something that unfolds | `<details><summary class="item">`, then `.item-more` |
-| One thing with much to it | `.panel` with `.panel-head` (its `h2`, a `.meta` with how it stands, a `.badge`), then items, then `.panel-foot`: small facts on the left, actions on the right |
-| Figures and facts | `dl.facts` in a panel, each a `div` with `dt` and `dd`. Not a line of text for each |
-| How far something is | `.meter-bar` with a `span` as wide as it is far. Add `low` when a limit is near. Always with the numbers in words |
+| What a page says first | `h1.headline`: one short whole sentence. A page that is only for settings or for one thing has `.title` with an `h1` instead, and at most two buttons on its right |
+| A sentence that explains it | `p.lede` right below. At most one |
+| To choose what is shown | `.filters`: one row of `select` and `fieldset.choice`, below the headline |
+| One to three numbers that matter most | `dl.numbers`, each a `div` with `dt` and `dd`. They are large and have no box. Leave them out when the picture says it |
+| Parts of a whole, or things compared | `ul.shares`. In each `li` a `.share` with three things: the name, a `span.meter-bar` with a `span` as wide as its share, and the amount. As a `button`, `a`, or `summary` in `details`, it opens what is in it |
+| How far several things are that go on | `<evoker-ring>`, always with the same in words beside it. `.with-ring` puts a ring and a list side by side |
+| What goes on, and other lists of things | `ul.things` with an `a.thing`, `button.thing` or `div.thing` in each `li`: a `.dot`, `.thing-words` with a name and a line below it, and `.thing-end` for how far it is. With `is-needs-you` that end is amber. `.thing.small` for a long list |
+| Lines that open something, or are folded away | `.lines` with `button.item`, or `details` with `summary.item` and then `.item-more` |
+| A part of a page | `section.group` with an `h2` |
+| The page of one thing | `button.back` on top, with `evoker.from ?? "Projects"` as its text and `evoker.back("/")` as what it does |
 | How something stands | `.dot` and a word: `.dot.live` for what runs now, `.dot.need` for what waits for the person, `.dot.done` (a tick) for what is done, `.dot.wait` (an open ring) for what has yet to begin or go on, a plain one for the rest. Never a mark alone. If something is stopped until the person answers, say that, not that it is being worked on |
 | What waits for the person | `.need-box`, at the top: what it is, and the button that settles it. `.need-box.big` when it is what the page is about: a `.meta` that says what kind of thing it is, an `h2`, and the buttons |
-| Nothing there yet | `.panel` with `.empty`: a `.lede` that says what this is for, and the button that begins |
+| Nothing there yet | The headline says it, a `p.lede` what will be here, and a `.button` begins. No box |
 | What agents and people wrote | `<evoker-markdown>` |
 | How work stands | `<evoker-work>` |
 | An amount of dollars | `<evoker-amount>` |
+
+**Settings and forms** are the one place for `.panel`: a `section.group` with an `h2` and one `.panel`, in it an `.item` for
+each thing, with `.item-words` (its name, and one sentence in `.meta` about what it does) and `.item-end` for the control.
+`.panel-foot` has the buttons of a form. When a control needs the width, use `.item.tall`: it then goes below.
 
 | To choose or change | Use |
 | --- | --- |
@@ -401,9 +417,6 @@ empty room do more than boxes. One bright colour is for what is alive, and amber
 | One of many | `select` |
 | A small number | `.stepper`: a button −, an `output`, a button + |
 | Anything else | `input` or `textarea`, with a `label` |
-
-Each goes in an `.item`, with its name and one sentence about what it does on the left. When it needs the width,
-use `.item.tall`: the control then goes below.
 
 ### Parts of Evoker's own screens
 
@@ -433,14 +446,14 @@ ring.addEventListener("pick", ({ detail }) => evoker.open(`/trip/${detail}`));
 
 - The ring is as wide as the room it gets. From 460 pixels the names stand on it. Below that there are at most four
   circles without names, so the list beside it has to have them all.
-- A ring is for things that go on. For one thing, or for figures that do not have an end, use `.meter-bar` or `dl.facts`.
+- A ring is for things that go on. For how a whole is divided, or for amounts without an end, use `.shares` or a chart.
 - Keep the element when you draw your page again, so that it moves on from where it was.
 - An Evoker before 0.1.7 does not have the parts. `customElements.get("evoker-ring")` says whether they are there.
 
 ### How they behave
 
 - **Settings are kept as soon as they are changed**, with a short "Saved" (`.kept`). No save button.
-- **Making something new** opens a `.group` at the top of the list, in place, with an item for each field. Ask only
+- **Making something new** opens a `.group` with a `.panel` at the top of the list, in place, with an item for each field. Ask only
   what cannot be guessed, and fill in the rest. Its `.panel-foot` has Cancel, and then the one that makes it.
 - **`.button.solid` is for the one thing that finishes what the person is doing.** At most one is on the screen. The
   others are `.button`, and small ones in a `.panel-foot` are `.text-control`.
@@ -454,18 +467,20 @@ ring.addEventListener("pick", ({ detail }) => evoker.open(`/trip/${detail}`));
 
 - A page is as wide as Evoker's own by itself. `<body class="wide">` is for what goes side by side, like lanes
   or a table with many columns.
-- Between groups there is `--space-6`, between panels `--space-4`, inside them `--space-4`. The pieces do this. Your
-  own style sheet should be short: when you find yourself writing buttons, boxes and lists, look for the piece.
+- Between groups there is `--space-6`. The pieces do this. Your own style sheet should be short, and mostly about the
+  one picture: when you find yourself writing buttons, boxes and lists, look for the piece.
 - One `h1` on a page. No headings in capitals, no icons for decoration, no shadows, no gradients.
 - What moves means something: light that runs says that agents work. Nothing else moves by itself, and nothing at all when
   the person asked their device for less motion.
+- Few words. A page shows at most one sentence of explanation before the picture. What a number leaves out, or how it was
+  counted, goes in one folded line at the end.
 - Plain short words. Name things as the person does. Small facts go on one line with " · " between them.
 - **A card is not a small page.** It has an `h2` with its name, the few things that matter now, and opens the page
   for the rest. The person can put it on their home, beside the ring,
   and on every other page they arrange.
   It lies right on the page like the pieces of the home itself, so give it no box, no background and no large headline.
   Its list is `<ul class="things">` with a `.thing` for each line: a `.dot`, the `.thing-words`, and what it comes to in
-  `.thing-end`. An empty card says so in one short `.meta`.
+  `.thing-end`. A `.shares` works there too. An empty card says so in one short `.meta`.
 - **A card is as high as what is in it**, up to the size the person gave it. `innerHeight` is all the room there is, so show
   only as much as fits, with a button to your page for the rest. What fills the room, such as a chart, makes its body
   `height: 100vh`.
@@ -494,6 +509,9 @@ An Evoker before 0.1.7 refuses an add-on with `many` or `was`.
 
 ### One page, whole
 
+This one shows what trips cost. Put it in a folder with an `evoker.json`, start `evoker try` there, and take its picture before
+you begin: it is what yours has to stand beside.
+
 ```html
 <!doctype html>
 <html lang="en">
@@ -502,77 +520,73 @@ An Evoker before 0.1.7 refuses an add-on with `many` or `was`.
   <title>Trips</title>
   <link rel="stylesheet" href="/add-on.css" />
   <script src="/add-on.js"></script>
-  <script src="/add-on-parts.js"></script>
-  <div class="title"><h1>Trips</h1><button type="button" class="button">Plan a trip</button></div>
+  <h1 class="headline">Trains cost the most.</h1>
+  <div class="filters">
+    <select aria-label="Which trips"><option>All trips</option><option>Porto</option><option>Lisbon</option></select>
+    <fieldset class="choice">
+      <legend class="sr-only">Period</legend>
+      <label><input type="radio" name="period" /><span>This month</span></label>
+      <label><input type="radio" name="period" checked /><span>This year</span></label>
+    </fieldset>
+  </div>
+  <dl class="numbers">
+    <div><dt>spent on 4 trips</dt><dd>$1,480</dd></div>
+    <div><dt>still to pay</dt><dd>$210</dd></div>
+  </dl>
   <section class="group">
-    <div class="need-box">
-      <p><strong>Lisbon</strong> needs a date before anything can be booked.</p>
-      <div class="buttons"><button type="button" class="button solid">Choose a date</button></div>
-    </div>
-  </section>
-  <section class="group">
-    <h2>Being planned</h2>
-    <div class="with-ring">
-    <evoker-ring id="ring"></evoker-ring>
-    <div class="panel">
-      <button type="button" class="item">
-        <span class="item-words">
-          <span>Two days in Porto</span>
-          <span class="meta"><span class="dot live"></span>Looking for a room · 3 of 5 things done</span>
-          <span class="meter-bar"><span style="width: 60%"></span></span>
-        </span>
-        <span class="item-end meta">$4.20 so far</span>
-      </button>
-      <button type="button" class="item">
-        <span class="item-words"><span>Lisbon</span><span class="meta"><span class="dot need"></span>Waits for a date · 1 of 4 things done</span></span>
-      </button>
-    </div>
-    </div>
-  </section>
-  <section class="group">
-    <h2>How trips are planned</h2>
-    <p class="meta">For every new trip. You can change it for each one.</p>
-    <div class="panel">
-      <div class="item">
-        <div class="item-words"><p>Look for trains first</p><p class="meta">Flights only when a train takes over six hours.</p></div>
-        <div class="item-end"><label class="switch"><input type="checkbox" role="switch" aria-label="Look for trains first" checked /><span></span></label></div>
-      </div>
-      <div class="item tall">
-        <div class="item-words"><p>Pace</p></div>
-        <div class="item-end">
-          <fieldset class="choice">
-            <legend class="sr-only">Pace</legend>
-            <label><input type="radio" name="pace" /><span>Slow</span></label>
-            <label><input type="radio" name="pace" checked /><span>Normal</span></label>
-            <label><input type="radio" name="pace" /><span>Full</span></label>
-          </fieldset>
+    <h2>Where it went</h2>
+    <ul class="shares">
+      <li><details>
+        <summary class="share"><span>Trains</span><span class="meter-bar"><span style="width: 100%"></span></span><span>$720</span></summary>
+        <div class="lines">
+          <div class="item"><span class="item-words"><span>Paris to Porto, and back</span><span class="meta">Two days in Porto · May 12</span></span><span class="item-end">$412</span></div>
+          <div class="item"><span class="item-words"><span>Lisbon by night</span><span class="meta">Lisbon · June 3</span></span><span class="item-end">$308</span></div>
         </div>
-      </div>
-    </div>
+      </details></li>
+      <li><details>
+        <summary class="share"><span>Rooms</span><span class="meter-bar"><span style="width: 68%"></span></span><span>$490</span></summary>
+        <div class="lines"><div class="item"><span class="item-words"><span>The room on the canal</span><span class="meta">A week in Ghent · May 12 to 18</span></span><span class="item-end">$490</span></div></div>
+      </details></li>
+      <li><details>
+        <summary class="share"><span>Food</span><span class="meter-bar"><span style="width: 38%"></span></span><span>$270</span></summary>
+        <div class="lines"><div class="item"><span class="item-words"><span>All days together</span><span class="meta">Four trips</span></span><span class="item-end">$270</span></div></div>
+      </details></li>
+    </ul>
   </section>
   <section class="group">
-    <h2>Been there</h2>
-    <div class="panel">
+    <div class="lines">
       <details>
-        <summary class="item"><span class="item-words"><span>A week in Ghent</span><span class="meta">May 12 to 18 · $640.00</span></span></summary>
-        <div class="item-more"><p>By train both ways. The room on the canal was the best part.</p></div>
+        <summary class="item"><span class="item-words"><span>What is counted</span></span></summary>
+        <div class="item-more"><p>What was paid by card. Cash is not known here.</p></div>
       </details>
     </div>
   </section>
-  <script>
-    Object.assign(document.querySelector("#ring"), {
-      things: [{ id: "1", title: "Two days in Porto", state: "WORKING", done: 3, of: 5 }, { id: "2", title: "Lisbon", state: "NEEDS_YOU", done: 1, of: 4 }],
-      big: "2", small: "trips",
-    });
-  </script>
 </html>
+```
+
+A page about what goes on now has the ring in the place of the bars:
+
+```html
+<h1 class="headline">Lisbon needs a date.</h1>
+<div class="with-ring">
+  <evoker-ring id="ring"></evoker-ring>
+  <ul class="things">
+    <li><button type="button" class="thing"><span class="dot live"></span><span class="thing-words"><span>Two days in Porto</span><span>Looking for a room</span></span><span class="thing-end">3 of 5</span></button></li>
+    <li><button type="button" class="thing is-needs-you"><span class="dot need"></span><span class="thing-words"><span>Lisbon</span><span>Waits for a date</span></span><span class="thing-end">Needs you</span></button></li>
+  </ul>
+</div>
 ```
 
 ### Before you offer it
 
 Take pictures of every page and card, at 1280 and 390 pixels, in the dark and the light theme: with nothing in it,
-with a little, with a lot, and with something that failed. Look at each beside Evoker's home and its Agents page and ask: does it
-look made by the same hand? Is what matters most at the top? Is anything said twice, or missing? Fix that first.
+with a little, with a lot, and with something that failed. Look at each beside the page above and Evoker's home, not beside
+its Agents page or its settings, which are forms. Then answer these, and mend it until all are a yes:
+
+- Is there one sentence that says how things stand, and one picture that is the first thing you see after it?
+- Without `.need-box` and forms, is the page free of boxes?
+- From across the room, can you tell what matters most?
+- Is nothing said twice, and is no more than one sentence of explanation there before you unfold something?
 
 ## The program
 

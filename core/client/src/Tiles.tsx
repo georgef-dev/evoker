@@ -174,13 +174,13 @@ function Way({ me, renew }: Screen) {
   );
 }
 
-function Checks() {
+function Checks({ me }: { me: Me }) {
   const models = useModels();
   if (!models) return null;
   const [state, said] = inShort(models);
   const bad = state === "FAILS" || state === "UNABLE";
   return (
-    <Tile wide={5} need={bad} to="#/checks" more="See them" title={models.length === 0 ? "No rules are checked yet" : bad ? said.split(" · ")[0] : state === "CHECKING" ? "Rules are being checked" : `All ${count(models.length, "rule")} hold`}
+    <Tile wide={5} need={bad} to="#/checks" more="See them" title={models.length === 0 ? "No rules are checked yet" : bad ? said.split(" · ")[0] : me.modelsLater ? "Rules are checked later" : state === "CHECKING" ? "Rules are being checked" : `All ${count(models.length, "rule")} hold`}
       about="Rules that must never break, tried in every order in which things can happen.">
       <div class="marks" role="img" aria-label={said}>{models.slice(0, 60).map((model) => <span key={model.id} title={model.rule ?? model.name}><span class={dot(model.state)} /></span>)}{models.length > 60 && <span class="meta">and {models.length - 60} more</span>}</div>
     </Tile>
@@ -301,7 +301,7 @@ export function Tiles({ me, renew }: Screen) {
       </Tile>
       <Note {...both} />
       <Way {...both} />
-      <Checks />
+      <Checks me={me} />
       <Screens {...both} />
       <Devices me={me} />
       <BackupsTile me={me} />

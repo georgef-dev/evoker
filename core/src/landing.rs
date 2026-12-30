@@ -89,8 +89,24 @@ fn step(host: &Host, held: &Held) -> Result<()> {
             store().look_at(held.id, held.round, &tip)?;
             let (files, added, removed) = git::touches(&host.data, held.repository, &tip)?;
             store().touches(held.id, files, added, removed)?;
+            // What came out after its agent was done. One that is still searched holds up nothing that has no rule for it.
+            let broken: Vec<String> = crate::checking::news(host, held.id)
+                .into_iter()
+                .filter_map(|(holds, said)| (!holds).then_some(said))
+                .collect();
+            if !broken.is_empty() {
+                let why = format!(
+                    "A formal model you had checked does not hold. Put right what is wrong, the model or what you built, \
+                     and submit again.\n\n{}",
+                    broken.join("\n\n")
+                );
+                return store().send_back(held.id, held.round, &why);
+            }
             let needs = store().needs(held.id)?;
             let lacks = store().lacks(held.id, &needs.proof)?;
+            if lacks.iter().any(|kind| kind == "MODEL") && crate::checking::is_open(host, held.id) {
+                return Ok(());
+            }
             if !lacks.is_empty() {
                 let how: Vec<&str> = lacks
                     .iter()
