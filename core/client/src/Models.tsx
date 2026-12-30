@@ -1,5 +1,5 @@
-// The formal models Evoker knows, and what came out when it checked each. In Settings there is one line
-// about them, which leads to a page with all.
+// The formal models Evoker knows, and what came out when it checked each. Settings shows how
+// they stand, and leads to a page with all.
 import { changed, type Me, own, useAsk } from "./api";
 import { Bar } from "./Bar";
 import { Group } from "./fields";
@@ -11,13 +11,13 @@ interface Model {
   id: string; name: string; rule: string | null; inPlace: boolean; state: State; states: number | null; seconds: number | null;
   found: string | null; checkedAt: string | null; repository: { id: string; name: string } | null; work: { id: string; title: string } | null;
 }
-const useModels = () => useAsk<{ formalModels: { nodes: Model[] } }>(
+export const useModels = () => useAsk<{ formalModels: { nodes: Model[] } }>(
   "{ formalModels(first: 100) { nodes { id name rule inPlace state states seconds found checkedAt repository { id name } work { id title } } } }")?.formalModels.nodes;
 
 const words: Record<State, string> = {
   HOLDS: "Holds", FAILS: "Does not hold", CHECKING: "Being checked", WAITING: "Waits to be checked", UNABLE: "Could not be checked here",
 };
-const dot = (state: State) => ({ HOLDS: "dot done", FAILS: "dot need", CHECKING: "dot live", WAITING: "dot wait", UNABLE: "dot need" })[state];
+export const dot = (state: State) => ({ HOLDS: "dot done", FAILS: "dot need", CHECKING: "dot live", WAITING: "dot wait", UNABLE: "dot need" })[state];
 const order: State[] = ["FAILS", "UNABLE", "CHECKING", "WAITING", "HOLDS"];
 const ago = (at: string) => {
   const said = when(at);
@@ -27,27 +27,12 @@ const ago = (at: string) => {
 const time = (seconds: number) => (seconds < 1 ? "under a second" : seconds < 90 ? `${seconds} s` : `${Math.round(seconds / 60)} min`);
 
 /** All of them in one line. */
-function inShort(models: Model[]): [State, string] {
+export function inShort(models: Model[]): [State, string] {
   const count = (state: State) => models.filter((model) => model.state === state).length;
   const [fails, unable, holds] = [count("FAILS"), count("UNABLE"), count("HOLDS")];
   const open = count("CHECKING") + count("WAITING");
   const said = [fails && `${fails} ${fails === 1 ? "does" : "do"} not hold`, unable && `${unable} could not be checked here`, open && `${open} being checked`, holds && `${holds} ${holds === 1 ? "holds" : "hold"}`];
   return [fails ? "FAILS" : unable ? "UNABLE" : open ? "CHECKING" : "HOLDS", said.filter(Boolean).join(" · ") || "None yet"];
-}
-
-/** The line in Settings. */
-export function ModelsLine() {
-  const models = useModels();
-  if (!models) return null;
-  const [state, said] = inShort(models);
-  return (
-    <Group title="Formal checks" about="Rules that must never break, tried in every order in which things can happen.">
-      <a class="item" href="#/checks">
-        <span class="item-words"><span>{models.length === 1 ? "1 rule" : `${models.length} rules`}</span>
-          <span class="meta"><span class={dot(state)} />{said}</span></span>
-      </a>
-    </Group>
-  );
 }
 
 export function ModelsPage({ me, at }: { me: Me; at: string }) {
@@ -62,7 +47,7 @@ export function ModelsPage({ me, at }: { me: Me; at: string }) {
   return (
     <main class="page">
       <Bar me={me} at={at} />
-      <Back me={me} to="#/settings/work" />
+      <Back me={me} to="#/settings" />
       <div class="title"><h1>Formal checks</h1></div>
       <p class="lede checks-lede">A formal model describes one rule. Evoker goes through every order in which things can happen, and looks for one that breaks it. It checks by itself when a model changes, and never the same one twice.</p>
       {[...places].map(([place, all]) => (
