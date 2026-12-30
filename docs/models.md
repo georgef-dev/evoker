@@ -82,6 +82,10 @@ times longer: a good model has some thousands of states and is checked in second
 - Rather two small models for two rules than one large for both. Another case of the same rule is another setup, not a copy.
 - Small also means that less is looked at. Say with `prove` what sizes were checked, and what was left out.
 
+- Do not send in a row of throwaway models to see what happens. Evoker checks one at a time, so each holds up everybody
+  else's. Think first about which protection matters most, and leave that one out in `Door.broken.cfg`. Try others only
+  if the answer would change what you build, a few at most, one after the other, with the smallest constants.
+
 Evoker tells you when a check took over a minute, and stops a search after five.
 
 Check with `check_model` rather than starting the TLA+ tools yourself: others use this computer too. If you must

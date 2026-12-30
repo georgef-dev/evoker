@@ -33,6 +33,19 @@ Without the file, Evoker takes `npm start` where a `package.json` has it, and a 
   that is tried gets a copy of them, so what is done there touches nothing the person has.
 - Work with an empty folder of data: make what is missing.
 
+## Quick to start
+
+Every agent that tries it, and every review, may start from a fresh copy and wait for `prepare`. So keep that short:
+
+- Build only what a look needs. Leave out slow optimizing, such as a release build, unless the app is too slow
+  to try without it. Tests and checks do not belong in `prepare`.
+- Use the same kind of build as the tests where you can, so that parts are not compiled twice.
+- Keep compiled parts and downloads where the tools put them, and do not clean them away between tries.
+- Where the tools can share compiled parts, such as with a compiler cache, set the project up for it, but it must
+  also build without one.
+- Measure `prepare` once from a fresh copy. If it takes over a minute, find what takes the time and shorten it.
+  Say in `AGENTS.md` how to build and test quickly.
+
 ## What is different from the internet
 
 - Only who is signed in to Evoker gets to it. The app does not see that sign-in, and has its own as always.
