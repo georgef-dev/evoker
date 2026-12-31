@@ -9,6 +9,7 @@ pub mod caller;
 pub mod checking;
 pub mod chores;
 pub mod connector;
+pub mod disk;
 pub mod door;
 pub mod engine;
 pub mod error;

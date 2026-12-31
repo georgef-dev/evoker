@@ -8,7 +8,7 @@ use crate::caller::Caller;
 use crate::error::{Result, refused};
 
 /// The numbers: a name, the least and most, and what holds when nothing is set.
-const NUMBERS: [(&str, i64, i64, Option<i64>); 14] = [
+const NUMBERS: [(&str, i64, i64, Option<i64>); 15] = [
     // The most one piece of work may cost before it asks, in cents. With 0 there is no such limit.
     ("limit.work", 0, 10_000_000, Some(2500)),
     // The most one answer in the chat may cost. With 0 there is no such limit.
@@ -31,6 +31,8 @@ const NUMBERS: [(&str, i64, i64, Option<i64>); 14] = [
     // The first of the ports where what was built is opened, and how many minutes it runs on when nobody looks.
     ("app.port", 1024, 65_000, Some(7780)),
     ("app.minutes", 1, 24 * 60, Some(10)),
+    // Whether what building left is cleared when work is over.
+    ("disk.clear", 0, 1, Some(1)),
     // Whether to look for a newer version of Evoker each hour.
     ("update.look", 0, 1, Some(1)),
     // The agent that reviews every change nobody else has reviewed.
@@ -184,9 +186,12 @@ impl Store {
         Ok(Some(seen))
     }
 
-    /// Whether the person's limits keep new work from starting: for all agents, or for those of
-    /// some connectors.
+    /// Whether a full disk or the person's limits keep new work from starting: for all agents, or for those
+    /// of some connectors.
     pub fn waits(&self) -> Result<Option<Waits>> {
+        if self.low_disk()?.is_some_and(|(_, is_full)| is_full) {
+            return Ok(Some(Waits::Disk));
+        }
         if let Some(most) = self.number("limit.day")?
             && self.spent_lately()?.0 >= most
         {
@@ -215,6 +220,7 @@ impl Store {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Waits {
+    Disk,
     Day,
     Allowance,
 }
@@ -222,6 +228,7 @@ pub enum Waits {
 impl Waits {
     pub fn name(self) -> Value {
         json!(match self {
+            Waits::Disk => "disk",
             Waits::Day => "day",
             Waits::Allowance => "allowance",
         })

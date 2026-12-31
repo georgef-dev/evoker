@@ -3,6 +3,7 @@
 mod add_ons;
 mod back;
 mod connectors;
+mod disk;
 mod files;
 mod formal;
 mod going;
@@ -48,7 +49,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 19] = [
+const MIGRATIONS: [&str; 20] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -68,6 +69,7 @@ const MIGRATIONS: [&str; 19] = [
     include_str!("../going.sql"),
     include_str!("../one_home.sql"),
     include_str!("../limits.sql"),
+    include_str!("../disk.sql"),
 ];
 
 pub struct Store {

@@ -959,6 +959,7 @@ async fn me(State(server): State<Server>, headers: HeaderMap) -> Response {
             "appsMay": crate::apps::said(&store)?,
             "spent": { "day": store.spent_lately()?.0, "week": store.spent_lately()?.1 },
             "waits": store.waits()?.map(crate::store::Waits::name),
+            "disk": crate::disk::Room::of(&server.host.data).ok().map(|room| json!({ "free": room.free, "all": room.all })),
             "paused": store.paused()?.map(|(by, until)| json!({ "by": by, "until": until })),
             "devices": store.devices(&by, secret(&headers).unwrap_or_default())?,
             "ways": store.own_ways(&by)?,

@@ -33,7 +33,8 @@ export const SEEN = "chat/seen";
 export function Held({ me, waiting, answering }: { me: Me; waiting: boolean; answering?: boolean }) {
   return (
     <>
-      {me.waits && waiting && (
+      {me.waits === "disk" && waiting && <p class="meta going"><span class="dot need" />Work waits: the disk is full. <a href="#/settings/evoker">See the space</a></p>}
+      {me.waits && me.waits !== "disk" && waiting && (
         <p class="meta going"><span class="dot need" />Work waits, as you set it: {me.waits === "day" ? <>{money(me.settings["limit.day"] as number)} in 24 hours is reached. <a href="#/settings/money">Change that</a></>
           : <>what is left of your week is yours. <a href="#/agents">Change that</a></>}</p>
       )}

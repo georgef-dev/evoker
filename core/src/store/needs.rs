@@ -1,5 +1,5 @@
 //! Everything that waits for the person, in one list: what they were asked, changes that go in on
-//! their word, repositories that lost touch with where they came from, and what add-ons put there.
+//! their word, repositories that lost touch with where they came from, a disk that is almost full, and what add-ons put there.
 
 use rusqlite::{OptionalExtension, params};
 
@@ -50,7 +50,7 @@ pub struct Approval {
     pub goes: String,
 }
 
-/// Question 1, work 2, repository 3, and what add-ons put 4.
+/// Question 1, work 2, repository 3, what add-ons put 4, and the disk 5.
 const ALL: &str = "
     SELECT 1, q.id, coalesce(h.title, w.title, ''), q.text, q.created_at, NULL,
            '/add-on/' || substr(h.by, 8) || h.page, NULL
@@ -68,6 +68,8 @@ const ALL: &str = "
     UNION ALL
     SELECT 4, n.id, n.title, n.text, n.since, n.add_on, n.open, n.does
       FROM needs n JOIN add_ons a ON a.name = n.add_on AND a.is_on
+    UNION ALL
+    SELECT 5, id, 'The disk is almost full', text, since, NULL, '/settings/evoker', 'See the space' FROM disk
     ORDER BY 5 DESC, 1, 2 DESC LIMIT 200";
 
 impl Store {
@@ -80,7 +82,8 @@ impl Store {
             .query_map([], |row| {
                 let (kind, id): (i64, i64) = (row.get(0)?, row.get(1)?);
                 let is = |one| (kind == one).then_some(id);
-                let called = ["question", "work", "repository", "need"][(kind - 1) as usize];
+                let called =
+                    ["question", "work", "repository", "need", "disk"][(kind - 1) as usize];
                 Ok(Need {
                     id: format!("{called}-{id}"),
                     title: row.get(2)?,

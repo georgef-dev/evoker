@@ -13,6 +13,10 @@ pub fn start(host: Arc<Host>) {
             for id in host.api.store().forget_files().unwrap_or_default() {
                 let _ = std::fs::remove_file(host.data.join("files").join(id.to_string()));
             }
+            // Before a backup, which needs room as well.
+            if let Err(error) = crate::disk::tidy(&host) {
+                eprintln!("evoker: clearing away what building left: {error}");
+            }
             let done = crate::backup::make_if_due(&host);
             let why = done.err().map(|error| error.to_string());
             if let Some(why) = &why {

@@ -225,3 +225,52 @@ fn an_answer_in_the_chat_can_go_without_a_limit() {
     store.say(&ME, "Look at everything").unwrap();
     assert!(turn(&mut store).left_cents > 100_000_000_000);
 }
+
+#[test]
+fn only_a_folder_where_all_work_is_over_is_cleared() {
+    let homes = |store: &Store| -> Vec<i64> {
+        let all = store.homes_over(7).unwrap();
+        all.iter().map(|one| one.home).collect()
+    };
+    let mut store = store();
+    let first = work(&mut store, None, 100, None);
+    assert!(homes(&store).is_empty(), "it did not begin yet");
+    let one = turn(&mut store);
+    assert!(!store.is_over(first).unwrap());
+    end(&mut store, &one, &said());
+    assert_eq!(homes(&store), [first]);
+    assert!(store.is_over(first).unwrap());
+    // Other work goes on in the same folder.
+    work(&mut store, None, 100, Some(first));
+    assert!(homes(&store).is_empty());
+    assert!(!store.is_over(first).unwrap());
+    let two = turn(&mut store);
+    end(&mut store, &two, &said());
+    assert_eq!(homes(&store), [first]);
+}
+
+#[test]
+fn on_a_full_disk_new_work_waits_and_the_chat_does_not() {
+    let mut store = store();
+    store.invite("ann").unwrap();
+    store.news().unwrap();
+    work(&mut store, None, 100, None);
+    store.disk_is_low(Some(("4 GB".into(), false))).unwrap();
+    assert!(store.due().unwrap().is_some(), "low is not full");
+    let told = store.news().unwrap();
+    assert_eq!(told.iter().filter(|note| note.name == "disk").count(), 1);
+    store.disk_is_low(Some(("3 GB".into(), false))).unwrap();
+    assert_eq!(store.news().unwrap(), [], "a little less is no news");
+    store.disk_is_low(Some(("1 GB".into(), true))).unwrap();
+    assert_eq!(store.news().unwrap().len(), 1, "that work waits is");
+    assert!(store.due().unwrap().is_none());
+    let needs = store.all_needs(&ME).unwrap();
+    assert_eq!((needs[0].id.as_str(), &*needs[0].text), ("disk-1", "1 GB"));
+    store.say(&ME, "hello").unwrap();
+    let chat = turn(&mut store);
+    assert_eq!(chat.work, None);
+    end(&mut store, &chat, &said());
+    store.disk_is_low(None).unwrap();
+    assert!(store.all_needs(&ME).unwrap().is_empty());
+    assert!(store.due().unwrap().is_some());
+}

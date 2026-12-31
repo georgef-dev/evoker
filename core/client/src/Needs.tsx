@@ -40,7 +40,7 @@ export function NeedsDialog({ me, needs, at, close }: { me: Me; needs: Need[]; a
 
 export function Waits({ me, big, need: { id, title, text, page, does, addOn, question, work, repository } }: { me: Me; need: Need; /** On the home, where it is the main thing. */ big?: boolean }) {
   const from = question ? "Asks you" : work ? "Done, and waits for your yes" : repository ? "Not in touch with where it came from"
-    : me.addOns.find(({ name }) => name === addOn)?.title;
+    : addOn ? me.addOns.find(({ name }) => name === addOn)?.title : "The computer Evoker runs on";
   const name = title || (question?.work ? `Work ${question.work.id}` : "Evoker");
   return (
     <section class={big ? "need-box big" : "need-box"} id={big ? undefined : `waits-${id}`} aria-label={name}>

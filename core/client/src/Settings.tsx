@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { needsLook, PLACES, standing } from "./add-ons";
 import { amount } from "./amount";
 import { type AddOn, changed, invite, type Me, own } from "./api";
-import { Backups } from "./Backups";
+import { Backups, size } from "./Backups";
 import { Bar } from "./Bar";
 import { Building } from "./Building";
 import { Group, Kept, Row, useKeep } from "./fields";
@@ -21,7 +21,7 @@ const parts: Record<string, { title: string; show: (screen: Screen & { open?: st
   "add-ons": { title: "Add-ons", show: (screen) => <AddOns {...screen} /> },
   work: { title: "How changes go in", show: (screen) => <Building {...screen} /> },
   you: { title: "You and your devices", show: (screen) => <><Notify {...screen} /><Devices {...screen} /><Signing {...screen} /></> },
-  evoker: { title: "Backups and updates", show: (screen) => <><Version {...screen} /><Backups {...screen} /></> },
+  evoker: { title: "Space, backups and updates", show: (screen) => <><Version {...screen} /><Space {...screen} /><Backups {...screen} /></> },
 };
 
 export function Settings({ me, renew, at }: Screen & { at: string }) {
@@ -63,6 +63,25 @@ function Version({ me, renew }: Screen) {
         {said}
         <label class="switch"><input type="checkbox" role="switch" aria-label="Look for a new version each hour" checked={looks}
           onChange={() => void keep(own({ do: "set", name: "update.look", value: looks ? "0" : "1" }).then(renew))} /><span /></label>
+      </Row>
+    </Group>
+  );
+}
+
+function Space({ me, renew }: Screen) {
+  const [said, keep] = useKeep();
+  const on = me.settings["disk.clear"] !== 0;
+  const used = me.disk ? Math.round((1 - me.disk.free / me.disk.all) * 100) : 0;
+  return (
+    <Group title="Space on the computer">
+      {me.disk && <div class="item tall">
+        <div class="item-words"><p>{size(me.disk.free)} of {size(me.disk.all)} is free</p>{me.waits === "disk" && <p class="wrong">New work waits until there is more. The chat still answers.</p>}</div>
+        <div class={used >= 90 ? "meter-bar low" : "meter-bar"} aria-hidden="true"><span style={{ width: `${used}%` }} /></div>
+      </div>}
+      <Row title="Clear up after work" about="When work is over, what building it left in its agent’s folder is removed. What agents wrote stays, and so do changes that are not in yet.">
+        {said}
+        <label class="switch"><input type="checkbox" role="switch" aria-label="Clear up after work" checked={on}
+          onChange={() => void keep(own({ do: "set", name: "disk.clear", value: on ? "0" : "1" }).then(renew))} /><span /></label>
       </Row>
     </Group>
   );

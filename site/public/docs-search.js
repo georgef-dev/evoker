@@ -243,7 +243,7 @@ window.DOCS = [["Introduction","index.html","","Everything in Evoker is reached 
 ["Limit.id","objects/Limit.html#id","field",""],
 ["Limit.limitCents","objects/Limit.html#limitCents","field",""],
 ["Limit.spentCents","objects/Limit.html#spentCents","field",""],
-["Need","objects/Need.html","object","Something on Evoker’s list of what waits for the person: a question, a change that waits for a yes, a repository that cannot be reached, or what an add-on put there."],
+["Need","objects/Need.html","object","Something on Evoker’s list of what waits for the person: a question, a change that waits for a yes, a repository that cannot be reached, a disk that is almost full, or what an add-on put there."],
 ["Need.id","objects/Need.html#id","field",""],
 ["Need.title","objects/Need.html#title","field",""],
 ["Need.text","objects/Need.html#text","field",""],

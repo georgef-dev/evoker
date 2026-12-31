@@ -229,6 +229,16 @@ impl Store {
 
     /// What an add-on says waits, unless it says so all the time.
     fn need_note(&self, id: i64) -> Result<Option<Note>> {
+        // What add-ons put there is counted from 1.
+        if id == 0 {
+            return Ok(self.low_disk()?.map(|(text, _)| Note {
+                kind: "needs",
+                title: "The disk is almost full".into(),
+                text,
+                open: "/settings/evoker".into(),
+                name: "disk".into(),
+            }));
+        }
         Ok(self
             .conn
             .query_row(

@@ -178,8 +178,8 @@ impl Store {
                 thread: Some(thread),
             }));
         }
-        // The person's limits keep new turns from starting, and an answer in the chat never.
-        if self.waits()? == Some(Waits::Day) {
+        // The person's limits and a full disk keep new turns from starting, and an answer in the chat never.
+        if matches!(self.waits()?, Some(Waits::Day | Waits::Disk)) {
             return Ok(None);
         }
         let without = serde_json::to_string(&self.used_up()?)?;

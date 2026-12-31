@@ -48,7 +48,8 @@ fn look(host: &Host, waited: &mut Option<Waits>) -> Result<()> {
         let mut store = host.api.store();
         (store.news()?, store.pushes()?, store.waits()?)
     };
-    if waits.is_some() && waited.is_none() {
+    // That the disk is full is on the list of what waits, which is told as such.
+    if waits.is_some_and(|waits| waits != Waits::Disk) && waited.is_none() {
         let text = match waits {
             Some(Waits::Day) => {
                 "What you let it spend in 24 hours is spent. The chat still answers."

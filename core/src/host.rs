@@ -47,6 +47,8 @@ pub struct Host {
     repositories: [Mutex<()>; 16],
     /// Why the last backup was not made.
     pub no_backup: Mutex<Option<String>>,
+    /// The folders of agents that were cleared.
+    pub cleared: crate::disk::Cleared,
     /// Held while a newer version is put in the place of this one.
     pub(crate) updating: Mutex<()>,
     /// Told when Evoker is to begin again, as that newer version.
@@ -91,6 +93,7 @@ impl Host {
             running: AtomicUsize::new(0),
             repositories: Default::default(),
             no_backup: Mutex::default(),
+            cleared: Mutex::default(),
             updating: Mutex::default(),
             again: tokio::sync::Notify::new(),
             there: Mutex::default(),

@@ -12,7 +12,7 @@ const why: Record<Backup["why"], string> = {
   addOn: "Before an add-on was let in",
   goingBack: "Before you went back",
 };
-const size = (bytes: number) => (bytes < 1e6 ? "less than 1 MB" : bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
+export const size = (bytes: number) => (bytes < 1e6 ? "less than 1 MB" : bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
 const time = (at: number) => new Date(at * 1000).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const FEW = 5;
 /** What can be chosen, and what is set now when that is something else. */

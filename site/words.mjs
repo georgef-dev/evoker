@@ -11,7 +11,7 @@ export const types = {
   Agent: ["Somebody with a name who uses a model.", "agents.read"],
   Question: ["Something that waits for a person.", "work.read"],
   Limit: ["What all work on one of your things may cost together, and what is spent of it.", "rules.set"],
-  Need: ["Something on Evoker’s list of what waits for the person: a question, a change that waits for a yes, a repository that cannot be reached, or what an add-on put there.", "work.read"],
+  Need: ["Something on Evoker’s list of what waits for the person: a question, a change that waits for a yes, a repository that cannot be reached, a disk that is almost full, or what an add-on put there.", "work.read"],
   Approval: ["What there is to know about a change that waits for the person’s yes, in words to show beside the button.", "work.read"],
   Going: ["Something that goes on, as Evoker’s home shows it: a thing an add-on put there, or work that belongs to none.", "work.read"],
   GoingInput: ["One thing that goes on in your add-on, as setGoing takes it.", null],
