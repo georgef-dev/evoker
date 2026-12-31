@@ -812,3 +812,125 @@ async fn home_shows_what_goes_on_as_it_is() {
     assert_eq!(fine(&api, &ideas, &set("")).await["setGoing"], true);
     assert_eq!(api.store().all_going(&me).unwrap(), []);
 }
+
+#[tokio::test]
+async fn all_work_on_a_thing_draws_from_one_limit_and_asks_once() {
+    let me = Caller::Person(1);
+    let api = api();
+    let may = [
+        Permission::WorkStart,
+        Permission::RulesSet,
+        Permission::RepositoriesRead,
+    ];
+    let page = add_on("ideas", &may);
+    let program = Caller::AddOn {
+        program: true,
+        name: "ideas".into(),
+        allowed: may.iter().cloned().collect(),
+    };
+    let idea = keep(&api, "Trains", "").await;
+    let of = format!(r#"{{ type: "ideas_Idea", id: {idea} }}"#);
+    let start = format!(
+        r#"mutation {{ startWork(input: {{ ask: "a", may: READ, paidBy: {of} }}) {{ limitCents }} }}"#
+    );
+    let (_, wrong) = ask(&api, &program, &start).await;
+    assert!(wrong[0].contains("setLimit"), "{wrong:?}");
+    let set = |more: &str| format!("mutation {{ setLimit(of: {of} {more}) }}");
+    let of_all = async || {
+        fine(&api, &page, "{ limits { type id limitCents spentCents } }").await["limits"][0].clone()
+    };
+    fine(&api, &program, &set("limitCents: 100, beforeCents: 40")).await;
+    // What a program chose does not lift what the person lets one piece of work cost.
+    for _ in 0..3 {
+        let work = fine(&api, &program, &start).await;
+        assert_eq!(work["startWork"]["limitCents"], 2500);
+    }
+    let begin = || {
+        let mut store = api.store();
+        let due = store.due().unwrap().expect("something is due");
+        store.begin(due).unwrap()
+    };
+    let spend = |turn: &evoker::store::Turn, cents: i64| {
+        api.store().spent(turn.id, turn.work, cents).unwrap()
+    };
+    let end = |turn: &evoker::store::Turn, outcome: &Outcome| {
+        api.store().end(turn, None, None, None, outcome).unwrap();
+    };
+    api.store()
+        .add_agent(&me, "opus", 1, "opus", None, 4)
+        .unwrap();
+    let (one, two, three) = (begin(), begin(), begin());
+    assert_eq!(one.left_cents, 60, "of 100, 40 were spent before");
+    assert!(spend(&one, 30));
+    assert!(!spend(&two, 30), "together they reach it");
+    end(&two, &Outcome::Spent);
+    assert!(!spend(&one, 31));
+    end(&one, &Outcome::Spent);
+    let asked = "{ questions { nodes { id text limitCents spentCents } } }";
+    let all = fine(&api, &me, asked).await["questions"]["nodes"].clone();
+    assert_eq!(all.as_array().unwrap().len(), 1, "one limit, one question");
+    assert_eq!(all[0]["limitCents"], 100);
+    assert_eq!(all[0]["spentCents"], 101);
+    let text = all[0]["text"].as_str().unwrap();
+    assert!(
+        text.ends_with("limit of $1.00. May it spend $1.00 more?"),
+        "{text}"
+    );
+    let question = |all: &Value| all[0]["id"].as_str().unwrap().parse::<i64>().unwrap();
+
+    // The answer holds for all of them, also for the one that was not told of any limit yet.
+    api.store().answer(&me, question(&all), "3").unwrap();
+    assert_eq!(of_all().await["limitCents"], 300);
+    assert!(spend(&three, 100));
+    let (one, two) = (begin(), begin());
+    assert_eq!((one.left_cents, two.left_cents), (99, 99));
+
+    // Its program does not change what the person chose. They do, on its page, and then nothing waits for an answer.
+    assert!(!spend(&three, 199));
+    end(&three, &Outcome::Spent);
+    fine(&api, &program, &set("limitCents: 100")).await;
+    assert_eq!(of_all().await["limitCents"], 300);
+    fine(&api, &page, &set("")).await;
+    assert_eq!(of_all().await["limitCents"], json!(null));
+    let waiting = fine(&api, &me, "{ needs { id } }").await;
+    assert_eq!(waiting["needs"], json!([]));
+    // Without a limit, what one piece of work may cost does not hold either.
+    let three = begin();
+    assert!(spend(&three, 1_000_000));
+    let work = fine(&api, &program, &start).await;
+    assert_eq!(work["startWork"]["limitCents"], json!(null));
+
+    // What comes back begins to count anew, and keeps what the person chose.
+    for turn in [&one, &two, &three] {
+        end(turn, &Outcome::Said("Done".into()));
+    }
+    let last = begin();
+    end(&last, &Outcome::Said("Done".into()));
+    fine(&api, &page, &set("limitCents: 50")).await;
+    fine(&api, &program, &set("anew: true")).await;
+    let now = of_all().await;
+    assert_eq!(
+        (&now["limitCents"], &now["spentCents"]),
+        (&json!(50), &json!(0))
+    );
+
+    // No ends all of it.
+    for _ in 0..2 {
+        fine(&api, &program, &start).await;
+    }
+    let turn = begin();
+    assert!(!spend(&turn, 50));
+    end(&turn, &Outcome::Spent);
+    let all = fine(&api, &me, asked).await["questions"]["nodes"].clone();
+    api.store().answer(&me, question(&all), "No").unwrap();
+    let open = fine(&api, &me, "{ allWork(first: 2) { nodes { state } } }").await;
+    assert_eq!(
+        open["allWork"]["nodes"],
+        json!([{ "state": "STOPPED" }, { "state": "STOPPED" }])
+    );
+
+    // Another add-on has nothing to say about it.
+    let other = add_on("one", &may);
+    let (_, wrong) = ask(&api, &other, &set("limitCents: 1")).await;
+    assert!(!wrong.is_empty());
+}

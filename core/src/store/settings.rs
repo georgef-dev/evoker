@@ -11,8 +11,8 @@ use crate::error::{Result, refused};
 const NUMBERS: [(&str, i64, i64, Option<i64>); 14] = [
     // The most one piece of work may cost before it asks, in cents. With 0 there is no such limit.
     ("limit.work", 0, 10_000_000, Some(2500)),
-    // The most one answer in the chat may cost.
-    ("limit.chat", 1, 10_000_000, Some(200)),
+    // The most one answer in the chat may cost. With 0 there is no such limit.
+    ("limit.chat", 0, 10_000_000, Some(200)),
     // The most everything may cost within 24 hours.
     ("limit.day", 1, 10_000_000, None),
     // How much of the week's allowance no new work touches, in percent.

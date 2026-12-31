@@ -22,6 +22,52 @@ const LOOK_EVERY: Duration = Duration::from_millis(300);
 const CHAT_TIME: Duration = Duration::from_secs(10 * 60);
 /// How long a runtime may go on after it said it was done.
 const END_TIME: Duration = Duration::from_secs(10);
+/// How long it may stay for what it still has running in the background. It goes on by itself when that ends.
+const BACKGROUND_TIME: Duration = Duration::from_secs(30 * 60);
+
+/// Where a turn stands. Its runtime says that it is over, but may go on after that: when what it had in the background
+/// has ended, or when it only heard that something from before was cut off.
+struct Course {
+    /// When it has to be over, whatever it does.
+    last: Instant,
+    until: Instant,
+    /// It said that it is over, and why it failed if it did.
+    finished: Option<Option<String>>,
+    background: Vec<String>,
+}
+
+impl Course {
+    fn new(last: Instant) -> Course {
+        Course {
+            last,
+            until: last,
+            finished: None,
+            background: Vec::new(),
+        }
+    }
+
+    fn begins(&mut self) {
+        self.finished = None;
+        self.until = self.last;
+    }
+
+    fn has_in_background(&mut self, now: Instant, what: Vec<String>) {
+        self.background = what;
+        if self.finished.is_some() && self.background.is_empty() {
+            self.until = self.last.min(now + END_TIME);
+        }
+    }
+
+    fn finishes(&mut self, now: Instant, failed: Option<String>) {
+        let more = if failed.is_none() && !self.background.is_empty() {
+            BACKGROUND_TIME
+        } else {
+            END_TIME
+        };
+        self.finished = Some(failed);
+        self.until = self.last.min(now + more);
+    }
+}
 
 pub struct Engine {
     host: Arc<Host>,
@@ -196,7 +242,9 @@ impl Engine {
         let kept = kept.join(format!("{}.jsonl", turn.id));
         let outcome = self.follow(turn, &connector, Running(child), &kept, end)?;
         // Pi goes on without them, and says nothing.
-        if matches!(outcome, Outcome::Said(_)) && !reached.load(Ordering::Relaxed) {
+        if matches!(outcome, Outcome::Said(_) | Outcome::Unfinished { .. })
+            && !reached.load(Ordering::Relaxed)
+        {
             return Ok(Outcome::Broke("its tools did not start".into()));
         }
         Ok(match outcome {
@@ -233,7 +281,7 @@ impl Engine {
             None => 0,
         };
         let mut reader = Reader::new(connector.runtime, &turn.agent.model);
-        let mut until = Instant::now()
+        let last = Instant::now()
             + if turn.work.is_some() {
                 let minutes = self.host.api.store().number("time.work")?.unwrap_or(180);
                 Duration::from_secs(minutes.unsigned_abs() * 60)
@@ -242,7 +290,7 @@ impl Engine {
             };
         let mut said = None;
         let mut limited = None;
-        let mut finished = None;
+        let mut course = Course::new(last);
         loop {
             match lines.recv_timeout(LOOK_EVERY) {
                 Ok(line) => {
@@ -256,6 +304,7 @@ impl Engine {
                         let cost = match seen {
                             Seen::Session(id) => {
                                 end.session = Some(id);
+                                course.begins();
                                 continue;
                             }
                             Seen::Said(text) => {
@@ -273,9 +322,12 @@ impl Engine {
                                 limited = limited.or(Some(at));
                                 continue;
                             }
+                            Seen::Background(now) => {
+                                course.has_in_background(Instant::now(), now);
+                                continue;
+                            }
                             Seen::Finished { failed } => {
-                                finished = Some(failed);
-                                until = until.min(Instant::now() + END_TIME);
+                                course.finishes(Instant::now(), failed);
                                 continue;
                             }
                             Seen::Cost(cents) => cents.ceil() as i64,
@@ -286,7 +338,7 @@ impl Engine {
                         };
                         let may = self.host.api.store().spent(turn.id, turn.work, cost)?;
                         let over = turn.work.is_none() && cost > turn.left_cents;
-                        if (over || !may) && finished.is_none() {
+                        if (over || !may) && course.finished.is_none() {
                             let stopped = self.host.api.store().is_stopped(turn.work)?;
                             return Ok(if stopped {
                                 Outcome::Stopped
@@ -305,11 +357,15 @@ impl Engine {
             {
                 return Ok(Outcome::Stopped);
             }
-            if Instant::now() > until {
+            if Instant::now() > course.until {
                 break;
             }
         }
-        Ok(match (finished, limited, said) {
+        Ok(match (course.finished, limited, said) {
+            (Some(None), _, Some(said)) if !course.background.is_empty() => Outcome::Unfinished {
+                said,
+                ran: course.background.join("\n"),
+            },
             (Some(None), _, Some(said)) => Outcome::Said(said),
             (_, Some(at), _) => Outcome::Limited(at),
             (Some(Some(why)), ..) => Outcome::Broke(why),
@@ -372,6 +428,29 @@ impl Drop for Running {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_turn_is_not_over_while_it_waits_for_what_it_runs() {
+        let now = Instant::now();
+        let hour = Duration::from_secs(3600);
+        let mut course = Course::new(now + hour);
+        course.has_in_background(now, vec!["sh test.sh".into()]);
+        course.finishes(now, None);
+        assert_eq!(course.until, now + BACKGROUND_TIME);
+        // The tests ended, and it begins again to look at them.
+        course.has_in_background(now, vec![]);
+        assert_eq!(course.until, now + END_TIME);
+        course.begins();
+        assert!(course.finished.is_none());
+        assert_eq!(course.until, now + hour);
+        course.finishes(now, None);
+        assert_eq!(course.until, now + END_TIME);
+        // Whatever it waits for, its time is over at some point.
+        let mut course = Course::new(now + END_TIME / 2);
+        course.has_in_background(now, vec!["sh serve.sh".into()]);
+        course.finishes(now, None);
+        assert_eq!(course.until, now + END_TIME / 2);
+    }
 
     #[test]
     fn work_that_carries_on_finds_the_folder_empty_but_once() {

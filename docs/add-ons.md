@@ -116,6 +116,7 @@ startWork(input: {
   agent: 2                        # who does it. Leave it out for whoever is free
   repository: 5
   about: { type: "notes_Note", id: 3 }
+  paidBy: { type: "notes_Note", id: 3 }   # optional: whose limit pays for it, see setLimit
   once: "note-3"                  # the same name again starts nothing, and gives the same work
   continues: 12                   # earlier work of yours that this carries on, by the same agent
   thread: 4                       # the thread of yours it belongs to
@@ -131,6 +132,7 @@ putOnGithub(repository: 5, owner: "a-company", name: "trail-map"): Boolean!   # 
 setRule(about: { type: "notes_Note", id: 3 }, limitCents: 5000, atOnce: 2,
         reviewers: [4], needs: [TESTS], hold: true,
         lookAt: "What reviewers should look at too"): Boolean!
+setLimit(of: { type: "notes_Note", id: 3 }, limitCents: 5000): Boolean!   # without limitCents there is none
 release(id: ID!): Work!
 sendBack(id: ID!, why: "The title is gone"): Work!
 wakeAt(name: "every-morning", at: "2027-01-31T08:00:00Z"): Boolean!
@@ -159,9 +161,19 @@ setGoing(going: [{ key: "3", title: "Bird calls", text: "Recordings by day", pag
   add-on may spend in a day. Work that asks for more gets what they set, so read `limitCents` back: it is null
   when they set no limit, and what you start without one then has none. Make
   up no limit of your own; where a limit is part of what you do, let the person set it on your page.
+- **One limit for many pieces of work** is `setLimit`, and work that names its thing in `paidBy` draws from it, with
+  all its parts and reviews. When nothing is left, all of it stops and the person is asked once, for the whole. What
+  they answer holds for all of it. It takes the permission `rules.set`.
+  - Call it when the thing is made, before you start work. Give that work no `limitCents`.
+  - From a page or a card it is the person's choice, so call it there only when they set it. It holds at once, also for
+    work that runs, and then the limit for one piece of work in Settings does not hold as well.
+  - Your program can say what holds until they choose, with `beforeCents` for what was spent earlier. It does not change
+    what they chose. For something that comes back, call it with `anew: true` each time, and it counts from 0.
+  - `{ limits { type id limitCents spentCents } }` gives all of yours. The event `limit.changed` tells you that the
+    person chose another, on your page or in their answer. Take that over if you keep it too.
 - **A rule** is kept by Evoker, whatever agents or your program do. All work about the thing, and its
   parts, may cost `limitCents` in all, and at most `atOnce` agents do it at a time. The rest waits. Work
-  over the limit ends as `FAILED` and says so. Set the rule before you start the work. For something that
+  over the limit ends as `FAILED` and says so, and nobody is asked: where the person may give more, use `setLimit`. Set the rule before you start the work. For something that
   runs again and again, store each run as a thing of its own, and set the rule on that.
 - **Before a change goes in**, a rule can want more. The core sees to it, whatever the agents say, and
   sends the work back to its agent until it is so. After three times the person is asked.

@@ -3,7 +3,7 @@
 
 use rusqlite::{OptionalExtension, Transaction, params};
 
-use super::work::{ABOVE, OPEN, add_question, person, stop, tell};
+use super::work::{ABOVE, NO_LIMIT, OPEN, add_question, person, stop, tell};
 use super::{NOW, Store, check_text, record};
 use crate::caller::{Caller, Permission};
 use crate::error::{Error, Result, refused};
@@ -239,15 +239,16 @@ impl Store {
                     )
                     .optional()?
                     .unwrap_or_default();
+                // It draws from what the work may cost. A limit of its own would be what the work happened to leave.
                 tx.execute(
                     &format!(
                         "INSERT INTO work (title, ask, state, may, by, agent, repository, part_of,
                                            limit_cents, created_at, about_type, about, line, reviews, rounds,
-                                           continues, home)
+                                           continues, home, paid_type, paid)
                          SELECT ?2, ?3, 'WAITING', 'READ', by,
                                 (SELECT id FROM agents WHERE id = ?4 AND retired = 0),
-                                repository, id, max(1, limit_cents - spent_cents), {NOW},
-                                about_type, about, line, id, rounds, ?5, ?6
+                                repository, id, {NO_LIMIT}, {NOW},
+                                about_type, about, line, id, rounds, ?5, ?6, paid_type, paid
                            FROM work WHERE id = ?1"
                     ),
                     params![work, format!("Review: {title}"), text, agent, last, home],

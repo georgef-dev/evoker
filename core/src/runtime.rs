@@ -86,6 +86,8 @@ pub enum Seen {
     Finished {
         failed: Option<String>,
     },
+    /// What it has running in the background now.
+    Background(Vec<String>),
 }
 
 /// The command that takes one turn. `evoker` is this program as the sandbox has it.
@@ -229,6 +231,15 @@ impl Reader {
                     .map(|id| Seen::Session(id.into()))
                     .into_iter()
                     .collect()
+            }
+            // Each time, all that run now.
+            Some("system") if line["subtype"] == "background_tasks_changed" => {
+                let tasks = line["tasks"].as_array().into_iter().flatten();
+                vec![Seen::Background(
+                    tasks
+                        .map(|task| short(task["description"].as_str().unwrap_or("something")))
+                        .collect(),
+                )]
             }
             Some("stream_event") => {
                 let event = &line["event"];
@@ -449,6 +460,19 @@ fn codex_millionths(model: &str, usage: &Value) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_claude_has_in_the_background_is_read() {
+        let mut reader = Reader::new(Runtime::Claude, "opus");
+        let mut now = |tasks: &str| {
+            reader.read(&format!(
+                r#"{{"type":"system","subtype":"background_tasks_changed","tasks":[{tasks}]}}"#
+            ))
+        };
+        let one = r#"{"task_id":"b","task_type":"local_bash","description":"sh  test.sh"}"#;
+        assert_eq!(now(one), [Seen::Background(vec!["sh test.sh".into()])]);
+        assert_eq!(now(""), [Seen::Background(vec![])]);
+    }
 
     #[test]
     fn a_turn_of_pi_is_read() {

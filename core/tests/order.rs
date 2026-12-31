@@ -136,7 +136,7 @@ fn the_person_sets_the_limit_that_was_reached() {
     assert_eq!(left, 500);
     store.answer(&ME, question, "No limit").unwrap();
     // Nor has what it is a part of, or it would stop there.
-    let (left, question, _) = reach(&mut store, 10_000_000);
+    let (left, question, _) = reach(&mut store, 2_000_000_000_000);
     assert!(left > 100_000_000_000, "{left}");
     store.answer(&ME, question, "no").unwrap();
     assert!(store.due().unwrap().is_none());
@@ -172,4 +172,56 @@ fn work_says_until_when_its_account_is_at_its_limit() {
     assert_eq!(until(&store, id), None);
     assert_eq!(store.paused().unwrap(), None);
     assert_eq!(turn(&mut store).work, Some(id));
+}
+
+#[test]
+fn a_part_draws_from_what_it_is_a_part_of_and_the_question_is_about_that() {
+    let mut store = store();
+    let whole = work(&mut store, None, 100, None);
+    let above = turn(&mut store);
+    assert!(store.spent(above.id, above.work, 90).unwrap());
+    let part = store
+        .delegate(Some(whole), "x", "x", false, None, None, None, None)
+        .unwrap();
+    let next = turn(&mut store);
+    assert_eq!((next.work, next.left_cents), (Some(part), 10));
+    assert!(!store.spent(next.id, next.work, 10).unwrap());
+    end(&mut store, &next, &Outcome::Spent);
+    let need = store.all_needs(&ME).unwrap().remove(0);
+    let about = format!("Work {whole}, with what belongs to it, reached its limit of $1.00.");
+    assert!(need.text.starts_with(&about), "{}", need.text);
+    // Whoever it is a part of reaches it as well, and waits for the same answer.
+    end(&mut store, &above, &Outcome::Spent);
+    assert_eq!(store.all_needs(&ME).unwrap().len(), 1);
+    store.answer(&ME, need.question.unwrap(), "6").unwrap();
+    let all = [turn(&mut store), turn(&mut store)];
+    assert!(all.iter().all(|turn| turn.left_cents == 500));
+}
+
+#[test]
+fn work_that_ends_while_its_tests_still_run_goes_on() {
+    let mut store = store();
+    let id = work(&mut store, None, 100, None);
+    let unfinished = Outcome::Unfinished {
+        said: "Waiting for the tests".into(),
+        ran: "sh test.sh".into(),
+    };
+    for _ in 0..2 {
+        let next = turn(&mut store);
+        assert_eq!(next.work, Some(id));
+        end(&mut store, &next, &unfinished);
+    }
+    let next = turn(&mut store);
+    assert!(next.prompt.contains("sh test.sh"), "{}", next.prompt);
+    // But not forever.
+    end(&mut store, &next, &unfinished);
+    assert!(store.due().unwrap().is_none());
+}
+
+#[test]
+fn an_answer_in_the_chat_can_go_without_a_limit() {
+    let mut store = store();
+    store.change_setting(&ME, "limit.chat", "0").unwrap();
+    store.say(&ME, "Look at everything").unwrap();
+    assert!(turn(&mut store).left_cents > 100_000_000_000);
 }

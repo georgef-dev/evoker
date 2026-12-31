@@ -332,10 +332,14 @@ impl Store {
                 tx.execute(sql, [name])?;
             }
             if with_things {
-                tx.execute(
-                    "DELETE FROM rows WHERE substr(type, 1, length(?1) + 1) = ?1 || '_'",
-                    [name],
-                )?;
+                for table in ["rows", "limits"] {
+                    tx.execute(
+                        &format!(
+                            "DELETE FROM {table} WHERE substr(type, 1, length(?1) + 1) = ?1 || '_'"
+                        ),
+                        [name],
+                    )?;
+                }
             }
             record(tx, by, "add-on.changed", "AddOn", 0)
         })

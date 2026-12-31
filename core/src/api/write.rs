@@ -166,6 +166,7 @@ pub fn inputs() -> [InputObject; 6] {
             .field(InputValue::new("limitCents", TypeRef::named(TypeRef::INT)))
             .field(InputValue::new("repository", TypeRef::named(TypeRef::ID)))
             .field(InputValue::new("about", TypeRef::named("ThingInput")))
+            .field(InputValue::new("paidBy", TypeRef::named("ThingInput")))
             .field(InputValue::new("continues", TypeRef::named(TypeRef::ID)))
             .field(InputValue::new("thread", TypeRef::named(TypeRef::ID)))
             .field(InputValue::new("says", TypeRef::named(TypeRef::BOOLEAN))),
@@ -223,14 +224,21 @@ pub fn core(mutation: Object, core: &Core) -> Object {
                         Some(id) => Some(seen("Repository", given(&id)?)?),
                         None => None,
                     };
-                    let about = match input.get("about").filter(|v| !v.is_null()) {
-                        Some(about) => {
-                            let about = about.object()?;
-                            let of = about.try_get("type")?.string()?;
-                            Some((of.to_owned(), seen(of, given(&about.try_get("id")?)?)?))
-                        }
-                        None => None,
+                    let thing = |name: &str| -> std::result::Result<
+                        Option<(String, i64)>,
+                        async_graphql::Error,
+                    > {
+                        let Some(about) = input.get(name).filter(|v| !v.is_null()) else {
+                            return Ok(None);
+                        };
+                        let about = about.object()?;
+                        let of = about.try_get("type")?.string()?;
+                        Ok(Some((
+                            of.to_owned(),
+                            seen(of, given(&about.try_get("id")?)?)?,
+                        )))
                     };
+                    let about = thing("about")?;
                     let agent = match input.get("agent").filter(|v| !v.is_null()) {
                         Some(id) => Some(seen("Agent", given(&id)?)?),
                         None => None,
@@ -261,6 +269,7 @@ pub fn core(mutation: Object, core: &Core) -> Object {
                         },
                         repository,
                         about,
+                        paid_by: thing("paidBy")?,
                         continues,
                         thread: match input.get("thread").filter(|v| !v.is_null()) {
                             Some(id) => Some(given(&id)?),
@@ -373,7 +382,37 @@ fn managing(mutation: Object, core: &Core) -> Object {
     );
     let (of_notify, of_needs, of_going) = (core.clone(), core.clone(), core.clone());
     let (of_release, of_back, of_checks) = (core.clone(), core.clone(), core.clone());
+    let of_limit = core.clone();
     mutation
+        .field(
+            Field::new(
+                "setLimit",
+                TypeRef::named_nn(TypeRef::BOOLEAN),
+                move |ctx| {
+                    let core = of_limit.clone();
+                    FieldFuture::new(async move {
+                        let of = ctx.args.try_get("of")?.object()?;
+                        let there = |name: &str| ctx.args.get(name).filter(|v| !v.is_null());
+                        core.store().set_limit(
+                            &asking(&ctx)?.caller,
+                            of.try_get("type")?.string()?,
+                            given(&of.try_get("id")?)?,
+                            there("limitCents").map(|cents| cents.i64()).transpose()?,
+                            there("beforeCents").map(|cents| cents.i64()).transpose()?,
+                            there("anew")
+                                .map(|anew| anew.boolean())
+                                .transpose()?
+                                .unwrap_or(false),
+                        )?;
+                        Ok(Some(Value::from(true)))
+                    })
+                },
+            )
+            .argument(InputValue::new("of", TypeRef::named_nn("ThingInput")))
+            .argument(InputValue::new("limitCents", TypeRef::named(TypeRef::INT)))
+            .argument(InputValue::new("beforeCents", TypeRef::named(TypeRef::INT)))
+            .argument(InputValue::new("anew", TypeRef::named(TypeRef::BOOLEAN))),
+        )
         .field(
             Field::new(
                 "setChecksLater",

@@ -13,8 +13,6 @@ use crate::error::{Error, Result, refused};
 /// What stands for no limit, in cents: more than anything will cost. What is left of it, which a part or a review gets,
 /// is no limit either, so all from half of it on is told as none.
 pub(super) const NO_LIMIT: i64 = 1_000_000_000_000;
-/// The least a yes gives work that reached its limit, in cents.
-const LEAST_MORE: i64 = 100;
 /// After this many turns in a row that broke, work has failed.
 const MAX_BROKE: i64 = 3;
 /// What an agent has in mind is read again for a tenth or less while its service still holds it,
@@ -72,6 +70,11 @@ pub enum Outcome {
     Broke(String),
     /// Its account is at its limit, until then in seconds since 1970.
     Limited(Option<i64>),
+    /// It ended its turn while this still ran, which ended with it. What it said is here too.
+    Unfinished {
+        said: String,
+        ran: String,
+    },
     /// It reached its spending limit.
     Spent,
     /// It was stopped, or Evoker was.
@@ -220,7 +223,10 @@ impl Store {
 
     /// Begins a turn, and says what its agent is told.
     pub fn begin(&mut self, due: Due) -> Result<Turn> {
-        let limit = self.number("limit.chat")?.unwrap_or(200);
+        let limit = match self.number("limit.chat")?.unwrap_or(200) {
+            0 => NO_LIMIT,
+            limit => limit,
+        };
         let note = self
             .setting("note")?
             .map(|note| format!("\nWhat the person wants you to keep to, always:\n{note}\n"))
@@ -385,7 +391,7 @@ impl Store {
             if ended == 0 {
                 return Ok(());
             }
-            if !matches!(outcome, Outcome::Said(_)) {
+            if !matches!(outcome, Outcome::Said(_) | Outcome::Unfinished { .. }) {
                 // It may have been cut off before it took in what it was told.
                 tx.execute("UPDATE told SET heard = NULL WHERE heard = ?", [turn.id])?;
             }
@@ -469,10 +475,11 @@ impl Store {
         let most = self.limit_cents()?;
         self.write(|tx| {
             let most = from.map_or(Ok(most), |work| left(tx, work))?;
-            let limit = limit_cents.unwrap_or(most);
-            if limit <= 0 || limit > most {
+            if most <= 0 || limit_cents.is_some_and(|limit| limit <= 0 || limit > most) {
                 return refused(format!("the limit may be at most {most} cents"));
             }
+            // A part draws from what the work may cost, unless it was given less.
+            let limit = limit_cents.unwrap_or(if from.is_some() { NO_LIMIT } else { most });
             if let Some(from) = from {
                 goes_on(tx, from)?;
                 let depth: i64 = tx.query_row(
@@ -505,10 +512,12 @@ impl Store {
             tx.execute(
                 &format!(
                     "INSERT INTO work (title, ask, state, may, by, agent, repository, part_of,
-                                       limit_cents, created_at, about_type, about, continues, home)
+                                       limit_cents, created_at, about_type, about, continues, home, paid_type, paid)
                      VALUES (?1, ?2, 'WAITING', ?3, ?4, ?5, ?6, ?7, ?8, {NOW},
                              (SELECT about_type FROM work WHERE id = ?7),
-                             (SELECT about FROM work WHERE id = ?7), ?9, ?10)"
+                             (SELECT about FROM work WHERE id = ?7), ?9, ?10,
+                             (SELECT paid_type FROM work WHERE id = ?7),
+                             (SELECT paid FROM work WHERE id = ?7))"
                 ),
                 params![
                     title(Some(name), ask),
@@ -593,39 +602,7 @@ impl Store {
             }
             // What a yes to installing does is done by then.
             if let Some(yes) = does.as_deref().and_then(|does| does.strip_prefix("limit")) {
-                let (limit, spent): (i64, i64) = tx.query_row(
-                    "SELECT limit_cents, spent_cents FROM work WHERE id = ?",
-                    [work],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )?;
-                let more = match answer.trim() {
-                    no if no.eq_ignore_ascii_case("no") => return stop(tx, by, work),
-                    // Before 0.1.6 the question did not say how much, but "as much again".
-                    word if word.eq_ignore_ascii_case("yes") => yes.trim().parse().unwrap_or(limit),
-                    none if none.eq_ignore_ascii_case("no limit") => NO_LIMIT,
-                    amount => match cents(amount) {
-                        None => {
-                            return refused(
-                                "say Yes, No, No limit, or a new limit in dollars, such as 5",
-                            );
-                        }
-                        Some(limit) if limit <= spent => {
-                            return refused(format!(
-                                "it has spent {} already, so the new limit has to be more than that",
-                                dollars(spent)
-                            ));
-                        }
-                        Some(limit) => limit - spent,
-                    },
-                };
-                // For it, and room for that in all it is a part of.
-                tx.execute(
-                    &format!(
-                        "UPDATE work SET limit_cents = max(limit_cents, spent_cents + ?2) WHERE id IN ({})",
-                        ABOVE.replace('?', "?1")
-                    ),
-                    [work, more],
-                )?;
+                super::limits::answered(tx, by, id, work, yes, answer)?;
             }
             tx.execute(
                 "UPDATE work SET state = 'WAITING' WHERE id = ? AND state = 'ASKING'
@@ -720,12 +697,12 @@ fn goes_on(tx: &Transaction, work: i64) -> Result<()> {
     refused("this work was stopped")
 }
 
-fn dollars(cents: i64) -> String {
+pub(super) fn dollars(cents: i64) -> String {
     format!("${}.{:02}", cents / 100, cents % 100)
 }
 
 /// An amount of money as a person writes it, such as `$5`, in cents.
-fn cents(written: &str) -> Option<i64> {
+pub(super) fn cents(written: &str) -> Option<i64> {
     let number: f64 = written.trim_start_matches('$').trim().parse().ok()?;
     (number > 0.0 && number <= 1_000_000.0).then(|| (number * 100.0).round() as i64)
 }
@@ -734,14 +711,16 @@ fn cents(written: &str) -> Option<i64> {
 pub(super) const ABOVE: &str = "WITH RECURSIVE up(id) AS (VALUES (?) UNION
     SELECT part_of FROM work JOIN up USING (id) WHERE part_of IS NOT NULL) SELECT id FROM up";
 
-/// What work may still cost: the least that is left of it and of all it is a part of.
-fn left(tx: &Transaction, work: i64) -> Result<i64> {
+/// What work may still cost: the least that is left of it, of all it is a part of, and of what pays for it.
+pub(super) fn left(tx: &Transaction, work: i64) -> Result<i64> {
     let own: i64 = tx.query_row(
         &format!("SELECT min(limit_cents - spent_cents) FROM work WHERE id IN ({ABOVE})"),
         [work],
         |row| row.get(0),
     )?;
-    Ok(own.min(left_by_rule(tx, work)?.unwrap_or(own)))
+    Ok(own
+        .min(left_by_rule(tx, work)?.unwrap_or(own))
+        .min(super::limits::left_to_pay(tx, work)?.unwrap_or(own)))
 }
 
 /// What work gets of the work it carries on.
@@ -900,7 +879,7 @@ fn answered(tx: &Transaction, turn: &Turn, outcome: &Outcome) -> Result<()> {
         threads::message(tx, &Caller::Agent(None), &said).map(drop)
     };
     match outcome {
-        Outcome::Said(text) => message(tx, "lead", text),
+        Outcome::Said(text) | Outcome::Unfinished { said: text, .. } => message(tx, "lead", text),
         // Somebody else answers, or the same one later.
         Outcome::Limited(_) | Outcome::Stopped => {
             tx.execute("UPDATE turns SET message = NULL WHERE id = ?", [turn.id])?;
@@ -913,7 +892,11 @@ fn answered(tx: &Transaction, turn: &Turn, outcome: &Outcome) -> Result<()> {
                 "I could not answer: {why}. What you said is kept. Say anything to try again."
             ),
         ),
-        Outcome::Spent => message(tx, "evoker", "This answer cost too much, so I stopped it."),
+        Outcome::Spent => message(
+            tx,
+            "evoker",
+            "This answer reached what one may cost, so I stopped it. You can set that higher, or to no limit, in Settings.",
+        ),
     }
 }
 
@@ -972,31 +955,23 @@ fn settle(
             )?;
             set("FAILED")
         }
-        Outcome::Spent => {
-            let limit: i64 =
-                tx.query_row("SELECT limit_cents FROM work WHERE id = ?", [work], |r| {
-                    r.get(0)
-                })?;
-            // To go on, its agent reads all it has in mind again. Less than this would pay for little else.
-            let more = limit.max(LEAST_MORE);
-            let text = format!(
-                "Work {work} reached its limit of {}. May it spend {} more?",
-                dollars(limit),
-                dollars(more)
-            );
-            add_question(
-                tx,
-                Some(work),
-                &text,
-                &["Yes".into(), "No limit".into(), "No".into()],
-                Some(&format!("limit {more}")),
-            )?;
-            set("ASKING")
-        }
+        Outcome::Spent => super::limits::reached(tx, work, &set),
         Outcome::Broke(why) => settle_broke(tx, work, why, &set),
-        Outcome::Said(text) => {
+        // Such an answer says only that it waits. If it goes on like that, it counts as it is.
+        Outcome::Unfinished { ran, .. } if left_undone(tx, work)? => {
+            let back = format!(
+                "You ended your turn while this still ran:\n\n{ran}\n\nWhat runs in the background ends with your turn, \
+                 and nobody tells you how it went. Run it again, wait for it within the same turn, and then do what \
+                 is left of what was asked."
+            );
+            tx.execute("UPDATE work SET back = ? WHERE id = ?", params![back, work])?;
+            set("WAITING")
+        }
+        Outcome::Said(text) | Outcome::Unfinished { said: text, .. } => {
+            // A review that ends without a result broke off, however often it says something.
             tx.execute(
-                "UPDATE work SET answer = iif(passes IS NOT NULL AND answer <> '', answer, ?), broke = 0
+                "UPDATE work SET answer = iif(passes IS NOT NULL AND answer <> '', answer, ?),
+                        broke = iif(reviews IS NOT NULL AND passes IS NULL, broke, 0)
                   WHERE id = ?",
                 params![text, work],
             )?;
@@ -1052,6 +1027,16 @@ fn settle(
             tell(tx, work, text)
         }
     }
+}
+
+/// Counts that work ended its turn with something still running. Says whether to have it go on.
+fn left_undone(tx: &Transaction, work: i64) -> Result<bool> {
+    let broke: i64 = tx.query_row(
+        "UPDATE work SET broke = broke + 1 WHERE id = ? RETURNING broke",
+        [work],
+        |row| row.get(0),
+    )?;
+    Ok(broke < MAX_BROKE)
 }
 
 /// Work whose agent broke off tries again, but not forever.
@@ -1122,6 +1107,7 @@ is your answer, in plain words, for the person who asked.
   like [the mock](/artifacts/12). When they ask for a mock in HTML, attach one HTML file that is whole in itself.
 - What earlier work attached, such as pictures and reports, you can open with `open_artifact`. Look at
   the pictures you were told of before you make a screen, and at your own screens before you hand them in.
+- Wait for tests and the like before you say your answer: what still runs when your turn is over ends with it.
 - Keep to the size of what was asked. A small change gets one quick look at whether it works, not a
   test suite.
 - Decide yourself what can be decided. Use `ask` only for what is truly the person's to choose, then

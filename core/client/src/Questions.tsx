@@ -9,7 +9,7 @@ import { Markdown } from "./Markdown";
 import { NeedsDialog } from "./Needs";
 import { Do, money } from "./parts";
 
-export interface Question { id: string; text: string; choices: string[]; /** The limit its work reached, if it asks for more. */ limitCents: number | null; work: { id: string; spentCents: number } | null; thread: { id: string; title: string; page: string } | null }
+export interface Question { id: string; text: string; choices: string[]; /** The limit its work reached, if it asks for more. */ limitCents: number | null; /** What is spent of that limit. */ spentCents: number | null; work: { id: string } | null; thread: { id: string; title: string; page: string } | null }
 export interface Need {
   id: string; title: string; text: string; page: string | null; does: string | null; addOn: string | null;
   question: Question | null; work: { id: string } | null; repository: { id: string; url: string | null } | null;
@@ -32,7 +32,7 @@ const LATER = "questions/later";
 /** Around every screen. */
 export function WaitingAround({ me, children }: { me: Me; children: ComponentChildren }) {
   const needs = useAsk<{ needs: Need[] }>(`{ needs { id title text page does addOn work { id } repository { id url }
-    question { id text choices limitCents work { id spentCents } thread { id title page } } } }`)?.needs;
+    question { id text choices limitCents spentCents work { id } thread { id title page } } } }`)?.needs;
   const [later, setLater] = useState<string[]>(() => JSON.parse(localStorage.getItem(LATER) ?? "[]"));
   const [isQuiet, quiet] = useState(false);
   const [list, setList] = useState<{ at?: string }>();
@@ -103,7 +103,7 @@ function Asked({ question, within }: { question: Question; within: boolean }) {
   );
 }
 
-export function Answer({ question: { id, text, choices, limitCents, work } }: { question: Question }) {
+export function Answer({ question: { id, text, choices, limitCents, spentCents, work } }: { question: Question }) {
   const [words, setWords] = useState("");
   const more = useAmount(limitCents ?? 0);
   const limit = limitCents === null ? undefined : more.cents;
@@ -125,7 +125,7 @@ export function Answer({ question: { id, text, choices, limitCents, work } }: { 
       }}>
         {limitCents !== null ? (
           <>
-            <p class="meta" id={`now-${id}`}>The limit is {money(limitCents)} now{work && <>, and {money(work.spentCents)} is spent</>}. Or set another. You can write a sum, such as +10.</p>
+            <p class="meta" id={`now-${id}`}>The limit is {money(limitCents)} now{spentCents !== null && <>, and {money(spentCents)} is spent</>}. Or set another. You can write a sum, such as +10.</p>
             <Amount of={more} label="New limit in dollars" about={`now-${id}`} />
           </>
         ) : <input value={words} onInput={(event) => setWords(event.currentTarget.value)} placeholder={choices.length ? "Or say it yourself" : "Your answer"} aria-label="Your answer" />}

@@ -10,6 +10,7 @@ export const types = {
   File: ["A file or picture somebody gave with a message.", "chat.read, or threads for those in your own threads"],
   Agent: ["Somebody with a name who uses a model.", "agents.read"],
   Question: ["Something that waits for a person.", "work.read"],
+  Limit: ["What all work on one of your things may cost together, and what is spent of it.", "rules.set"],
   Need: ["Something on Evoker’s list of what waits for the person: a question, a change that waits for a yes, a repository that cannot be reached, or what an add-on put there.", "work.read"],
   Approval: ["What there is to know about a change that waits for the person’s yes, in words to show beside the button.", "work.read"],
   Going: ["Something that goes on, as Evoker’s home shows it: a thing an add-on put there, or work that belongs to none.", "work.read"],
@@ -67,9 +68,10 @@ export const fields = {
   Question: {
     id: "", work: "The work that asks.", by: "Who asks.", text: "", choices: "Answers to pick from.",
     needsYes: "Whether something happens on a yes, such as installing. Only a person can give it, on Evoker’s own screens.",
-    limitCents: "The limit its work reached, while it asks whether that may spend more. Null for every other question.",
+    limitCents: "The limit that was reached, while it asks whether more may be spent: that of its work, of what that is a part of, or of what pays for it. Null for every other question.", spentCents: "What is spent of that limit.",
     answer: "Empty while it waits.", createdAt: "", answeredAt: "When the person did.", thread: "The thread it is asked in.",
   },
+  Limit: { type: "The type of the thing.", id: "The thing.", limitCents: "What all work on it may cost. Null is no limit.", spentCents: "What it cost so far, with what is being worked on." },
   Need: {
     id: "For evoker.openNeeds. It holds as long as the thing waits.", title: "What it is about.", text: "What the person should know. In Markdown, when it is a question or what an agent said.", since: "Since when it waits.",
     question: "Set when it is a question.", work: "Set when it is a change that waits for a yes.", repository: "Set when it is a repository.",
@@ -105,7 +107,7 @@ export const fields = {
     title: "A few plain words for the person’s list.", once: "A name for it. The same name again starts nothing, and gives the same work.",
     agent: "Who does it. Leave it out for whoever is free.", ask: "All the agent needs to know. It sees nothing else.",
     continues: "Earlier work of yours that this carries on. The same agent does it, and remembers, unless so much time went by that beginning anew is better.", may: "READ, or CHANGE, which needs a repository.", limitCents: "The most it may cost. The person’s own limit always holds.",
-    repository: "What it is done in.", about: "One of your things, so that you find the work again and rules apply to it.",
+    repository: "What it is done in.", about: "One of your things, so that you find the work again and rules apply to it.", paidBy: "One of your things that has a limit, from setLimit. This work draws from it, with all else that names it.",
     thread: "The thread of yours it belongs to. The person sees it there, and can have it told something or stopped.", says: "Whether what it answers is said in that thread, as its lead.",
   },
   OpenThread: {
@@ -138,6 +140,7 @@ export const reads = {
 export const others = {
   going: ["Going", "Gives all that goes on, what began first at the beginning.", "It is the ring on Evoker’s home."],
   needs: ["Need", "Gives everything that waits for the person, the newest first, at most 200.", "It is the list behind the mark at the top of every page."],
+  limits: ["Limit", "Gives what your things may cost, and what is spent of each.", "They are those you gave a limit with setLimit."],
   checksLater: ["Boolean", "Says whether the person has put formal checks off.", "Then agents build without them, and what is in place is checked when they are on again."],
   threadAbout: ["Thread", "Finds the thread about one of your things.", "Empty when it has none, or it was closed."],
   owners: ["Owner", "Lists under whom a repository can be made on GitHub: the person’s own account first, then their organisations.", "Empty when the person did not sign in to GitHub, which they do in Evoker’s Settings. An organisation can be missing when their sign-in may not list it."],
@@ -181,6 +184,9 @@ export const changes = {
     hold: true         # it then waits for release or sendBack
   )
 }`],
+  setLimit: ["Says what all work on one of your things may cost together. When that is reached, the person is asked once for all of it. From a page or a card it is what the person chose, and a program cannot change that.", "rules.set", `mutation {
+  setLimit(of: { type: "notes_Note", id: 3 }, limitCents: 5000)
+}`],
   setChecksLater: ["Puts formal checks off for everything, or back on. It is the same switch as in Evoker’s Settings, so call it only when the person presses yours. A program cannot.", "checks.set", `mutation { setChecksLater(later: true) }`],
   release: ["Lets a change in that your rule held.", "work.steer, or nothing for work you started", `mutation { release(id: 7) { state } }`],
   sendBack: ["Sends held work back to its agent, with what to do.", "work.steer, or nothing for work you started", `mutation { sendBack(id: 7, why: "The title is gone") { state } }`],
@@ -219,7 +225,7 @@ export const events = {
   "work.asking": "It asks the person something.", "work.held": "Its change waits to go in.", "work.done": "It is done.", "work.failed": "It could not be done.",
   "work.stopped": "Somebody stopped it.", "question.asked": "Something waits for the person.", "question.answered": "The person answered.",
   "need.added": "An add-on put something on the list of what waits.", "need.changed": "What it says there is different.", "need.gone": "It waits no more.", "going.changed": "An add-on changed what goes on on the home.",
-  "repository.changed": "Something new went in.", "model.checked": "A formal model was found, or its check began or ended.", "checks.changed": "The person put formal checks off, or back on. The thing is 0.", "agent.changed": "An agent was added or changed.", "row.changed": "One of your own things changed.",
+  "repository.changed": "Something new went in.", "model.checked": "A formal model was found, or its check began or ended.", "checks.changed": "The person put formal checks off, or back on. The thing is 0.", "agent.changed": "An agent was added or changed.", "row.changed": "One of your own things changed.", "limit.changed": "The person chose what work on one of your things may cost.",
 };
 
 /** What the changes take. */
@@ -233,6 +239,7 @@ export const args = {
     atOnce: "How many agents may do it at a time. The rest waits.", reviewers: "Agents that look at each change. All must let it pass.", lookAt: "What they are told to look at too.",
     needs: "Proof a change needs before it goes in: TESTS or MODEL.", hold: "Whether a change then waits for release or sendBack.",
   },
+  setLimit: { of: "The thing. Work draws from its limit when it names it in paidBy.", limitCents: "What all of it may cost. Leave it out for no limit.", beforeCents: "What was spent earlier, that no work with paidBy tells of.", anew: "Whether to count from 0 again, for something that comes back." },
   setChecksLater: { later: "True puts them off, false has them made while agents build." },
   release: { id: "The held work." },
   sendBack: { id: "The held work.", why: "What to do. The agent reads it." },
@@ -249,7 +256,7 @@ export const args = {
 /** What comes back from the changes that do not give the work. */
 export const gives = {
   newRepository: ["Repository", "The id of the new repository."], say: ["Message", "The id of the message."],
-  putOnGithub: [null, "Always true: the person was asked. The repository has a url once they said yes."], setRule: [null, "Always true."], setChecksLater: [null, "Always true."], wakeAt: [null, "Always true."], closeThread: [null, "Always true."], notify: [null, "Whether a device takes it."],
+  putOnGithub: [null, "Always true: the person was asked. The repository has a url once they said yes."], setRule: [null, "Always true."], setLimit: [null, "Always true."], setChecksLater: [null, "Always true."], wakeAt: [null, "Always true."], closeThread: [null, "Always true."], notify: [null, "Whether a device takes it."],
 };
 
 export const scalars = {

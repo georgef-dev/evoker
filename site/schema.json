@@ -994,6 +994,62 @@
   "fields": null
  },
  {
+  "kind": "OBJECT",
+  "name": "Limit",
+  "enumValues": null,
+  "inputFields": null,
+  "fields": [
+   {
+    "name": "type",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "String",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "id",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "ID",
+      "ofType": null
+     }
+    }
+   },
+   {
+    "name": "limitCents",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
+    "name": "spentCents",
+    "args": [],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Int",
+      "ofType": null
+     }
+    }
+   }
+  ]
+ },
+ {
   "kind": "ENUM",
   "name": "May",
   "enumValues": [
@@ -1194,6 +1250,56 @@
   "enumValues": null,
   "inputFields": null,
   "fields": [
+   {
+    "name": "setLimit",
+    "args": [
+     {
+      "name": "of",
+      "type": {
+       "kind": "NON_NULL",
+       "name": null,
+       "ofType": {
+        "kind": "INPUT_OBJECT",
+        "name": "ThingInput",
+        "ofType": null
+       }
+      }
+     },
+     {
+      "name": "limitCents",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "beforeCents",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Int",
+       "ofType": null
+      }
+     },
+     {
+      "name": "anew",
+      "type": {
+       "kind": "SCALAR",
+       "name": "Boolean",
+       "ofType": null
+      }
+     }
+    ],
+    "type": {
+     "kind": "NON_NULL",
+     "name": null,
+     "ofType": {
+      "kind": "SCALAR",
+      "name": "Boolean",
+      "ofType": null
+     }
+    }
+   },
    {
     "name": "setChecksLater",
     "args": [
@@ -2781,6 +2887,23 @@
     }
    },
    {
+    "name": "limits",
+    "args": [],
+    "type": {
+     "kind": "LIST",
+     "name": null,
+     "ofType": {
+      "kind": "NON_NULL",
+      "name": null,
+      "ofType": {
+       "kind": "OBJECT",
+       "name": "Limit",
+       "ofType": null
+      }
+     }
+    }
+   },
+   {
     "name": "threadAbout",
     "args": [
      {
@@ -2893,6 +3016,15 @@
    },
    {
     "name": "limitCents",
+    "args": [],
+    "type": {
+     "kind": "SCALAR",
+     "name": "Int",
+     "ofType": null
+    }
+   },
+   {
+    "name": "spentCents",
     "args": [],
     "type": {
      "kind": "SCALAR",
@@ -3274,6 +3406,14 @@
    },
    {
     "name": "about",
+    "type": {
+     "kind": "INPUT_OBJECT",
+     "name": "ThingInput",
+     "ofType": null
+    }
+   },
+   {
+    "name": "paidBy",
     "type": {
      "kind": "INPUT_OBJECT",
      "name": "ThingInput",

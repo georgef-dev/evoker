@@ -260,6 +260,7 @@ fn build(store: &Arc<Mutex<Store>>, reach: &Reach, add_ons: &[Manifest]) -> Resu
         .register(read::approval_object())
         .register(read::need_object(&core))
         .register(read::going_object(&core))
+        .register(read::limit_object())
         .register(listen::event())
         .register(listen::subscription(&core))
         .register(
@@ -268,6 +269,7 @@ fn build(store: &Arc<Mutex<Store>>, reach: &Reach, add_ons: &[Manifest]) -> Resu
                 .field(read::needs(&core))
                 .field(read::going(&core))
                 .field(read::checks_later(&core))
+                .field(read::limits(&core))
                 .field(read::thread_about(&core)),
         )
         .register(write::core(mutation, &core))

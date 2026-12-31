@@ -12,7 +12,7 @@ use crate::caller::Permission;
 use crate::error::{Error, Result, refused};
 use crate::owners::Owner;
 use crate::shape::{self, Shape, THING, TypeOf};
-use crate::store::{Approval, Going, Need, Row};
+use crate::store::{Approval, Going, Limit, Need, Row};
 
 const PAGE: usize = 20;
 const MAX_PAGE: usize = 100;
@@ -188,6 +188,47 @@ pub fn checks_later(core: &Core) -> Field {
             })
         },
     )
+}
+
+/// What the things of the add-on that asks may cost.
+pub fn limits(core: &Core) -> Field {
+    let core = core.clone();
+    Field::new("limits", TypeRef::named_nn_list("Limit"), move |ctx| {
+        let core = core.clone();
+        FieldFuture::new(async move {
+            let asking = asking(&ctx)?;
+            let all = core.store().limits(&asking.caller).map(Some);
+            let all = or_empty(&ctx, all.map_err(GraphError::from))?;
+            asking.take(all.as_ref().map_or(0, Vec::len))?;
+            Ok(all.map(|all| FieldValue::list(all.into_iter().map(FieldValue::owned_any))))
+        })
+    })
+}
+
+pub fn limit_object() -> Object {
+    let field = |name: &str, ty: TypeRef, get: fn(&Limit) -> Value| {
+        Field::new(name, ty, move |ctx| {
+            FieldFuture::new(async move {
+                let one = ctx.parent_value.try_downcast_ref::<Limit>()?;
+                Ok(Some(get(one)).filter(|value| *value != Value::Null))
+            })
+        })
+    };
+    Object::new("Limit")
+        .field(field("type", TypeRef::named_nn(TypeRef::STRING), |one| {
+            one.of.as_str().into()
+        }))
+        .field(field("id", TypeRef::named_nn(TypeRef::ID), |one| {
+            one.thing.to_string().into()
+        }))
+        .field(field("limitCents", TypeRef::named(TypeRef::INT), |one| {
+            one.limit_cents.into()
+        }))
+        .field(field(
+            "spentCents",
+            TypeRef::named_nn(TypeRef::INT),
+            |one| one.spent_cents.into(),
+        ))
 }
 
 /// All that waits for the person.

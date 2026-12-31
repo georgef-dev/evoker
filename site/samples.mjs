@@ -33,7 +33,7 @@ export const asks = {
 };
 
 /** What the reads give that are not of things. */
-export const others = { checksLater: false, going: [{ id: "going-1", title: "Bird calls", state: "WORKING" }, { id: "work-15", title: "Which ferns grow in the shade?", state: "WAITING" }], needs: [{ id: "question-5", title: "Which ferns grow in the shade?" }, { id: "need-2", title: "The bill of May" }], owners: [{ name: "ann", own: true }, { name: "a-company", own: false }], threadAbout: { id: "4", title: "Ferns" } };
+export const others = { checksLater: false, limits: [{ type: "notes_Note", id: "3", limitCents: 5000, spentCents: 1240 }], going: [{ id: "going-1", title: "Bird calls", state: "WORKING" }, { id: "work-15", title: "Which ferns grow in the shade?", state: "WAITING" }], needs: [{ id: "question-5", title: "Which ferns grow in the shade?" }, { id: "need-2", title: "The bill of May" }], owners: [{ name: "ann", own: true }, { name: "a-company", own: false }], threadAbout: { id: "4", title: "Ferns" } };
 
 /** What the examples of changing give: the work as it then is, or a plain value. */
 export const results = {

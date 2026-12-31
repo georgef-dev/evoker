@@ -7,6 +7,7 @@ mod files;
 mod formal;
 mod going;
 mod held;
+mod limits;
 mod needs;
 mod notify;
 mod remotes;
@@ -22,6 +23,7 @@ pub use files::Given;
 pub use formal::ToCheck;
 pub use going::{Going, UnderWay};
 pub use held::{Held, Needs, SEND_AGAIN, own_line};
+pub use limits::Limit;
 pub use needs::{Approval, Need, Put};
 pub use notify::{Note, Push};
 pub use remotes::Remote;
@@ -46,7 +48,7 @@ const MAX_ROW: usize = 256 * 1024;
 const MAX_TEXT: usize = 100_000;
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /// In order. New ones go last.
-const MIGRATIONS: [&str; 18] = [
+const MIGRATIONS: [&str; 19] = [
     include_str!("../schema.sql"),
     include_str!("../add_ons.sql"),
     include_str!("../keys.sql"),
@@ -65,6 +67,7 @@ const MIGRATIONS: [&str; 18] = [
     include_str!("../held_models.sql"),
     include_str!("../going.sql"),
     include_str!("../one_home.sql"),
+    include_str!("../limits.sql"),
 ];
 
 pub struct Store {
@@ -84,6 +87,8 @@ pub struct StartWork {
     pub agent: Option<i64>,
     pub repository: Option<i64>,
     pub about: Option<(String, i64)>,
+    /// The thing of the add-on whose limit pays for it.
+    pub paid_by: Option<(String, i64)>,
     /// Earlier work of the same caller that this carries on, by the same agent with what it has in mind.
     pub continues: Option<i64>,
     /// The thread of the caller it belongs to, and whether its answer is said there.
@@ -131,7 +136,15 @@ fn table(name: &str) -> Option<(&'static str, &'static str)> {
             "questions",
             "json_object('work', work, 'by', by, 'text', text, 'choices', json(choices),
               'needsYes', json(iif(does IS NULL, 'false', 'true')), 'answer', answer,
-              'limitCents', iif(answer IS NULL AND does LIKE 'limit%', (SELECT iif(limit_cents < 500000000000, limit_cents, NULL) FROM work WHERE id = questions.work), NULL),
+              'limitCents', iif(answer IS NULL AND does LIKE 'limit%', iif(pays = 0,
+                (SELECT l.limit_cents FROM limits l JOIN work w ON w.paid_type = l.type AND w.paid = l.thing WHERE w.id = questions.work),
+                (SELECT iif(limit_cents < 500000000000, limit_cents, NULL) FROM work WHERE id = coalesce(pays, questions.work))), NULL),
+              'spentCents', iif(answer IS NULL AND does LIKE 'limit%', iif(pays = 0,
+                (SELECT l.before_cents + coalesce(sum(o.spent_cents), 0) FROM work w
+                   JOIN limits l ON w.paid_type = l.type AND w.paid = l.thing
+                   JOIN work o ON o.paid_type = l.type AND o.paid = l.thing AND o.part_of IS NULL AND o.id > l.counted
+                  WHERE w.id = questions.work),
+                (SELECT spent_cents FROM work WHERE id = coalesce(pays, questions.work))), NULL),
               'createdAt', created_at, 'answeredAt', answered_at, 'thread', thread)",
         ),
         "Proof" => (
@@ -330,6 +343,10 @@ impl Store {
                 params![id, shape.name],
             )? > 0;
             if gone {
+                tx.execute(
+                    "DELETE FROM limits WHERE type = ? AND thing = ?",
+                    params![shape.name, id],
+                )?;
                 record(tx, by, "row.changed", &shape.name, id)?;
             }
             Ok(gone)
@@ -431,8 +448,16 @@ impl Store {
             return refused("say which repository to change");
         }
         let most = self.limit_cents()?;
-        let limit = work.limit_cents.map_or(most, |limit| limit.min(most));
+        if let Some((of, _)) = &work.paid_by
+            && !matches!(by, Caller::AddOn { name, .. } if of.starts_with(&format!("{name}_")))
+        {
+            return refused("only something of the add-on's own pays for its work");
+        }
         self.write(|tx| {
+            let limit = match &work.paid_by {
+                Some(pays) => limits::own_limit(tx, pays, work.limit_cents, most)?,
+                None => work.limit_cents.map_or(most, |limit| limit.min(most)),
+            };
             let before = work::Before::of(tx, by, work.continues)?;
             if let Some(thread) = work.thread {
                 let own = tx
@@ -445,8 +470,8 @@ impl Store {
             tx.execute(
                 &format!(
                     "INSERT INTO work (once, title, ask, state, may, by, agent, repository, about_type, about,
-                                       limit_cents, continues, home, thread, says, created_at)
-                     VALUES (?, ?, ?, 'WAITING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW})"
+                                       limit_cents, continues, home, thread, says, paid_type, paid, created_at)
+                     VALUES (?, ?, ?, 'WAITING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW})"
                 ),
                 params![
                     work.once,
@@ -462,7 +487,9 @@ impl Store {
                     work.continues,
                     before.home,
                     work.thread,
-                    work.says
+                    work.says,
+                    work.paid_by.as_ref().map(|(of, _)| of),
+                    work.paid_by.as_ref().map(|(_, id)| id)
                 ],
             )?;
             let id = tx.last_insert_rowid();
