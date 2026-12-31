@@ -169,6 +169,8 @@ setGoing(going: [{ key: "3", title: "Bird calls", text: "Recordings by day", pag
     work that runs, and then the limit for one piece of work in Settings does not hold as well.
   - Your program can say what holds until they choose, with `beforeCents` for what was spent earlier. It does not change
     what they chose. For something that comes back, call it with `anew: true` each time, and it counts from 0.
+  - `{ usualLimitCents }` is what the person lets one piece of work cost. When it is empty they want no limit, so begin
+    without one: until they choose one for the thing itself, what your program sets does not hold then.
   - `{ limits { type id limitCents spentCents } }` gives all of yours. The event `limit.changed` tells you that the
     person chose another, on your page or in their answer. Take that over if you keep it too.
 - **A rule** is kept by Evoker, whatever agents or your program do. All work about the thing, and its

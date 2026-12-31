@@ -140,6 +140,7 @@ export const reads = {
 export const others = {
   going: ["Going", "Gives all that goes on, what began first at the beginning.", "It is the ring on Evoker’s home."],
   needs: ["Need", "Gives everything that waits for the person, the newest first, at most 200.", "It is the list behind the mark at the top of every page."],
+  usualLimitCents: ["Int", "Gives what the person lets one piece of work cost, as they set it in Settings.", "Nothing is no limit. Begin what you limit yourself without one then."],
   limits: ["Limit", "Gives what your things may cost, and what is spent of each.", "They are those you gave a limit with setLimit."],
   checksLater: ["Boolean", "Says whether the person has put formal checks off.", "Then agents build without them, and what is in place is checked when they are on again."],
   threadAbout: ["Thread", "Finds the thread about one of your things.", "Empty when it has none, or it was closed."],

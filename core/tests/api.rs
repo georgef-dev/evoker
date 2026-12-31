@@ -934,3 +934,71 @@ async fn all_work_on_a_thing_draws_from_one_limit_and_asks_once() {
     let (_, wrong) = ask(&api, &other, &set("limitCents: 1")).await;
     assert!(!wrong.is_empty());
 }
+
+#[tokio::test]
+async fn no_limit_in_settings_lifts_all_that_the_person_did_not_choose() {
+    let me = Caller::Person(1);
+    let api = api();
+    let may = [
+        Permission::WorkStart,
+        Permission::RulesSet,
+        Permission::RepositoriesRead,
+    ];
+    let page = add_on("ideas", &may);
+    let program = Caller::AddOn {
+        program: true,
+        name: "ideas".into(),
+        allowed: may.iter().cloned().collect(),
+    };
+    api.store()
+        .add_agent(&me, "opus", 1, "opus", None, 4)
+        .unwrap();
+    let mut things = Vec::new();
+    for (caller, name) in [(&program, "Trains"), (&page, "Ships")] {
+        let of = format!(
+            r#"{{ type: "ideas_Idea", id: {} }}"#,
+            keep(&api, name, "").await
+        );
+        fine(
+            &api,
+            caller,
+            &format!("mutation {{ setLimit(of: {of}, limitCents: 100) }}"),
+        )
+        .await;
+        things.push(format!(
+            r#"mutation {{ startWork(input: {{ ask: "a", may: READ, paidBy: {of} }}) {{ limitCents }} }}"#
+        ));
+        fine(&api, &program, things.last().unwrap()).await;
+    }
+    for _ in 0..2 {
+        let mut store = api.store();
+        let due = store.due().unwrap().unwrap();
+        let turn = store.begin(due).unwrap();
+        assert!(!store.spent(turn.id, turn.work, 100).unwrap());
+        store.end(&turn, None, None, None, &Outcome::Spent).unwrap();
+    }
+    let open = async || {
+        fine(&api, &me, "{ needs { id } }").await["needs"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    let limits = async || {
+        let all = fine(&api, &page, "{ usualLimitCents limits { limitCents } }").await;
+        (
+            all["usualLimitCents"].clone(),
+            all["limits"][0]["limitCents"].clone(),
+            all["limits"][1]["limitCents"].clone(),
+        )
+    };
+    assert_eq!(open().await, 2);
+    assert_eq!(limits().await, (json!(2500), json!(100), json!(100)));
+
+    api.store().change_setting(&me, "limit.work", "0").unwrap();
+    assert_eq!(limits().await, (json!(null), json!(null), json!(100)));
+    assert_eq!(open().await, 1, "the one they chose still asks");
+    let mut store = api.store();
+    let due = store.due().unwrap().expect("the other goes on");
+    let turn = store.begin(due).unwrap();
+    assert!(store.spent(turn.id, turn.work, 1_000_000).unwrap());
+}

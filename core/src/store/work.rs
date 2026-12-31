@@ -479,6 +479,8 @@ impl Store {
                 return refused(format!("the limit may be at most {most} cents"));
             }
             // A part draws from what the work may cost, unless it was given less.
+            // Where the person wants none, an agent does not make them answer for one of its own.
+            let limit_cents = limit_cents.filter(|_| from.is_none() || most < NO_LIMIT);
             let limit = limit_cents.unwrap_or(if from.is_some() { NO_LIMIT } else { most });
             if let Some(from) = from {
                 goes_on(tx, from)?;

@@ -122,6 +122,7 @@ window.DOCS = [["Introduction","index.html","","Everything in Evoker is reached 
 ["formalModels","queries/formalModels.html","query","Gives formalModels in pages, with the newest first."],
 ["going","queries/going.html","query","Gives all that goes on, what began first at the beginning."],
 ["needs","queries/needs.html","query","Gives everything that waits for the person, the newest first, at most 200."],
+["usualLimitCents","queries/usualLimitCents.html","query","Gives what the person lets one piece of work cost, as they set it in Settings."],
 ["limits","queries/limits.html","query","Gives what your things may cost, and what is spent of each."],
 ["checksLater","queries/checksLater.html","query","Says whether the person has put formal checks off."],
 ["threadAbout","queries/threadAbout.html","query","Finds the thread about one of your things."],

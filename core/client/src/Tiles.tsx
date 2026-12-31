@@ -294,7 +294,7 @@ export function Tiles({ me, renew }: Screen) {
         top={<div class="spent-now"><p><strong>{money(me.spent.day)}</strong> spent, {money(me.spent.week)} in 7 days</p>
           {most && <div class={used >= 90 ? "meter-bar low" : "meter-bar"} aria-hidden="true"><span style={{ width: `${used}%` }} /></div>}</div>} />
       <Theme {...both} />
-      <Dollars {...both} wide={4} name="limit.work" title="One piece of work may cost" label="One piece of work, in dollars" about="Then it stops and asks you." sums={[5, 10, 25, 50, 100]} none="0" />
+      <Dollars {...both} wide={4} name="limit.work" title="One piece of work may cost" label="One piece of work, in dollars" about={me.settings["limit.work"] === 0 ? "What an add-on limits by itself has no limit either. A limit you choose for one thing still holds." : "Then it stops and asks you."} sums={[5, 10, 25, 50, 100]} none="0" />
       <Dollars {...both} wide={4} name="limit.chat" title="An answer in the chat may cost" label="One answer in the chat, in dollars" about="It is cut off there." sums={[1, 2, 5, 10]} none="0" />
       <Stretch {...both} />
       <Tile wide={7} title={me.addOns.length ? on === me.addOns.length ? `All ${count(on, "add-on")} ${on === 1 ? "is" : "are"} on` : `${on} of ${count(me.addOns.length, "add-on")} on` : "No add-ons yet"} to="#/settings/add-ons" more="Get another"

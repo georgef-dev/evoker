@@ -190,6 +190,22 @@ pub fn checks_later(core: &Core) -> Field {
     )
 }
 
+/// What the person lets one piece of work cost.
+pub fn usual_limit(core: &Core) -> Field {
+    let core = core.clone();
+    Field::new(
+        "usualLimitCents",
+        TypeRef::named(TypeRef::INT),
+        move |ctx| {
+            let core = core.clone();
+            FieldFuture::new(async move {
+                let caller = asking(&ctx)?.caller.clone();
+                Ok(core.store().usual_limit(&caller)?.map(Value::from))
+            })
+        },
+    )
+}
+
 /// What the things of the add-on that asks may cost.
 pub fn limits(core: &Core) -> Field {
     let core = core.clone();

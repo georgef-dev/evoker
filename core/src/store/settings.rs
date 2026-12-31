@@ -4,7 +4,7 @@ use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 
 use super::{Store, work};
-use crate::caller::Caller;
+use crate::caller::{Caller, Permission};
 use crate::error::{Result, refused};
 
 /// The numbers: a name, the least and most, and what holds when nothing is set.
@@ -107,7 +107,13 @@ impl Store {
             return refused(format!("there is no setting {name}"));
         };
         match value.parse::<i64>() {
-            Ok(number) if (*least..=*most).contains(&number) => self.keep(name, value),
+            Ok(number) if (*least..=*most).contains(&number) => {
+                self.keep(name, value)?;
+                if name == "limit.work" && number == 0 {
+                    self.write(|tx| super::limits::none_any_more(tx, by))?;
+                }
+                Ok(())
+            }
             Ok(_) => refused("that number is too small or too large"),
             Err(_) => refused("write a number, or leave it empty"),
         }
@@ -127,6 +133,12 @@ impl Store {
             0 => work::NO_LIMIT,
             limit => limit,
         })
+    }
+
+    /// The same for an add-on that sets limits: what the person thinks work may cost, with nothing for no limit.
+    pub fn usual_limit(&self, by: &Caller) -> Result<Option<i64>> {
+        by.check(&Permission::RulesSet)?;
+        Ok(Some(self.limit_cents()?).filter(|limit| *limit < work::NO_LIMIT))
     }
 
     pub fn settings(&self) -> Result<Value> {

@@ -21,7 +21,10 @@ pub struct Limit {
     pub spent_cents: i64,
 }
 
-const LIMIT: &str = "SELECT type, thing, limit_cents, before_cents + (SELECT coalesce(sum(w.spent_cents), 0) FROM work w
+/// Where the person wants no limit on work, one they did not choose themselves does not hold.
+const LIMIT: &str = "SELECT type, thing,
+         iif(l.chosen OR NOT EXISTS (SELECT 1 FROM settings WHERE name = 'limit.work' AND value = '0'), limit_cents, NULL),
+         before_cents + (SELECT coalesce(sum(w.spent_cents), 0) FROM work w
          WHERE w.paid_type = l.type AND w.paid = l.thing AND w.part_of IS NULL AND w.id > l.counted) FROM limits l";
 
 fn read(row: &rusqlite::Row) -> rusqlite::Result<Limit> {
@@ -125,16 +128,50 @@ fn go_on(tx: &Transaction, by: &Caller, of: &str, thing: i64) -> Result<()> {
         .query_map(params![of, thing], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     for id in asked {
-        tx.execute(
-            &format!(
-                "UPDATE questions SET answer = ?, answered_at = {} WHERE id = ?",
-                super::NOW
-            ),
-            params![now, id],
-        )?;
-        record(tx, by, "question.answered", "Question", id)?;
+        answer(tx, by, id, &now)?;
     }
     wake(tx, "w.paid_type = ?1 AND w.paid = ?2", params![of, thing])
+}
+
+/// The person wants no limit on work, in Settings. That holds at once: all that stands still for want of money goes on,
+/// but for what has a limit they chose for it.
+pub(super) fn none_any_more(tx: &Transaction, by: &Caller) -> Result<()> {
+    tx.execute(
+        &format!("UPDATE work SET limit_cents = {NO_LIMIT} WHERE state IN {OPEN}"),
+        [],
+    )?;
+    let given: Vec<(String, i64)> = tx
+        .prepare("SELECT type, thing FROM limits WHERE NOT chosen AND limit_cents IS NOT NULL")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (of, thing) in given {
+        go_on(tx, by, &of, thing)?;
+        record(tx, by, "limit.changed", &of, thing)?;
+    }
+    let asked: Vec<(i64, i64)> = tx
+        .prepare(&format!(
+            "SELECT q.id, q.work FROM questions q JOIN work w ON w.id = q.work
+              WHERE q.answer IS NULL AND q.does LIKE 'limit%' AND coalesce(q.pays, q.work) IN
+                    (SELECT id FROM work WHERE limit_cents >= {NO_LIMIT})"
+        ))?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, work) in asked {
+        answer(tx, by, id, "No limit")?;
+        wake(tx, "w.id = ?", [work])?;
+    }
+    Ok(())
+}
+
+fn answer(tx: &Transaction, by: &Caller, question: i64, said: &str) -> Result<()> {
+    tx.execute(
+        &format!(
+            "UPDATE questions SET answer = ?, answered_at = {} WHERE id = ?",
+            super::NOW
+        ),
+        params![said, question],
+    )?;
+    record(tx, by, "question.answered", "Question", question)
 }
 
 /// Work that asks, with nothing asked any more, goes on.

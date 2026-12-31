@@ -270,6 +270,7 @@ fn build(store: &Arc<Mutex<Store>>, reach: &Reach, add_ons: &[Manifest]) -> Resu
                 .field(read::going(&core))
                 .field(read::checks_later(&core))
                 .field(read::limits(&core))
+                .field(read::usual_limit(&core))
                 .field(read::thread_about(&core)),
         )
         .register(write::core(mutation, &core))
