@@ -84,10 +84,11 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 // ---- How things stand
 const ended = (work) => ["DONE", "FAILED", "STOPPED"].includes(work.state);
 const works = (run) => (run ? [...run.leading, ...run.features.map((f) => f.work)].filter(Boolean) : []);
-const asking = (run) => works(run).filter((w) => w.state === "ASKING");
+// Also what is asked by a part of the work, such as its review: until that is answered, all of it stands still.
+const asking = (run) => works(run).filter((w) => !ended(w)).flatMap((w) => [w, ...w.parts?.nodes ?? []]).filter((w) => w?.state === "ASKING");
 // Changes that are done, and wait for the person to let them in.
 const waiting = (run) => (run?.features ?? []).filter((f) => f.work?.state === "HELD" && f.work.waitsFor === "RELEASE");
-// Agents whose account is at its limit go on by themselves. An Evoker before 0.1.7 does not tell of it.
+// Agents whose account is at its limit go on by themselves. An Evoker before 0.2.0 does not tell of it.
 const PAUSED = typeof evoker.time === "function" ? " pausedUntil" : "";
 const pausedWord = (w) => (w?.pausedUntil ? `Agents are at their limit until ${evoker.time(w.pausedUntil)}` : null);
 const allPaused = (run) => {
@@ -117,18 +118,19 @@ const standing = (project, o, track) => {
   if (run?.state === "failed") return ["Failed", need];
   if (run?.state === "going" && run.problem) return ["Could not start", "need"];
   if (lostTrigger(o)) return ["Does not know when to start", "need"];
-  if (run?.state === "met") return ["Done", ""];
+  if (run?.state === "met") return ["Done", "done"];
   if (run?.state === "stopped") return [going(run) ? "Stopping" : "Stopped", ""];
-  if (allPaused(run)) return [pausedWord(allPaused(run)), ""];
+  if (allPaused(run)) return [pausedWord(allPaused(run)), "wait"];
   if (going(run)) {
     const lead = run.leading.at(-1);
     if (lead && !ended(lead)) return [run.leading.length === 1 ? "The lead is planning" : "The lead is checking", "live"];
     return ["Being worked on", "live"];
   }
-  if (project.paused) return ["Paused", ""];
-  if (waitsForPlace(project)) return ["Waits for the repository", ""];
-  if (run) return ["Waits for its turn", ""];
-  return [o.starts === "once" ? "Starts in a moment" : o.starts === "schedule" ? "Waits for its time" : o.starts === "after" ? "Waits for another objective" : "Waits for a change", ""];
+  if (project.idea) return ["Kept until you start the project", "wait"];
+  if (project.paused) return ["Paused", "wait"];
+  if (waitsForPlace(project)) return ["Waits for the repository", "wait"];
+  if (run) return ["Waits for its turn", "wait"];
+  return [o.starts === "once" ? "Starts in a moment" : o.starts === "schedule" ? "Waits for its time" : o.starts === "after" ? "Waits for another objective" : "Waits for a change", "wait"];
 };
 
 // All that waits for the person, the most pressing first.
@@ -158,24 +160,25 @@ const meter = ({ done, total }) => (total && done < total ? make("span", { class
 // What a whole project does.
 const stands = (project, tracks) => {
   const needs = needsOf(project, tracks);
+  if (project.idea) return needs.length ? [`Idea, not started · ${needs[0].word}`, "need"] : project.idea.wish ? ["Idea, waits for you to start it", "need"] : ["Idea, not started", "wait"];
   if (needs.length) return [needs.length === 1 ? needs[0].word : `${needs.length} things need you`, "need"];
   if (tracks.some((t) => going(t.run))) {
     if (project.paused) return ["Paused, but what runs is finished first", "live"];
     const live = tracks.filter((t) => going(t.run)).map((t) => standing(project, t.objective, t));
     return live.every(([word]) => word === live[0][0]) ? live[0] : ["Being worked on", "live"];
   }
-  if (project.paused) return ["Paused", ""];
+  if (project.paused) return ["Paused", "wait"];
   if (making(project)) return ["Its repository is being made", "live"];
-  if (!tracks.length) return ["No objectives yet", ""];
+  if (!tracks.length) return ["No objectives yet", "wait"];
   const idle = tracks.filter((t) => t.run?.state !== "met");
   if (idle.length) {
     const words = idle.map((t) => standing(project, t.objective, t)[0]);
     const turn = words.find((w) => ["Waits for its turn", "Starts in a moment"].includes(w));
-    if (turn) return [turn, ""];
+    if (turn) return [turn, "wait"];
   }
   const next = tracks.map((t) => t.nextAt).filter(Boolean).sort()[0];
-  if (next) return [`${idle.length ? "Starts" : "Done for now, next"} ${day(next)}`, ""];
-  return [idle.length ? standing(project, idle[0].objective, idle[0])[0] : "Done", ""];
+  if (next) return [`${idle.length ? "Starts" : "Done for now, next"} ${day(next)}`, "wait"];
+  return idle.length ? standing(project, idle[0].objective, idle[0]) : ["Done", "done"];
 };
 
 // The newest thing it can tell: how an objective ended, or else a feature that got done.
@@ -248,22 +251,24 @@ const spending = async () => {
 
 // All projects, for the list and the card. `shown` gets them with those that need the person first, then what runs.
 const overview = (shown, failed) => {
-  let [projects, tracks, spent] = [null, null, new Map()];
+  let [projects, tracks, ideas, spent] = [null, null, null, new Map()];
   let asked = 0;
   const tell = async () => {
-    if (!projects || !tracks) return;
+    if (!projects || !tracks || !ideas) return;
     const mine = ++asked;
     try { const now = await spending(); if (mine !== asked) return; spent = now; } catch (error) { failed(error); }
     const rank = { need: 0, live: 1 };
-    shown(projects.filter((p) => !p.removed).map((p) => {
+    shown(projects.filter((p) => !p.removed).map((it) => {
+      const p = { ...it, idea: ideas.find((i) => i.project?.id === it.id) ?? null };
       const its = tracks.filter((t) => t.objective?.project?.id === p.id && !t.objective.removed).reverse();
       const [word, kind] = stands(p, its);
       return { ...p, word, kind, objectives: its.length, far: progress(its), last: latest(its), spent: spent.get(p.id) ?? 0 };
-    }).sort((a, b) => (rank[a.kind] ?? 2) - (rank[b.kind] ?? 2)));
+    }).sort((a, b) => (rank[a.kind] ?? (a.idea ? 3 : 2)) - (rank[b.kind] ?? (b.idea ? 3 : 2))));
   };
-  liveList("projects_projects", "id name paused removed place { id state } repository { id name url problem }", 50, (x) => { projects = x; tell(); }, failed);
+  liveList("projects_ideas", "id at wish project { id }", 100, (x) => { ideas = x; tell(); }, failed);
+  liveList("projects_projects", "id name about paused removed place { id state } repository { id name url problem }", 50, (x) => { projects = x; tell(); }, failed);
   liveList("projects_tracks", `id nextAt objective { id removed starts after { id removed } waitsFor { id removed } repository { id } project { id } }
-    run { id state settled problem summary startedAt endedAt beforeCents leading { id state spentCents${PAUSED} } features { id title work { id state endedAt spentCents waitsFor${PAUSED} } } }
+    run { id state settled problem summary startedAt endedAt beforeCents leading { id state spentCents${PAUSED} } features { id title work { id state endedAt spentCents waitsFor${PAUSED} parts(first: 5) { nodes { id state } } } } }
     earlier { id summary startedAt endedAt }`, 10, (x) => { tracks = x; tell(); }, failed);
 };
 
@@ -277,10 +282,11 @@ const projectLine = (p) => {
   return make("div", { className: "line-of-one", key: `line-${p.id}` }, projectItem(p),
     url && canOpen(url) ? make("a", { className: "goes", href: url, title: url, ariaLabel: `Repository of ${p.name}: ${bare(url)}` }, bare(url)) : null);
 };
-const projectItem = (p, onCard, short) => make("button", { type: "button", className: "item", key: `project-${p.id}`, onclick: () => evoker.open(`/project/${p.id}`) },
+const projectItem = (p) => make("button", { type: "button", className: "item", key: `project-${p.id}`, onclick: () => evoker.open(`/project/${p.id}`) },
   make("span", { className: "item-words" },
     make("span", {}, p.name),
-    make("span", { className: "meta" }, dot(p.kind), facts(p.word, p.far.words, !onCard && p.objectives > 1 && count(p.objectives, "objective"), onCard && `${money(p.spent)} spent`)),
-    short ? null : meter(p.far),
-    p.last && !short ? make("span", { className: "meta short" }, `Latest: ${glance(p.last.text, 200)}`) : null),
-  onCard ? null : make("span", { className: "item-end meta" }, `${money(p.spent)} spent`));
+    make("span", { className: "meta" }, dot(p.kind), facts(p.word, p.far.words, p.objectives > (p.idea ? 0 : 1) && count(p.objectives, "objective")), (p.spent || !p.idea) ? make("span", { className: "on-narrow" }, ` · ${money(p.spent)} spent`) : null),
+    meter(p.far),
+    p.idea && p.about ? make("span", { className: "meta short" }, glance(p.about, 200)) : null,
+    p.last ? make("span", { className: "meta short" }, `Latest: ${glance(p.last.text, 200)}`) : null),
+  p.idea && !p.spent ? null : make("span", { className: "item-end meta on-wide" }, `${money(p.spent)} spent`));

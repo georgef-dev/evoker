@@ -29,8 +29,8 @@ form > .panel-foot { border-top: 1px solid var(--line); }
 .said-line:not(.wrong, :has(.check, .wrong)) { height: 0; margin: 0 !important; overflow: hidden; }
 .need-box > .said-line, [data-key="said"] > .said-line { padding: 0; }
 .said-line.wrong { padding-block: 0 var(--space-3); }
-[data-in="card"] .title { min-height: 0; margin-bottom: var(--space-1); }
-[data-in="card"] .item { min-height: 56px; }
+[data-in="card"] .thing { align-items: flex-start; }
+[data-in="card"] .thing > .dot { flex: none; margin-top: 0.3em; }
 /* A repository: where it is, with a link that is large enough to press. */
 .goes { display: inline-flex; align-items: center; min-height: var(--tap); overflow-wrap: anywhere; }
 .item.wraps { flex-wrap: wrap; }
@@ -65,3 +65,76 @@ form > .panel-foot { border-top: 1px solid var(--line); }
 .one-of { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-3); min-height: var(--tap); }
 .item.tall .one-of > input { flex: none; padding: 0; width: 1.25rem; height: 1.25rem; min-width: 0; min-height: 0; margin: 0; accent-color: var(--live); }
 .one-of > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* The brief: what is written, and the field it is written in, which grows with it. */
+form > .part > .item { border-top: 1px solid var(--line); }
+.brief { padding-top: var(--space-4); overflow-wrap: anywhere; }
+.brief-field { width: 100%; min-height: 16rem; max-height: 70vh; field-sizing: content; }
+.brief > * + * { margin-top: var(--space-3); }
+.panel-foot > .meta:empty { display: none; }
+.brief-field.short-one { min-height: 9rem; }
+.panel:has(> [data-key^="brief-project"]) { padding: 0; }
+.brief summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; }
+
+/* The formal checks. Each state has a mark of its own shape, so that none rests on its colour. */
+.mark { display: inline-grid; place-items: center; flex: none; width: 1.25rem; height: 1.25rem; border: 1.5px solid var(--line-strong); border-radius: 50%; font: 700 .8125rem / 1 var(--font); color: var(--ink-soft); }
+.mark.holds::before { content: ""; width: .3rem; height: .55rem; border: solid var(--ink); border-width: 0 2px 2px 0; transform: translateY(-.06rem) rotate(45deg); }
+.mark.fails { border-color: var(--wrong); background: var(--wrong); color: var(--panel); }
+.mark.fails::before { content: "!"; }
+.mark.unable { border-color: var(--need); color: var(--ink); }
+.mark.unable::before { content: "?"; }
+.mark.checking { border: 2.5px solid var(--line-strong); border-top-color: var(--live); border-right-color: var(--live); animation: turn 1.6s linear infinite; }
+.mark.waiting { border-style: dashed; border-color: var(--ink-soft); }
+@keyframes turn { to { rotate: 1turn; } }
+.checks-head { padding: var(--space-4); }
+.checks-figure { font-size: var(--text-figure); font-weight: 650; line-height: 1.25; letter-spacing: -.01em; }
+.checks-head > * + .meta { margin-top: var(--space-2); }
+.checks-bar { display: flex; gap: 2px; height: 12px; margin-top: var(--space-3); }
+.checks-bar > span { flex: 1; min-width: 2px; border-radius: 3px; background: var(--ink-soft); }
+.checks-bar > .fails { background: var(--wrong); }
+.checks-bar > .unable { border: 1.5px solid var(--need); background: none; }
+.checks-bar > .checking { background: var(--live); animation: 1.6s ease-in-out infinite beat; }
+.checks-bar > .waiting { border: 1.5px solid var(--line-strong); background: none; }
+.tally { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.tally > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.checks-head + details, .check-item + .check-item { border-top: 1px solid var(--line); }
+.check-item > summary.item { justify-content: flex-start; align-items: flex-start; gap: var(--space-3); }
+.check-item > summary.item::after { align-self: center; }
+.check-item > summary .mark { margin-top: 2px; }
+.check-item > summary .rule { line-height: 1.4; }
+.check-item > .item-more { padding-left: calc(var(--space-4) + 1.25rem + var(--space-3)); }
+.check-item .item-more > .facts { padding: 0; margin-top: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); }
+.check-item.fails { background: color-mix(in srgb, var(--wrong) 7%, transparent); box-shadow: inset 4px 0 var(--wrong); }
+.check-item.fails > summary .meta { color: var(--ink); }
+.plain-fold > summary { display: flex; align-items: center; gap: var(--space-2); min-height: var(--tap); font: 600 var(--text-s) var(--font); cursor: pointer; list-style: none; text-decoration: underline; text-underline-offset: .2em; }
+.plain-fold > summary::-webkit-details-marker { display: none; }
+.raw-found { max-height: 24rem; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); font: var(--text-s) / 1.5 var(--mono); overflow: auto; overflow-wrap: normal; }
+.steps ol { margin: 0; padding: 0; list-style: none; }
+.steps > * + * { margin-top: var(--space-3); }
+/* The steps hang on a line, and the last one is where it goes wrong. */
+.steps li { position: relative; display: grid; gap: var(--space-1); padding: 0 0 var(--space-3) var(--space-6); }
+.steps li::before { content: attr(data-n); position: absolute; left: 0; top: 1px; z-index: 1; display: grid; place-items: center; min-width: 1.375rem; height: 1.375rem; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--panel); font: 600 .75rem / 1 var(--font); }
+.steps li:not(:last-child)::after { content: ""; position: absolute; left: .6875rem; top: 1.25rem; bottom: 0; border-left: 1px solid var(--line-strong); }
+.steps li:last-child::before { border: 2px solid var(--wrong); }
+.step-name { font-weight: 600; }
+.step-values { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+.step-values code { padding: 1px var(--space-2); border-radius: var(--radius-s); background: var(--raised); font: var(--text-s) / 1.5 var(--mono); overflow-wrap: anywhere; }
+.stands:has(> .goes, > .text-control) + .stands > .checks-line { margin-top: calc(-1 * var(--space-2)); }
+.checks-line { display: inline-flex; align-items: center; gap: var(--space-2); text-align: left; }
+@media (max-width: 40rem) {
+  .check-item > summary.item > .item-words > .rule { -webkit-line-clamp: 4; }
+  .check-item[open] > summary.item > .item-words > .rule { display: block; }
+  .check-item > .item-more { padding-left: var(--space-4); }
+}
+
+/* Beside a name on a phone there is no room for a column of money, so it goes into the line below. */
+.on-narrow { display: none; }
+@media (max-width: 40rem) {
+  .on-narrow { display: inline; white-space: nowrap; }
+  .item-end.on-wide { display: none; }
+}
+
+/* How it stands and where it is, on one line. */
+.stands-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); }
+.stands-row > .stands { margin-top: 0; }
+.title + .stands-row { margin-top: var(--space-1); }

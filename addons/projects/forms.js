@@ -75,11 +75,16 @@ const form = (fields, save, saveWord, cancel, isPanel = true) => {
 };
 
 const putProject = (id, input) => evoker.ask("mutation($id: ID, $input: projects_ProjectInput!) { it: projects_putProject(id: $id, input: $input) { id } }", { id, input }).then((d) => d.it.id);
+// Evoker keeps the limit, for all work on it together. Only the person chooses it, so only a page says it.
+const setLimit = (id, limitCents) => evoker.ask("mutation($id: ID!, $limitCents: Int) { setLimit(of: { type: \"projects_Objective\", id: $id }, limitCents: $limitCents) }", { id, limitCents });
 const putObjective = (id, input) => evoker.ask("mutation($id: ID, $input: projects_ObjectiveInput!) { it: projects_putObjective(id: $id, input: $input) { id } }", { id, input }).then((d) => d.it.id);
 
 const putNote = (id, input) => evoker.ask("mutation($id: ID, $input: projects_NoteInput!) { it: projects_putNote(id: $id, input: $input) { id } }", { id, input }).then((d) => d.it.id);
 const putAddition = (input) => evoker.ask("mutation($input: projects_AdditionInput!) { it: projects_putAddition(input: $input) { id } }", { input });
 
+const putIdea = (input) => evoker.ask("mutation($input: projects_IdeaInput!) { it: projects_putIdea(input: $input) { id } }", { input });
+const putOldBrief = (input) => evoker.ask("mutation($input: projects_OldBriefInput!) { it: projects_putOldBrief(input: $input) { id } }", { input });
+const BRIEF_HINT = "What you intend with it: what it is for, what matters, what it should not be. The lead and the agents read this. Markdown works.";
 const PLACE = "id owner name about state url problem triedAt";
 const putPlace = (id, input) => evoker.ask("mutation($id: ID, $input: projects_PlaceInput!) { it: projects_putPlace(id: $id, input: $input) { id } }", { id, input }).then((d) => d.it.id);
 
@@ -229,11 +234,11 @@ const githubForm = (repository, before, saved, cancel) => {
 };
 
 // Where the work goes: a new repository, one that is there, or none.
-const whereFields = (project, projectName, repositories) => {
+const whereFields = (project, projectName, repositories, first) => {
   const coming = project && waitsForPlace(project) ? project.place : null;
   const where = select([...(coming ? [["coming", `Its new repository, ${coming.owner}/${coming.name}`]] : []), ["new", "A new repository"],
     ...repositories.map((r) => [r.id, `${r.name} (${r.url ? bare(r.url) : "only in Evoker"})`]), ["", "No repository, only answers"]],
-  coming ? "coming" : project ? project.repository?.id ?? "" : "new");
+  first ?? (coming ? "coming" : project ? project.repository?.id ?? "" : "new"));
   const fresh = newPlace(projectName, undefined, undefined, undefined, (one) => {
     where.value = one.id;
     where.dispatchEvent(new Event("change"));
@@ -250,6 +255,7 @@ const whereFields = (project, projectName, repositories) => {
   return {
     nodes: [whereField, ...fresh.nodes],
     where,
+    use: (yes) => { where.disabled = !yes; fresh.use(yes && where.value === "new"); }, // So that a hidden field cannot stop the form.
     stop: fresh.stop,
     save: async () => (where.value === "new" ? fresh.save() : where.value === "coming" ? { repository: null, place: coming.id } : { repository: where.value || null, place: null }),
   };
@@ -263,12 +269,20 @@ const whereForm = async (project, save, cancel) => {
   return node;
 };
 
-// A new project. Only its name and the owner must be given. The rest is filled in.
+// One of a few, all of them in sight.
+let choices = 0;
+const choice = (label, options, value, changed) => {
+  const name = `choice-${++choices}`;
+  return make("fieldset", { className: "choice" }, make("legend", { className: "sr-only" }, label),
+    options.map(([v, text]) => make("label", {}, make("input", { type: "radio", name, value: v, checked: v === value, onchange: () => changed(v) }), make("span", {}, text))));
+};
+
+// A new project. As an idea it needs only a name. To start it right away, also where the work goes.
 const projectForm = async (saved, cancel) => {
   const [agents, repositories] = await Promise.all([everything("agents", "id name leads retired"), everything("repositories", "id name url")]);
   const usable = agents.filter((a) => !a.retired);
   const name = make("input", { required: true, maxLength: 80 });
-  const about = make("textarea", { rows: 2 });
+  const about = make("textarea", { rows: 6, className: "brief-field short-one" });
   const lead = select(usable.map((a) => [a.id, a.name]), usable.find((a) => a.leads)?.id);
   const where = whereFields(null, name, repositories);
   let atOnce = 2;
@@ -281,15 +295,35 @@ const projectForm = async (saved, cancel) => {
   lead.onchange = refresh;
   refresh();
   more.append(make("div", { className: "inside" }, field("Who leads", lead, "The lead works out the features and checks them."), atOnceItem(steps)));
-  return form([
-    field("Name", name, null, true),
-    field("What it is about", about, "The lead and the agents read this. You can leave it empty.", true),
-    ...where.nodes, more,
-  ], async () => {
-    const id = await putProject(null, { name: name.value.trim(), about: about.value.trim() || null, lead: lead.value || null, atOnce, ...await where.save(), paused: false, removed: false });
+  let idea = true;
+  let made = null; // If only the last step failed, a second press must not make another one.
+  const work = make("div", { className: "part" }, ...where.nodes, more);
+  const says = make("p", { className: "meta" });
+  const begins = make("div", { className: "item tall" }, make("div", { className: "item-words" }, make("p", {}, "When it starts"), says),
+    make("div", { className: "item-end" }, choice("When it starts", [["idea", "Keep it as an idea"], ["now", "Start it now"]], "idea", (v) => { idea = v === "idea"; kind(); })));
+  const node = form([field("Name", name, null, true), field("Brief", about, `${BRIEF_HINT} You can also write it later.`, true), begins, work], async () => {
+    made ??= await putProject(null, { name: name.value.trim(), about: about.value.trim() || null, lead: lead.value || null, atOnce, ...idea ? { repository: null, place: null } : await where.save(), paused: false, removed: false });
+    if (idea) await putIdea({ project: made, at: new Date().toISOString(), wish: null });
     where.stop();
-    await saved(id);
-  }, "Make project", () => { where.stop(); cancel(); });
+    await saved(made);
+  }, "Keep the idea", () => { where.stop(); cancel(); });
+  const kind = () => {
+    says.textContent = idea ? "Nothing starts, and it needs no repository yet. You start it when you decide to." : "The lead begins as soon as you give it something to reach.";
+    work.hidden = idea;
+    where.use(!idea);
+    node.submitButton.textContent = idea ? "Keep the idea" : "Make project";
+  };
+  kind();
+  return node;
+};
+
+// Starts a project that was an idea. Where its work goes is asked, if that is not known yet.
+const startForm = async (project, begins, save, cancel) => {
+  const its = project.repository || project.place ? null : whereFields(project, { value: project.name }, await everything("repositories", "id name url"), "new");
+  return form([
+    make("div", { className: "item" }, make("div", { className: "item-words" }, make("p", {}, `Start ${project.name}?`),
+      make("p", { className: "meta" }, `From then on agents may work on it, and that costs money. ${begins.length ? `What you added already begins: ${begins.join(", ")}.` : "They begin when you add an objective."}`))),
+    ...(its?.nodes ?? [])], async () => { await save(its ? await its.save() : {}); its?.stop(); }, "Start project", () => { its?.stop(); cancel(); });
 };
 const atOnceItem = (control) => make("div", { className: "item" }, make("div", { className: "item-words" }, make("p", {}, "At the same time"),
   make("p", { className: "meta" }, "How many things agents may do at once in this project.")), make("div", { className: "item-end" }, control));
@@ -370,17 +404,19 @@ const whenForm = async (objective, begun, others, isMet, save, cancel) => {
   return node;
 };
 
-const objectiveForm = async (projectId, others, isMet, saved, cancel) => {
+const objectiveForm = async (projectId, others, isMet, saved, cancel, idea) => {
   const text = make("textarea", { rows: 3, required: true });
-  const limit = limitInput(1000);
+  const { usualLimitCents } = await evoker.ask("{ usualLimitCents }");
+  const limit = limitInput(usualLimitCents === null ? null : 1000);
   const limitField = field("Limit in dollars", limit, " ");
   let node;
   const when = whenFields(null, others, isMet, await everything("repositories", "id name"), ({ now, again }) => {
     limitField.say(`The most that all work on it may cost${again ? ", each time" : ""}. ${NO_LIMIT}`);
-    if (node) node.submitButton.textContent = now ? "Add and start" : "Add";
+    if (node) node.submitButton.textContent = now && !idea ? "Add and start" : "Add";
   });
-  node = form([field("What should be reached", text, "The lead works out the features for it.", true), ...when.nodes, limitField], async () => {
-    await putObjective(null, { project: projectId, text: text.value.trim(), limitCents: limitOf(limit.value), removed: false, ...when.value() });
+  node = form([field("What should be reached", text, idea ? "It is kept, and begins when you start the project." : "The lead works out the features for it.", true), ...when.nodes, limitField], async () => {
+    const limitCents = limitOf(limit.value);
+    await setLimit(await putObjective(null, { project: projectId, text: text.value.trim(), limitCents, removed: false, ...when.value() }), limitCents);
     await saved();
   }, "Add", cancel);
   when.refresh();

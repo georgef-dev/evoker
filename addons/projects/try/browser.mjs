@@ -58,6 +58,8 @@ export const browser = async (port) => {
       const button = `[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(word)} && b.checkVisibility() && !b.disabled)`;
       await until(`(() => { const b = ${button}; b?.click(); return Boolean(b); })()`);
     };
+    // One of a few, by its words.
+    const pick = (word) => until(`(() => { const l = [...document.querySelectorAll("fieldset label")].find((x) => x.textContent === ${JSON.stringify(word)} && x.checkVisibility()); l?.click(); return Boolean(l); })()`);
     // A field by the words of its label.
     const labelled = (label) => `[...document.querySelectorAll("label[for]")].find((x) => x.checkVisibility() && x.textContent === ${JSON.stringify(label)})?.control`;
     const fill = (label, value) => until(`(() => {
@@ -86,7 +88,7 @@ export const browser = async (port) => {
     const type = (words) => call("Input.insertText", { text: words });
     const picture = async (file) => writeFileSync(file, Buffer.from((await call("Page.captureScreenshot", { format: "png" })).data, "base64"));
     const wide = () => ask("document.documentElement.scrollWidth - document.documentElement.clientWidth");
-    return { ask, run, until, text, says, press, fill, field, click, key, type, picture, wide, close: () => send("Target.closeTarget", { targetId }) };
+    return { ask, run, until, text, says, press, pick, fill, field, click, key, type, picture, wide, close: () => send("Target.closeTarget", { targetId }) };
   };
   const addresses = async () => (await send("Target.getTargets")).targetInfos.filter((t) => t.type === "page").map((t) => t.url);
   return { open, addresses, wrong, close: () => chromium.kill() };

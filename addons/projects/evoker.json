@@ -1,10 +1,26 @@
 {
   "name": "projects",
   "title": "Projects",
-  "version": "0.10.1",
+  "version": "0.16.1",
   "api": 0,
   "stores": {
     "Project": { "name": "String!", "about": "String", "lead": "Agent", "atOnce": "Int!", "repository": "Repository", "place": "Place", "paused": "Boolean!", "removed": "Boolean!", "reviewer": "Agent", "unreviewed": "Boolean", "showFirst": "Boolean" },
+    "Idea": {
+      "project": "Project",
+      "at": "Time!",
+      "wish": "Time"
+    },
+    "OldBrief": {
+      "project": "Project",
+      "text": "String!",
+      "by": "String!",
+      "became": "String",
+      "at": "Time!"
+    },
+    "Upkeep": {
+      "did": "String!",
+      "at": "Time!"
+    },
     "Objective": {
       "project": "Project",
       "name": "String",
@@ -82,7 +98,8 @@
       "features": "[Feature!]!",
       "beforeCents": "Int!",
       "settled": "Boolean",
-      "stop": "Int"
+      "stop": "Int",
+      "nudged": "Int"
     },
     "Track": {
       "objective": "Objective",
@@ -101,6 +118,38 @@
     { "path": "/objective", "title": "Objective", "page": "pages/objective.html", "thread": "Objective" }
   ],
   "abilities": [
+    {
+      "name": "newProject",
+      "does": "For the main chat: keeps a new project as an idea, with a brief that says what the person intends with it, in Markdown. It needs no repository and no objective, and nothing starts. Use it when the person has something in mind to build or do later, or wants to think it through first. Refine the brief with them by talking, with projects_writeBrief. Talking about an idea is never a yes to start it",
+      "input": {
+        "name": "String!",
+        "brief": "String"
+      }
+    },
+    {
+      "name": "readBrief",
+      "does": "For the main chat, and for every agent of a project: gives the whole brief of a project, which says what the person intends with it, and its mark, which projects_writeBrief needs to replace all of it. Find projects with projects_projects",
+      "input": {
+        "project": "ID!"
+      }
+    },
+    {
+      "name": "writeBrief",
+      "does": "For the main chat: changes the brief of a project, as the person wants it. Read it first with projects_readBrief. With only text, it is added at the end. With instead, an exact passage of the brief, text takes the place of that passage: use this for a change to a brief that has something in it. With mark, from projects_readBrief, text takes the place of the whole brief: only when the person wants all of it written anew. It is refused if the person changed the brief meanwhile. Keep what the person wrote, and in their words where you can. It starts nothing",
+      "input": {
+        "project": "ID!",
+        "text": "String!",
+        "instead": "String",
+        "mark": "String"
+      }
+    },
+    {
+      "name": "startProject",
+      "does": "For the main chat: asks the person to start a project that is still an idea. ALWAYS ask the person in the chat first whether you should kick it off, and use this only after they clearly said yes to starting this project. Talking about an idea, liking it, or refining its brief is not a yes. This does not start it by itself: the person gets a button for it, and only their press starts it. Tell them so, and never say that it has started",
+      "input": {
+        "project": "ID!"
+      }
+    },
     {
       "name": "understood",
       "does": "For the lead of a project: hands in, in a few plain sentences, what the objective means and how to tell it is met, and a name of two to five words for it, as a heading on a phone. Use it before you define features",
@@ -153,7 +202,7 @@
     },
     {
       "name": "newObjective",
-      "does": "For the main chat: gives a project something new to reach, with a lead and a chat of its own, when no objective it has fits. What is about one it has goes there with pass_on. Use it, and not start_work, for all that belongs to a project. Give what the person wants in their own words and nothing before them, and a name of two to five words. Find projects with projects_projects. If others have to be met first, such as when they should be done one after another, give their numbers in after: it waits, and starts by itself when they are met. Never write into the text that it should wait",
+      "does": "For the main chat: gives a project something new to reach, with a lead and a chat of its own, when no objective it has fits. What is about one it has goes there with pass_on. Use it, and not start_work, for all that belongs to a project. Give what the person wants in their own words and nothing before them, and a name of two to five words. Find projects with projects_projects. If others have to be met first, such as when they should be done one after another, give their numbers in after: it waits, and starts by itself when they are met. Never write into the text that it should wait. A project listed in projects_ideas { nodes { project { id name } } } is still an idea and has not been started: ask the person before you kick off any work on it, also with start_work. An objective you give it is kept, but starts nothing, and is no reason to start the project. In a project that was started, an objective the person asks for needs no extra question",
       "input": {
         "project": "ID!",
         "name": "String",
@@ -188,16 +237,17 @@
   ],
   "program": {
     "run": ["node", "program.mjs"],
-    "wakesOn": ["row.changed", "work.done", "work.failed", "work.stopped", "repository.changed", "agent.changed"]
+    "wakesOn": ["row.changed", "limit.changed", "work.done", "work.failed", "work.stopped", "repository.changed", "agent.changed"]
   },
   "wants": [
-    { "permission": "notify", "why": "To put what waits for you on Evoker's list, such as money that is used up, and tell your devices when it is new" },
+    { "permission": "notify", "why": "To show your projects on Evoker's home, put what waits for you on its list, such as money that is used up, and tell your devices when it is new" },
     { "permission": "threads", "why": "So that each objective has a chat of its own, where you steer it and its lead answers" },
     { "permission": "work.start", "may": "CHANGE", "limitCents": 1000, "why": "To let the lead plan and agents do the features. You set the limit for each objective" },
-    { "permission": "work.read", "why": "So that pictures made outside of a project, such as from the chat, can be the look you approved" },
-    { "permission": "rules.set", "why": "To keep to how many things you let a project do at the same time" },
+    { "permission": "work.read", "why": "So that pictures made outside of a project, such as from the chat, can be the look you approved, and a formal check can say which work it came from" },
+    { "permission": "rules.set", "why": "To keep to how many things you let a project do at the same time, and to the limit you set for each objective" },
+    { "permission": "checks.set", "why": "So that you can put formal checks off, and back on, right on a project's page. It is the same switch as in Settings" },
     { "permission": "agents.read", "why": "So you can choose who leads a project" },
-    { "permission": "repositories.read", "why": "So you can choose where a project's work goes, and start an objective when a repository changes" },
+    { "permission": "repositories.read", "why": "So you can choose where a project's work goes, start an objective when a repository changes, and see on the project's page the formal checks of its repository" },
     { "permission": "repositories.make", "why": "To show under whom a project's new repository can be made, and make it, private, under the one you chose. Also to ask you whether one that is only in Evoker may go on GitHub" }
   ]
 }

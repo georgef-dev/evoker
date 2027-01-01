@@ -1,4 +1,6 @@
 // What the agents are told. They see nothing else, so the page of the project is in all of it.
+import "./brief.js";
+
 const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
 // What is left of a limit. Without one, it never ends.
 const mayCost = (cents) => (cents === Infinity ? "The person set no limit on what it may cost: spend what it needs, and no more." : `All work on this objective may still cost ${dollars(cents)} together, with your own. Keep to that.`);
@@ -10,13 +12,28 @@ const looks = (notes) => holding(notes, "look").filter((n) => n.pictures?.length
 const line = (n) => `- [${n.id}] ${n.text}${n.words && n.words !== n.text ? ` (the person: "${n.words}")` : ""}${
   n.pictures?.length ? ` Pictures: ${n.pictures.map((a) => `artifact ${a.id} (${a.name})`).join(", ")}` : ""}`;
 
+// The brief can be a whole document, and everybody who works on the project would pay for reading it. So whoever plans
+// gets all of it, and the others get all of a short one, and of a long one the beginning and how to read the rest.
+const SHORT = 4000;
+const brief = (p, whole) => {
+  if (!p.about) return "(the person did not write one)";
+  const { head, more, headings } = globalThis.briefs.begin(p.about, whole ? Infinity : SHORT);
+  if (!more) return head;
+  return `${head}
+
+(This is only the beginning of the brief. All of it is ${p.about.length} characters. Get it with the tool \`projects_readBrief\` and project ${p.id}: do so before you decide or judge anything that the rest may speak of.${
+    headings.length ? ` The rest is about:\n${headings.slice(0, 40).map((h) => `- ${cut(h, 100)}`).join("\n")}` : ""})`;
+};
+
 // What is stored one by one, as one text.
-export const page = (p, notes) => `# The page of the project "${p.name}"
+export const page = (p, notes, whole = false) => `# The page of the project "${p.name}"
 
 Everybody who works on the project reads this. What the person decided goes before your own taste, before older text and before what is built now.
 
-## What it is
-${p.about || "(the person did not say)"}
+## The brief: what the person intends with it
+Let it guide you wherever the task leaves something open. What is decided below goes before it.
+
+${brief(p, whole)}
 
 ## Decided by the person
 ${list(holding(notes, "decided").map(line))}
@@ -33,7 +50,7 @@ ${list(notes.filter((n) => n.over).slice(-10).map((n) => `- ${n.text} (${n.over}
 
 const how = (p, notes) => `How this works:
 - You decide on the features yourself. Nobody else will write them. A feature is one piece of work that brings the objective closer and that one agent can do from start to end.
-- Define each with the tool \`projects_feature\`: a short plain title for the person's list, and a task. Another agent does it and sees only the task and the page of the project, so write everything else it needs to know and how to tell that it is done.
+- Define each with the tool \`projects_feature\`: a short plain title for the person's list, and a task. Another agent does it and sees only the task and the page of the project, so write everything else it needs to know and how to tell that it is done.${p.about?.length > SHORT ? " The brief is long, so that agent gets only its beginning: put what matters of the rest for this feature in the task." : ""}
 - Up to ${p.atOnce} things happen at the same time in this project. If a feature needs another one done first, name that one in \`after\`. Its result is then passed along.
 - To change or go on with what a feature made that is done, define one that \`follows\` it: the same agent does it, and remembers.
 - Define only what makes sense now, few rather than many, and large rather than small: what belongs together, such as one screen, is made by one agent. You are asked again when they are done, and can then define more.
@@ -69,7 +86,7 @@ const talk = (said, chat) => {
 const stands = (o) => (!o.run ? "not begun" : o.run.state === "met" ? `met. ${cut(o.run.summary, 400)}` : o.run.state === "going" ? "being worked on" : "ended, not met");
 
 // What the lead knows when it answers in the chat. It is quick there, and plans in work of its own.
-export const lead = ({ project: p, objective, run, notes, limit, waits, first }) => {
+export const lead = ({ project: p, objective, run, notes, limit, waits, first, idea }) => {
   const stand = !run ? first.length ? `It has not begun. It waits for ${first.map((name) => `"${name}"`).join(" and ")} to be met, and starts by itself then. If the person wants it now, or to wait for something else, use \`projects_waitFor\`.` : "It has not begun." : { going: "It is being worked on.", met: "It is met. The person can still ask for more.", unmet: "It ended, and is not met.", limit: "The money of it is used up. The person can raise the limit on the page beside this chat.", failed: "It failed.", stopped: "The person stopped it. It goes on when they say here what they want: hand that on." }[run.state];
   return cut(`You lead one objective of the project "${p.name}": the person steers it here.
 
@@ -85,7 +102,7 @@ Do not say that something is done when it is only handed on.
 
 ${objective.text}
 
-How it stands: ${stand}${p.paused ? " The project is paused: nothing starts until the person goes on with it." : ""}${waits ? " Its repository is not there yet, and nothing starts before." : ""}${limit === Infinity ? " It has no limit on what it may cost." : ` It may still cost ${dollars(Math.max(0, limit))}.`}
+How it stands: ${stand}${idea ? " The project is still an idea: nothing starts before the person starts the project, with the button on its page. What they say here is kept until then." : p.paused ? " The project is paused: nothing starts until the person goes on with it." : ""}${waits ? " Its repository is not there yet, and nothing starts before." : ""}${limit === Infinity ? " It has no limit on what it may cost." : ` It may still cost ${dollars(Math.max(0, limit))}.`}
 ${run?.understood ? `\nHow you understood it: ${run.understood}\n` : ""}${run?.summary ? `\nHow it went: ${run.summary}\n` : ""}
 Its features:
 ${run ? list(run.features.map((f) => `- ${f.title}: ${f.work ? `work ${f.work.id}, ${f.work.state}${f.work.answer ? `. ${cut(f.work.answer, 700)}` : ""}` : `not started${f.after.length ? `, waits for ${f.after.map((a) => a.title).join(", ")}` : ""}`}`), "- none yet") : "- none yet"}
@@ -95,7 +112,7 @@ ${page(p, notes)}`, 28000);
 
 export const plan = ({ project: p, objective, others, earlier, limit, notes, said, chat, again }) => `You lead one objective of a project, from the first plan until it is met. Your part now is to understand it and define the features that serve it.
 
-${page(p, notes)}
+${page(p, notes, true)}
 # The objective
 
 The objective: ${objective.text}
@@ -107,6 +124,11 @@ First look at what there is. Then use the tool \`projects_understood\` to say in
 ${mayCost(limit)} What you say last goes to the person, in the chat you have with them about this objective: say in a few plain sentences what comes now.
 
 ${how(p, notes)}`;
+
+// For a lead that ended its turn and left nothing to go on with.
+export const undecided = (said) => `
+
+You ended your turn just now without saying what comes next${said ? `. Your last words were: "${said.trim().slice(0, 400)}"` : ""}. Nothing was started, and nobody comes back to you by themselves: what you ran in the background ended with that turn. Do what was left, wait for it in this turn, and then use \`projects_feature\` or \`projects_finish\`.`;
 
 export const review = ({ project: p, objective, run, limit, notes, said, chat }) => `You lead one objective of a project. ${said.some((a) => !a.heard)
     ? "The person has said something more about it. See to that, and decide what comes next."

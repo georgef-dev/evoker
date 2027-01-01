@@ -39,6 +39,8 @@ if (thread) {
   }
   if (ask.includes("choose something dear")) await use("leaveOpen", { text: "Kept in one file: an agent chose this" });
   console.log("I did it.\n\n- It works\n- I looked at it once");
+} else if (objective.includes("halfway") && !ask.includes("without saying what comes next")) {
+  console.log("Waiting for the tests to finish.");
 } else if (objective.includes("silent")) {
   console.log("I had nothing to say.");
 } else if (ask.includes("Your part now is to understand")) {

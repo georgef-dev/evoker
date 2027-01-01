@@ -36,7 +36,8 @@ function render() {
   document.title = nameOf(o);
   const track = trackOf(o);
   const { run, earlier } = track;
-  const [word, kind] = standing(project, o, track);
+  const [stood, kind] = standing(project, o, track);
+  const [word, starts] = beginning(o, stood);
   const active = isActive(o);
   const thread = threads.find((t) => t.about?.id === o.id)?.id;
   const opens = canTry && project.repository && [run, ...earlier].some((r) => r?.features.some((f) => isDone(f) && f.work.may === "CHANGE"));
@@ -48,7 +49,8 @@ function render() {
   show(...[
     goBack(),
     make("div", { className: "title", key: "title" }, make("h1", {}, nameOf(o)), again || opens ? make("div", { className: "buttons" }, opens ? button("Open it", () => openIt(thread), { id: "open-it" }) : null, again) : null),
-    make("p", { className: "meta stands", key: "stands" }, dot(kind), facts(word, progress([track]).words, spentWords(o, run), o.starts !== "once" && when(o), next(track))),
+    make("p", { className: "meta stands", key: "stands" }, dot(kind), facts(word, progress([track]).words, spentWords(o, run), starts, next(track))),
+    project.idea ? make("p", { className: "meta stands", key: "idea" }, `${project.name} is still an idea. This begins when you start the project, on its page.`) : null,
     make("div", { key: "said" }, saying("start")),
     problem,
     needs.length ? null : opened("rework", o.id),

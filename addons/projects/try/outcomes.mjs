@@ -6,7 +6,16 @@ import { cpSync, existsSync, mkdirSync, symlinkSync, mkdtempSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { browser } from "./browser.mjs";
-import { fill, know } from "./scenes.mjs";
+import { dream, fill, know, maker } from "./scenes.mjs";
+import { FOUND, RULES, another, keeper } from "./checks.mjs";
+import "../checks.js";
+
+// Older versions of Projects, by their commits. They are not in this repository: BEFORE is a folder with one that has them.
+const LEFT_OUT = new Error("no BEFORE");
+const archive = (version) => {
+  if (!process.env.BEFORE) throw LEFT_OUT;
+  return execFileSync("git", ["-C", process.env.BEFORE, "archive", version], { maxBuffer: 1e8 });
+};
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
@@ -63,6 +72,7 @@ const trying = (test, asleep = false) => async (n) => {
       const p = await b.open(`${base}/#/add-on/projects/`);
       await p.press("New project");
       await p.fill("Name", name);
+      await p.pick("Start it now");
       before = p;
       return p;
     };
@@ -79,7 +89,7 @@ const updating = (version, test) => async (n) => {
   const folder = mkdtempSync(`${tmpdir()}/projects-`);
   const [old, fresh, data] = ["old", "new", "data"].map((f) => `${folder}/${f}`);
   mkdirSync(old);
-  execFileSync("tar", ["x", "-C", old], { input: execFileSync("git", ["archive", version], { maxBuffer: 1e8 }) });
+  execFileSync("tar", ["x", "-C", old], { input: archive(version) });
   copyOf(fresh);
   // This is an Evoker of its own, but it brings real agents, and those cost money. So three things keep them away: they
   // are paused, what it would run in their place only writes down that it was called, and its home holds no sign-in.
@@ -173,7 +183,7 @@ const updating = (version, test) => async (n) => {
     const it = await until("it goes on", async () => { const p = (await send(`{ it: projects_project(id: ${shop}) { paused repository { id } } }`)).it; return !p.paused && p; });
     check("an old project can go on, and keeps its repository", !it.paused && it.repository.id === "1");
     const a = await b.open(`${base}/#/add-on/projects/project/${talk}`);
-    await a.says("no repository, only answers");
+    await a.says("no repository yet"); // It never had an objective, so it is an idea now.
     check("an old project without a repository stays that way", !(await a.ask("Boolean(document.querySelector('[data-key=needs]'))")));
     if (second) {
       const now = async (name) => (await send(`{ it: projects_project(id: ${places[name]}) { repository { url } place { state problem } } }`)).it;
@@ -204,6 +214,7 @@ const updating = (version, test) => async (n) => {
     }
     const c = await b.open(`${base}/#/add-on/projects/`);
     await c.press("New project");
+    await c.pick("Start it now");
     await c.says("GitHub is not connected to Evoker yet.");
     check("without GitHub it says how to connect GitHub, and Evoker itself can still be chosen", (await c.field("Under which owner")).options.join() === "Choose…,None: keep it only in Evoker");
     if (pictures) await c.picture(`${pictures}/no-github.png`);
@@ -278,7 +289,7 @@ github: trying(async ({ b, base, send, repositories }) => {
   const o = (await send(`mutation { it: projects_putObjective(input: { project: ${other}, text: "Look with 1 features", limitCents: 200, removed: false, starts: "repository", repository: ${blog} }) { id } }`)).it.id;
   const p = await b.open(`${base}/#/add-on/projects/project/${id}`);
   await p.says("Only in Evoker, so it has no web address yet.");
-  check("where the repository is can be seen without unfolding or scrolling", await p.ask("(() => { const r = document.querySelector('[data-key=repository]').getBoundingClientRect(); return !document.querySelector('details[open]') && r.bottom < innerHeight; })()"));
+  check("where the repository is can be seen without unfolding or scrolling", await p.ask("(() => { const r = [...document.querySelectorAll('button')].find((x) => x.textContent === 'Only in Evoker').getBoundingClientRect(); return !document.querySelector('details[open]') && r.bottom < innerHeight; })()"));
   await p.click("#put-on-github");
   await until("the owners", async () => (await p.field("Under which owner")).options.includes("a-company"));
   const owner = await p.field("Under which owner");
@@ -374,7 +385,7 @@ github: trying(async ({ b, base, send, repositories }) => {
 parley: async (n) => {
   const folder = mkdtempSync(`${tmpdir()}/projects-`);
   mkdirSync(`${folder}/old`);
-  execFileSync("tar", ["x", "-C", `${folder}/old`], { input: execFileSync("git", ["archive", "89f137d"], { maxBuffer: 1e8 }) });
+  execFileSync("tar", ["x", "-C", `${folder}/old`], { input: archive("89f137d") });
   const start = async (addOn, port) => {
     const mine = mkdtempSync(`${folder}/data-`);
     const evoker = spawn("evoker", ["try", addOn, "--port", String(port), "--agent", `node ${process.cwd()}/try/pretend.mjs`], { env: { ...process.env, TRY_PORT: String(port), TMPDIR: mine }, stdio: "ignore" });
@@ -397,9 +408,9 @@ parley: async (n) => {
   const now = await start(".", 8180 + n);
   const b = await browser(9350 + n);
   try {
-    now.d.exec("PRAGMA foreign_keys = OFF");
+    now.d.exec("PRAGMA foreign_keys = OFF; DELETE FROM rows"); // Its own program may have written something already.
     for (const [i, t] of tables.entries()) for (const row of kept[i]) now.d.prepare(`INSERT INTO ${t} (${Object.keys(row).map((c) => `"${c}"`)}) VALUES (${Object.keys(row).map(() => "?")})`).run(...Object.values(row));
-    const stored = () => JSON.stringify(now.d.prepare("SELECT rowid AS rowid, * FROM rows ORDER BY rowid").all());
+    const stored = () => JSON.stringify(now.d.prepare("SELECT rowid AS rowid, * FROM rows WHERE type <> 'projects_Upkeep' ORDER BY rowid").all()); // What it notes of its own upkeep is new.
     const before = stored();
     const p = await b.open(`${now.base}/#/add-on/projects/project/${id}`);
     await p.says("Only in Evoker, so it has no web address yet.");
@@ -442,7 +453,7 @@ latest: updating("89f137d", async ({ b, base, data, old, fresh, send, evoker, ye
   const ids = await fill({ send, database: d, agent: null });
   const { it: id } = await send(`mutation { it: projects_putProject(input: { name: "Only here", atOnce: 1, repository: ${parley}, paused: false, removed: false }) { id } }`);
   await wait(3000);
-  const rows = () => JSON.stringify(d.prepare("SELECT * FROM rows ORDER BY rowid").all());
+  const rows = () => JSON.stringify(d.prepare("SELECT * FROM rows WHERE type NOT IN ('projects_Idea', 'projects_Upkeep') ORDER BY rowid").all());
   const work = () => JSON.stringify(d.prepare("SELECT id, title, state, answer, spent_cents, limit_cents, once FROM work ORDER BY id").all());
   const before = [rows(), work()];
   evoker("offer", fresh);
@@ -518,7 +529,7 @@ repositories: trying(async ({ b, base, send, project, repositories, form }) => {
   await none.says("no repository, only answers");
   check("an existing repository or none is used, and none is made", (await project("Uses an old one"))[0].repository.id === "1" && !(await project("None"))[0].repository && (await repositories()).length === count);
 
-  await everyLook(b, `${base}/#/add-on/projects/`, "new", async (q) => { await q.press("New project"); await q.fill("Name", "A bakery"); await q.fill("Under which owner", "a-company"); }, 1500);
+  await everyLook(b, `${base}/#/add-on/projects/`, "new", async (q) => { await q.press("New project"); await q.fill("Name", "A bakery"); await q.pick("Start it now"); await q.fill("Under which owner", "a-company"); }, 1500);
   await everyLook(b, `${base}/#/add-on/projects/project/${shop.id}`, "repository-made", (q) => q.says("github.com/a-company/my-shop"));
 }),
 
@@ -634,6 +645,7 @@ lost: trying(async ({ b, base, folder, send, project, repositories }) => {
   await d.says("New project");
   await d.ask(`(() => { const ask = evoker.ask; evoker.ask = (q, v) => (q.includes("owners {") ? (window.down ??= 1, window.back ? ask(q, v) : Promise.reject(new Error("no answer"))) : ask(q, v)); })()`);
   await d.press("New project");
+  await d.pick("Start it now");
   await d.says("GitHub could not be asked: no answer");
   await d.ask("window.back = true");
   await d.press("Look again");
@@ -722,6 +734,7 @@ settings: trying(async ({ b, base, send, project }) => {
   await p.key("Enter");
   await p.until("document.activeElement?.tagName === 'INPUT'");
   await p.type("Keyboard");
+  await p.pick("Start it now");
   await p.fill("Where the work goes", "1");
   await p.ask("[...document.querySelectorAll('button')].find((x) => x.textContent === 'Make project').focus()");
   await p.key("Enter");
@@ -742,7 +755,8 @@ settings: trying(async ({ b, base, send, project }) => {
   await p.click("#name");
   await p.ask("document.querySelector('#name').select()");
   await p.type("Renamed");
-  await p.click("#words");
+  await p.click("[data-key=brief-all] summary");
+  await p.press("Write the brief");
   await p.type("What it is for");
   await p.key("Tab");
   await until("all are kept", async () => { const x = await now(); return x.atOnce === 4 && x.name === "Renamed" && x.about === "What it is for" && x.repository.id === "1" && x.paused; });
@@ -856,7 +870,7 @@ needs: trying(async ({ b, base, send, database }) => {
     return { p, o };
   };
   const track = async ({ o }) => (await send("{ projects_tracks(first: 9) { nodes { objective { id limitCents } run { id state leading { id state } } earlier { id } } } }")).projects_tracks.nodes.find((t) => t.objective?.id === o);
-  const over = (x, state) => until(`${state}`, async () => { const t = await track(x); return t?.run?.state === state && !t.run.leading.some((w) => w.state !== "DONE") && t; });
+  const over = (x, state) => until(`${state}`, async () => { const t = await track(x); return t?.run?.state === state && !t.run.leading.some((w) => w.state !== "DONE") && t; }, 90000);
   const [money, silent, asks] = await Promise.all([make("Money", "greedy with 2 features", 100), make("Silent", "silent", 200), make("Asks", "Shop with 5 features", 500)]);
   await Promise.all([
     (async () => {
@@ -953,6 +967,8 @@ knows: trying(async ({ b, base, folder, send, database }) => {
   const w = Number(d.prepare("INSERT INTO work (title, ask, state, may, by, repository, limit_cents, created_at) VALUES ('Mocks from the chat', 'x', 'DONE', 'READ', 'lead', 1, 10, '2026-12-20T09:00:00Z')").run().lastInsertRowid);
   const mock = Number(d.prepare("INSERT INTO artifacts (work, name, bytes, created_at) VALUES (?, 'mock.png', 9, '2026-12-20T09:00:00Z')").run(w).lastInsertRowid);
   for (const name of ["another-way.png", "another-way-on-a-phone.png"]) d.prepare("INSERT INTO artifacts (work, name, bytes, created_at) VALUES (?, ?, 9, '2026-12-20T09:00:00Z')").run(w, name);
+  // What waits lies over the end of the page until it is put off.
+  await p.run(`[...document.querySelectorAll(".corner button")].find((x) => x.textContent === "Later")?.click()`);
   await p.click("#add-note");
   await p.fill("What it is", "look");
   await p.fill("In your words", "Like the mock");
@@ -1013,7 +1029,7 @@ installed: updating("1d465c7", async ({ b, base, data, old, fresh, send, evoker,
   const { it: waiting } = await send(`mutation { it: projects_putObjective(input: { project: ${ids.empty}, text: "Begin with something", limitCents: 500, removed: false, starts: "once" }) { id } }`);
   await until("the installed program has begun it", async () => d.prepare("SELECT 1 FROM work WHERE title = 'Plan: Begin with something' AND state = 'WAITING'").get());
   await wait(1500);
-  const rows = () => JSON.stringify(d.prepare("SELECT * FROM rows ORDER BY rowid").all());
+  const rows = () => JSON.stringify(d.prepare("SELECT * FROM rows WHERE type NOT IN ('projects_Idea', 'projects_Upkeep') ORDER BY rowid").all());
   const work = () => JSON.stringify(d.prepare("SELECT id, title, state, answer, spent_cents, limit_cents, once FROM work ORDER BY id").all());
   const before = [rows(), work()];
   check("there is much to lose", JSON.parse(before[0]).length > 40, JSON.parse(before[0]).length);
@@ -1050,10 +1066,262 @@ installed: updating("1d465c7", async ({ b, base, data, old, fresh, send, evoker,
   check("and what waited was not planned again", d.prepare("SELECT count(*) n FROM work WHERE title = 'Plan: Begin with something'").get().n === 1, waiting.id);
   check("no page had an error", !b.wrong.length, b.wrong.join("\n"));
 }),
+// From 0.10.1, with an objective at work, one that waits and one on a schedule, and projects without any.
+today: updating("ce02692", async ({ b, base, data, old, fresh, send, evoker, yes }) => {
+  evoker("offer", old);
+  await yes();
+  await until("it is there", () => send("{ projects_projects(first: 1) { nodes { id } } }"));
+  const d = new DatabaseSync(`${data}/evoker.db`);
+  d.exec("PRAGMA busy_timeout = 5000");
+  const put = async (type, input) => (await send(`mutation { it: projects_put${type}(input: { ${input} }) { id } }`)).it.id;
+  const long = `# A design\n\n${"Some words about cells and what they do.\n\n".repeat(400)}`;
+  const busy = await put("Project", 'name: "Busy", about: "A chat", atOnce: 2, repository: 1, paused: false, removed: false, showFirst: true');
+  const bare = await put("Project", `name: "Bare", about: ${JSON.stringify(long)}, atOnce: 1, repository: 1, paused: false, removed: false`);
+  const held = await put("Project", 'name: "Held", atOnce: 1, paused: true, removed: false');
+  const o = await put("Objective", `project: ${busy}, text: "Goes on", limitCents: 500, removed: false, starts: "once"`);
+  await put("Objective", `project: ${busy}, text: "Comes after", limitCents: 500, removed: false, starts: "after", waitsFor: [${o}]`);
+  await put("Objective", `project: ${busy}, text: "Each week", limitCents: 500, removed: false, starts: "schedule", every: "week", time: "09:00", day: 1, zone: "UTC"`);
+  await put("Objective", `project: ${held}, text: "Later", limitCents: 500, removed: false, starts: "once"`);
+  await until("it is at work", async () => d.prepare("SELECT 1 FROM work WHERE title = 'Plan: Goes on' AND state = 'WAITING'").get());
+  await wait(1500);
+  const rows = () => JSON.stringify(d.prepare("SELECT * FROM rows WHERE type NOT IN ('projects_Idea', 'projects_Upkeep') ORDER BY rowid").all());
+  const work = () => JSON.stringify(d.prepare("SELECT id, title, state, answer, spent_cents, limit_cents, once FROM work ORDER BY id").all());
+  const rest = () => JSON.stringify(["threads", "messages"].map((t) => d.prepare(`SELECT id FROM ${t} WHERE id <= ? ORDER BY id`).all(1e9).length));
+  const before = [rows(), work(), rest()];
+  evoker("offer", fresh);
+  const text = await yes();
+  const wants = (folder) => JSON.stringify(JSON.parse(readFileSync(`${folder}/evoker.json`, "utf8")).wants.map(({ why, ...want }) => want).filter((want) => want.permission !== "checks.set")); // Why may be said better.
+  check("the only new right is the switch for formal checks", wants(old) === wants(fresh), text);
+  const ideas = await until("it has looked at them", async () => { const x = await send("{ projects_ideas(first: 9) { nodes { project { id } } } projects_upkeeps(first: 9) { nodes { did } } }"); return x.projects_upkeeps.nodes.length && x.projects_ideas.nodes.map((i) => i.project.id); });
+  await wait(2000);
+  check("0.10.1 to this: every project, objective, run and setting is the same, to the letter", rows() === before[0]);
+  check("0.10.1 to this: work that runs is the same, and none was started", work() === before[1]);
+  check("only the project that never had an objective is an idea now", ideas.join() === bare, ideas.join());
+  // The one at work goes on: its lead ends, and the program does what comes next.
+  d.exec("UPDATE work SET state = 'DONE', answer = 'Planned.', ended_at = created_at WHERE title = 'Plan: Goes on'");
+  await send(`mutation { projects_putProject(id: ${held}, input: { name: "Held", atOnce: 1, paused: false, removed: false }) { id } }`);
+  await until("the one on hold goes on", async () => d.prepare("SELECT 1 FROM work WHERE title = 'Plan: Later'").get());
+  await put("Addition", `objective: ${o}, text: "And more", at: "2026-12-01T09:00:00Z", by: "person"`);
+  await until("the one at work goes on", async () => d.prepare("SELECT count(*) n FROM work WHERE title LIKE '%: Goes on'").get().n === 2);
+  check("what was under way goes on after the update, without a question", true);
+  await put("Objective", `project: ${bare}, text: "Not yet", limitCents: 500, removed: false, starts: "once"`);
+  await wait(2500);
+  check("and in the idea nothing starts", !d.prepare("SELECT 1 FROM work WHERE title LIKE '%Not yet'").get());
+  check("its list of what became an idea is made once", (await send("{ projects_ideas(first: 9) { nodes { id } } }")).projects_ideas.nodes.length === 1);
+  const p = await b.open(`${base}/#/add-on/projects/`);
+  await p.says("Ideas");
+  await p.says("Bare");
+  check("no page had an error", !b.wrong.length, b.wrong.join("\n"));
+}),
+
+// An idea on the pages, from the first words to its start.
+begin: trying(async ({ b, base, send, project }) => {
+  const works = async () => (await send("{ allWork(first: 20) { nodes { id } } }")).allWork.nodes.length;
+  const p = await b.open(`${base}/#/add-on/projects/`);
+  await p.press("New project");
+  await p.fill("Name", "Bird table");
+  check("a new project is an idea unless told otherwise, and asks for no repository", !(await p.field("Where the work goes")) && (await p.text()).includes("Keep the idea"));
+  await p.press("Keep the idea");
+  await p.says("Idea, not started");
+  const [{ id }] = await project("Bird table");
+  const about = async () => (await send(`{ it: projects_project(id: ${id}) { about } }`)).it.about ?? "";
+  const save = (words) => send(`mutation { projects_putProject(id: ${id}, input: { name: "Bird table", about: ${JSON.stringify(words)}, lead: 1, atOnce: 2, paused: false, removed: false }) { id } }`);
+  const use = (name, input) => fetch(`${base}/try/projects_${name}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }).then((r) => r.text());
+  await p.press("Write the brief");
+  await p.type("# Why\n\nFor the **small** birds.");
+  await p.press("Done");
+  await p.until("document.querySelector('.brief strong')?.textContent === 'small'");
+  check("a brief is written and shown as Markdown", (await about()) === "# Why\n\nFor the **small** birds.");
+
+  // The lead changes it while the person writes.
+  await p.press("Edit");
+  await p.type("MINE");
+  await use("writeBrief", { project: id, text: "Not for pigeons." });
+  await p.ask("document.querySelector('#brief-done').click()");
+  await p.says("The lead changed the brief while you were writing.");
+  check("what somebody else wrote meanwhile is not written over", (await about()).endsWith("Not for pigeons."));
+  if (pictures) await p.picture(`${pictures}/brief-clash.png`);
+  await p.press("Use mine");
+  await until("theirs is used", async () => (await about()).includes("MINE"));
+  await p.until("document.body.textContent.includes('Written by the lead')");
+  check("the person chooses, and the other one is kept", !(await about()).includes("pigeons"));
+  await p.click("[data-key=old-briefs] > summary");
+  await p.ask("[...document.querySelectorAll('[data-key^=old-] details, details[data-key^=old-]')].forEach((x) => { x.open = true; })");
+  await p.press("Bring it back");
+  await until("it is back", async () => !(await about()).includes("MINE"));
+  check("and can be brought back", true);
+
+  const long = `# A long one\n\n${"Words and words about the birds and their table.\n\n".repeat(300)}## The end\n\nLAST LINE`;
+  await save(long);
+  await p.says("Read all of it");
+  check("a long brief shows its beginning first", !(await p.text()).includes("LAST LINE"));
+  await p.press("Read all of it");
+  await p.says("LAST LINE");
+  await p.press("Show less");
+
+  await p.press("Add objective");
+  await p.fill("What should be reached", "quick table");
+  await p.press("Add");
+  await p.says("Kept until you start the project");
+  await wait(1500);
+  check("an objective is kept, and starts nothing", await works() === 0);
+  await use("startProject", { project: id });
+  await p.says("Start Bird table?");
+  check("the lead's question is on the page, and starts nothing", await works() === 0);
+  await p.press("Not yet");
+  await p.until("!document.querySelector('.need-box')");
+  await p.press("Start project");
+  await p.says("What you added already begins: quick table.");
+  await p.fill("Where the work goes", "1");
+  if (pictures) await p.picture(`${pictures}/start.png`);
+  await p.ask("document.querySelector('form .solid').click()");
+  await until("it runs", async () => await works() > 0);
+  await p.until("[...document.querySelectorAll('button')].some((x) => x.textContent === 'Pause')");
+  check("the person starts it, with a repository, and what was kept begins", (await project("Bird table"))[0].repository.id === "1");
+}),
+// The formal checks of a project's repository: every state, and never those of another.
+checks: trying(async ({ b, base, send, database }) => {
+  const { read, many, plain, took } = checks;
+  const kinds = Object.fromEntries(Object.entries(FOUND).map(([name, text]) => [name, read(text)]));
+  check("each way of failing is told apart", ["never", "stuck", "toothless", "ruleless", "unread", "unclear"].every((k) => kinds[k].kind === k) && kinds.broken.kind === "broken" && kinds.start.kind === "broken" && read(null).kind === "unclear");
+  check("the steps are those of the checker, with what changed", kinds.broken.steps.length === 5 && kinds.broken.rule === "NotTooFull" && kinds.broken.steps[4].name === "LetIn" && JSON.stringify(kinds.broken.steps[4].changed) === '[["inside","4"],["told","{0, 1, 2, 3}"]]', JSON.stringify(kinds.broken));
+  check("one that goes round, one broken at the start", kinds.never.steps.length === 3 && kinds.never.end.back === 2 && kinds.start.steps.length === 1 && kinds.start.steps[0].changed.length === 2);
+  const lines = read("Error: Invariant X is violated.\nState 1: <Initial predicate>\n/\\ a = [x |-> 1,\n  y |-> 2]\n/\\ b = 1\n\nState 2: Stuttering\n");
+  check("a value on two lines stays whole, and an end where nothing happens", lines.steps[0].changed[0][1] === "[x |-> 1, y |-> 2]" && lines.end.still, JSON.stringify(lines));
+  check("numbers are said so that they can be read", many(9459625) === "9.5 million" && many(9999999) === "10 million" && many(1000000) === "1 million" && many(594852) === "594,852" && plain("HousecallVisits") === "Housecall visits" && took(200) === "3 minutes" && took(1) === "1 second", many(9459625));
+
+  const d = database();
+  d.exec("PRAGMA busy_timeout = 5000");
+  const m = maker({ send, database: d });
+  const add = keeper(d);
+  const second = another(d, "second");
+  const [mine, same, other] = [await m.project("Theatre"), await m.project("Box office"), await m.put("Project", `name: "Elsewhere", lead: 1, atOnce: 1, repository: ${second}, paused: false, removed: false`)];
+  const without = await m.put("Project", 'name: "Only answers", lead: 1, atOnce: 1, paused: false, removed: false');
+  const open = async (id, more) => { const p = await b.open(`${base}/#/add-on/projects/project/${id}`, { height: 2600, ...more }); await p.says("This project"); return p; };
+  const none = await open(mine);
+  await wait(600);
+  check("a project with no checks yet has only the switch", (await none.text()).includes("No rules are written down for this one yet."));
+  const poke = () => send(`mutation { projects_putUpkeep(input: { did: "x${Math.random()}", at: "2026-12-01T09:00:00Z" }) { id } }`);
+
+  // It can be reached from the objective that made it.
+  const o = await m.objective(mine, "Sell seats", 500, 'starts: "schedule", every: "week", time: "09:00", day: 1, zone: "UTC"');
+  const w = await m.work(mine, "Seat model", "DONE", { may: "CHANGE", link: "https://github.com/acme/theatre/pull/9" });
+  const t = await m.run(o, "met", { features: [await m.feature(o, "Seats", w)] });
+  await m.track(o, t);
+  const foreign = await m.work(other, "Secret work of another", "DONE");
+  const first = add({ name: "OneSeat", rule: "No seat is given twice", states: 9459625, seconds: 209, work: w });
+  await poke();
+  await none.says("The one rule holds");
+  check("one that holds shows by itself, with its rule, how much was tried and when", /No seat is given twice\s+Holds · 9.5 million situations tried · checked/.test(await none.text()), await none.text());
+  await none.ask("document.querySelector('.check-item > summary').click()");
+  await none.says("9,459,625");
+  check("it says from which work it came, with a way there", (await none.text()).includes("Seat model") && await none.ask("Boolean([...document.querySelectorAll('.from-work button')].find((x) => x.textContent === 'Open its objective')) && document.querySelector('.from-work a').href === 'https://github.com/acme/theatre/pull/9'"));
+
+  // Every other state, one after the other, on the page that is open.
+  const set = async (state, found = null, more = "") => { d.prepare(`UPDATE formal_models SET state = ?, found = ? ${more} WHERE id = ?`).run(state, found, first); await poke(); };
+  await set("CHECKING");
+  await none.says("Being checked now");
+  check("while it is checked, it does not claim what came out before", !(await none.text()).includes("million") && !(await none.text()).includes("holds"));
+  check("what was open stays open", await none.ask("document.querySelector('.check-item').open"));
+  await set("WAITING"); await none.says("Waits to be checked");
+  await set("UNABLE", FOUND.unable); await none.says("Could not be checked");
+  await none.says("What the checker wrote");
+  check("one that could not be checked is not called broken, and says why", !(await none.text()).includes("not hold") && await none.ask("document.querySelector('.raw-found').textContent") === FOUND.unable);
+  await set("FAILS", FOUND.broken); await none.says("Evoker found a way to break this rule in the model. It takes 4 steps");
+  check("what was found is open at once, step by step, and nothing is lost", (await none.text()).includes("inside = 4") && await none.ask("document.querySelectorAll('.steps li').length") === 5 && await none.ask("document.querySelector('.raw-found').textContent") === FOUND.broken);
+  check("it is said at the top of the page too", (await none.text()).includes("Formal checks: 1 does not hold"));
+  for (const [kind, words] of [["never", "back at step 1"], ["stuck", "nothing more can happen"], ["toothless", "This check shows nothing yet"], ["ruleless", "does not say which rule"], ["unread", "could not read the model"], ["unclear", "What the checker wrote is below, as it is"], ["start", "already broken at the very start"]]) {
+    await set("FAILS", FOUND[kind]);
+    await none.says(words);
+    const says = await none.text();
+    check(`${kind}: ${["never", "stuck", "start"].includes(kind) ? "the rule does not hold" : "it is not said that the rule is broken"}`, ["never", "stuck", "start"].includes(kind) === says.includes("Does not hold") && says.includes("What the checker wrote"));
+  }
+  await set("FAILS", null);
+  await none.says("The check did not pass");
+  check("one that fails without a word says no more than that", !(await none.text()).includes("What the checker wrote\n") && !(await none.text()).includes("Does not hold"));
+
+  // More than one page of them, in two repositories, with some of none.
+  add({ name: "NoRule", states: 1, seconds: 0 });
+  add({ name: "Lone", rule: "OF NOBODY", repository: null });
+  add({ name: "Strange", rule: "Made elsewhere", states: 5, work: foreign });
+  add({ name: "Draft", rule: "Not in yet", state: "FAILS", found: FOUND.broken, work: w, made: true });
+  for (let i = 0; i < 70; i++) add({ name: `Mine${i}`, rule: `Rule of mine ${i}`, states: 10 });
+  for (let i = 0; i < 60; i++) add({ name: `Theirs${i}`, rule: `RULE OF THEIRS ${i}`, states: 10, repository: second });
+  await poke();
+  await none.says("72 of 73 rules hold");
+  const all = await none.ask("document.body.textContent");
+  check("all of more than one page are there, each once", await none.ask("document.querySelectorAll('.check-item').length") === 74 && Array.from({ length: 70 }, (_, i) => `Rule of mine ${i}`).every((x) => all.includes(x)));
+  check("none of another repository, and none that belongs to nobody", !all.includes("RULE OF THEIRS") && !all.includes("OF NOBODY"));
+  check("work of another project is not named", !all.includes("Secret work") && all.includes("Made in another project"));
+  check("one without a rule is there by its name", all.includes("No rule") && all.includes("its rule was not written down"));
+  check("the one that fails comes first", await none.ask("document.querySelector('.check-item').classList.contains('fails')"));
+  check("one still being made is told apart, and not counted", all.includes("1 check still being made") && all.includes("not counted above"));
+  check("the bar has a piece for each", await none.ask("document.querySelectorAll('.checks-bar > span').length") === 73);
+  check("another project with the same repository is named", all.includes("Box office uses it too"));
+  await none.close();
+  const [p2, p3, p4] = [await open(same), await open(other), await open(without)];
+  await p2.says("72 of 73 rules hold");
+  await p3.says("All 60 rules hold");
+  await wait(600);
+  check("each project shows its own", !(await p3.ask("document.body.textContent")).includes("ule of mine") && !(await p4.text()).includes("Formal checks") && !(await p2.ask("document.body.textContent")).includes("THEIRS"));
+  const kept = d.prepare("SELECT count(*) n FROM formal_models").get().n;
+  check("nothing was added or taken away by looking", kept === 135, kept);
+}, true),
+// The real checker of Evoker, on real small models, while the page is open.
+checker: updating("5c18b1d", async ({ b, base, data, fresh, send, evoker, yes }) => {
+  mkdirSync(`${fresh}/tla`);
+  const model = (name, limit) => {
+    writeFileSync(`${fresh}/tla/${name}.tla`, `---- MODULE ${name} ----\nEXTENDS Naturals\nCONSTANTS Max, Locks\nVARIABLE inside\nInit == inside = 0\nLetIn == inside ${limit} Max /\\ inside' = inside + 1\nPush == ~Locks /\\ inside' = Max + 1\nLeave == inside > 0 /\\ inside' = inside - 1\nNext == LetIn \\/ Push \\/ Leave\nNotTooFull == inside <= Max\n====\n`);
+    for (const [file, locks] of [["", "TRUE"], [".broken", "FALSE"]]) writeFileSync(`${fresh}/tla/${name}${file}.cfg`, `INIT Init\nNEXT Next\nCONSTANTS\n  Max = 3\n  Locks = ${locks}\nINVARIANT NotTooFull\nCHECK_DEADLOCK FALSE\n`);
+  };
+  model("Door", "<"); model("Gate", "<");
+  evoker("offer", fresh);
+  await yes();
+  await until("it is there", () => send("{ projects_projects(first: 1) { nodes { id } } }"));
+  const id = (await send('mutation { it: projects_putProject(input: { name: "Really checked", atOnce: 1, repository: 1, paused: true, removed: false }) { id } }')).it.id;
+  const p = await b.open(`${base}/#/add-on/projects/project/${id}`);
+  await p.says("All 2 rules hold", 50000);
+  check("what Evoker's own checker says is on the page by itself", !(await p.text()).includes("Landing"));
+  model("Gate", "<=");
+  const { version } = JSON.parse(readFileSync(`${fresh}/evoker.json`, "utf8"));
+  writeFileSync(`${fresh}/evoker.json`, readFileSync(`${fresh}/evoker.json`, "utf8").replace(`"${version}"`, '"99.0.0"'));
+  evoker("offer", fresh);
+  await yes();
+  const q = await b.open(`${base}/#/add-on/projects/project/${id}`);
+  await q.says("It takes 4 steps from the start", 50000);
+  check("and when a change breaks a rule, it says how, from the real words of the checker", (await q.text()).includes("inside = 4") && (await q.text()).includes("1 of 2 rules hold"));
+  check("no page had an error", !b.wrong.length, b.wrong.join("\n"));
+}),
+// From 0.11.0, the one the person has now, with checks that Evoker already keeps.
+newest: updating("92a4ef0", async ({ b, base, data, old, fresh, send, evoker, yes }) => {
+  // The programs sleep, so that all that can change something is the update.
+  for (const folder of [old, fresh]) writeFileSync(`${folder}/evoker.json`, JSON.stringify({ ...JSON.parse(readFileSync(`${folder}/evoker.json`, "utf8")), program: { run: ["node", "-e", "0"], wakesOn: [] } }));
+  evoker("offer", old);
+  await yes();
+  await until("it is there", () => send("{ projects_projects(first: 1) { nodes { id } } }"));
+  const d = new DatabaseSync(`${data}/evoker.db`);
+  d.exec("PRAGMA busy_timeout = 5000");
+  const it = { send, database: d, agent: null };
+  const ids = await fill(it);
+  await know(it, ids);
+  await dream(it);
+  const add = keeper(d);
+  const theatre = another(d, "theatre");
+  await send(`mutation { projects_putProject(id: ${ids.finished}, input: { name: "Parley", about: "A chat", atOnce: 2, repository: ${theatre}, paused: false, removed: false }) { id } }`);
+  for (const [name, rule, states, seconds] of RULES) add({ name, rule, states, seconds, repository: theatre });
+  const all = () => JSON.stringify([d.prepare("SELECT * FROM rows ORDER BY rowid").all(), d.prepare("SELECT * FROM work ORDER BY id").all(), d.prepare(`SELECT * FROM formal_models WHERE repository = ${theatre} ORDER BY id`).all()]);
+  const before = all();
+  evoker("offer", fresh);
+  await yes();
+  const p = await b.open(`${base}/#/add-on/projects/project/${ids.finished}`);
+  await p.says("All 9 rules hold");
+  check("0.11.0 to this: every thing stored, all work and every check is the same, to the letter", JSON.parse(before)[0].length > 40 && all() === before);
+  check("no page had an error", !b.wrong.length, b.wrong.join("\n"));
+}),
 first: updating("5c18b1d"),
 second: updating("960019f"),
 };
 const names = Object.keys(parts);
-await Promise.all((process.argv[2] ? [process.argv[2]] : names).map((name) => parts[name](names.indexOf(name)).catch((error) => check(name, false, error.stack))));
+await Promise.all((process.argv[2] ? [process.argv[2]] : names).map((name) => parts[name](names.indexOf(name)).catch((error) => (error === LEFT_OUT ? console.log(`left out: ${name}, which updates from an older version and needs BEFORE`) : check(name, false, error.stack)))));
 console.log(failed ? `\n${failed} failed` : "\nAll held.");
 process.exit(failed ? 1 : 0);

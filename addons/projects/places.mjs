@@ -23,7 +23,7 @@ const clear = (message, { owner, name }) => {
 // Gives the project its repository. The person may have changed the project meanwhile, so take it as it is now.
 const attach = (project, repository) => {
   put("Place", project.place, { state: "made", url: repository.url, problem: null });
-  const { it } = ask("query($id: ID!) { it: projects_project(id: $id) { id name about atOnce paused removed lead { id } repository { id name } place { id } } }", { id: project.id });
+  const { it } = ask("query($id: ID!) { it: projects_project(id: $id) { id name about atOnce paused removed unreviewed showFirst reviewer { id } lead { id } repository { id name } place { id } } }", { id: project.id });
   if (!it || it.repository || it.place?.id !== project.place.id) return;
   put("Project", it, { repository });
   project.repository = { id: repository.id, name: repository.name };

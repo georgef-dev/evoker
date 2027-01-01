@@ -3,7 +3,9 @@
 let projectId;
 const get = (id) => document.getElementById(id);
 
-let project; // Null when it is gone.
+let project; // Null when it is gone. Its `idea` is there as long as it has not been started.
+let ideas = [];
+let oldBriefs = []; // What was in the brief before somebody else changed it, newest first.
 let objectives = [];
 let trackIds = [];
 const tracks = new Map(); // What is known of each objective, by its id.
@@ -17,7 +19,7 @@ let open = null; // The form that is open: { kind, id, node, key }.
 let removing = null; // What it asks about before removing it: "project" or the id of an objective.
 const said = new Map(); // What was just kept, or could not be, by the name of the setting: { typed, word, wrong }.
 let times = 0;
-const ready = { objectives: false, tracks: false, all: false };
+const ready = { objectives: false, tracks: false, ideas: false, all: false };
 
 // ---- Changing things
 
@@ -35,6 +37,7 @@ const changeProject = (changes) => inLine(async () => {
 const changeObjective = (id, changes) => inLine(async () => {
   const { it: o } = await evoker.ask(`query($id: ID!) { it: projects_objective(id: $id) { ${OBJECTIVE} } }`, { id });
   if (!o || o.removed) throw new Error("This objective is gone.");
+  if ("limitCents" in changes) await setLimit(id, changes.limitCents);
   await putObjective(id, { project: projectId, name: o.name, text: o.text, limitCents: o.limitCents, removed: false, starts: o.starts, every: o.every, time: o.time, day: o.day, zone: o.zone,
     after: o.after?.id ?? null, waitsFor: (o.waitsFor ?? []).map((x) => x.id), repository: o.repository?.id ?? null, ...changes });
 });
@@ -102,11 +105,13 @@ const when = (o) => {
   if (o.starts === "after") return `${repeats(o) ? "Each time" : "When"} ${waitsOn(o).map((x) => `“${nameOf(x)}”`).join(" and ")} ${waitsOn(o).length > 1 ? "are" : "is"} met`;
   return o.starts === "repository" ? `Each time ${o.repository.name} changes` : every(o);
 };
-const next = (track) => (track.nextAt && !project.paused ? `next ${day(track.nextAt)}` : null);
+// How it stands and when it starts, without saying twice that it waits for others.
+const beginning = (o, word) => (word === "Waits for another objective" ? [`Waits for ${waitsOn(o).map((x) => `“${nameOf(x)}”`).join(" and ")}`, repeats(o) && "each time"] : [word, o.starts !== "once" && when(o)]);
+const next = (track) => (track.nextAt && !project.paused && !project.idea ? `next ${day(track.nextAt)}` : null);
 const spentWords = (o, run) => `${o.limitCents === null ? `${money(spentOn(run))} spent, no limit` : `${money(spentOn(run))} of ${money(o.limitCents)} spent`}${!repeats(o) ? "" : run ? " this time" : " each time"}`;
 const isActive = (o) => {
   const { run } = trackOf(o);
-  return run?.state === "going" || going(run) || (!run && o.starts === "once" && !project.paused);
+  return run?.state === "going" || going(run) || (!run && o.starts === "once" && !project.paused && !project.idea);
 };
 
 // ---- What needs the person
@@ -141,7 +146,7 @@ const openRework = (o) => opening("rework", o.id, (close) => {
 }, "textarea");
 const reworks = (o) => ["met", "unmet", "failed", "stopped"].includes(trackOf(o).run?.state) && (!repeats(o) || trackOf(o).run.state === "stopped");
 const reworkButton = (o, more = {}) => button(trackOf(o).run.state === "stopped" ? "Go on" : "Rework", openRework(o), { id: `rework-${o.id}`, disabled: !mayStart(o), ...more });
-const mayStart = (o) => { const { run } = trackOf(o); return !(run && (run.state === "going" || going(run))) && !project.paused && !waitsForPlace(project); };
+const mayStart = (o) => { const { run } = trackOf(o); return !(run && (run.state === "going" || going(run))) && !project.idea && !project.paused && !waitsForPlace(project); };
 
 // The least limit with which it goes on. The program keeps some back for the lead, and starts nothing for too little.
 const enough = (o, run, from = Math.max(o.limitCents + 1, 100)) => {
@@ -234,7 +239,7 @@ const placeBox = (box) => {
 // ---- One objective, as it unfolds
 
 // One that is not at work begins anew when what it is to wait for now is met. The program sees to that.
-const openWhen = (o) => opening("when", o.id, (close) => whenForm(o, () => isActive(o) || project.paused, others(o), isMet, async (value) => {
+const openWhen = (o) => opening("when", o.id, (close) => whenForm(o, () => isActive(o) || project.paused || project.idea, others(o), isMet, async (value) => {
   await changeObjective(o.id, value);
   if (value.starts === "after" && trackOf(o).run && !isActive(o)) await evoker.ask("mutation($id: ID!) { projects_putStart(input: { objective: $id, why: \"wait\" }) { id } }", { id: o.id });
   close();
@@ -244,9 +249,9 @@ const featureItem = (run, f) => {
   const w = f.work;
   const failed = (id) => { const x = run.features.find((y) => y.id === id); return x?.work ? ["FAILED", "STOPPED"].includes(x.work.state) : x?.after.some((a) => failed(a.id)); };
   const over = run.state !== "going";
-  const [word, kind] = !w ? [over || f.after.some((a) => failed(a.id)) ? "Not done" : "Not started", ""] : {
-    WAITING: [pausedWord(w) ?? "Waits for its turn", ""], HELD: w.waitsFor === "RELEASE" ? ["Waits for your yes", "need"] : [pausedWord(w) ?? (w.waitsFor === "REVIEW" ? "Being reviewed" : "Waits to go in"), ""], WORKING: ["Working", "live"], ASKING: ["Asks you something", "need"],
-    DONE: ["Done", ""], FAILED: ["Failed", ""], STOPPED: ["Stopped", ""],
+  const [word, kind] = !w ? (over || f.after.some((a) => failed(a.id)) ? ["Not done", ""] : ["Not started", "wait"]) : asking(run).some((x) => w.parts?.nodes.some((y) => y?.id === x.id)) ? ["Its review asks you something", "need"] : {
+    WAITING: [pausedWord(w) ?? "Waits for its turn", "wait"], HELD: w.waitsFor === "RELEASE" ? ["Waits for your yes", "need"] : [pausedWord(w) ?? (w.waitsFor === "REVIEW" ? "Being reviewed" : "Waits to go in"), "wait"], WORKING: ["Working", "live"], ASKING: ["Asks you something", "need"],
+    DONE: ["Done", "done"], FAILED: ["Failed", ""], STOPPED: ["Stopped", ""],
   }[w.state];
   const more = w?.state === "WORKING" ? [w.agent?.name, w.startedAt && `since ${day(w.startedAt)}`] : w && ended(w) ? [money(w.spentCents)] : [!w && f.after.length && `after ${f.after.map((a) => a.title).join(", ")}`];
   return unfold(`feature-${f.id}`, f.title, [dot(kind), w?.state === "FAILED" ? make("span", { className: "wrong" }, word) : word, ...more.filter(Boolean).map((x) => ` · ${x}`)],
@@ -268,7 +273,7 @@ const settingsOf = (o) => {
       return changeObjective(o.id, { text: target.value.trim() });
     }) }), "The lead reads it the next time it plans or checks.", true),
     setting(limit, "Limit", limitInput(o.limitCents, { value: now(limit, o.limitCents === null ? "" : (o.limitCents / 100).toFixed(2)), onchange: ({ target }) => keep(limit, target.value, () => changeObjective(o.id, { limitCents: limitOf(target.value, o.limitCents) })) }),
-      `The most that all work on it may cost${repeats(o) ? ", each time" : ""}. ${NO_LIMIT}${o.limitCents === null ? " Each piece of work still asks you at the limit in Evoker’s Settings, if there is one." : ""}`),
+      `The most that all work on it may cost${repeats(o) ? ", each time" : ""}. ${NO_LIMIT} It holds at once, also for what is being worked on.`),
     (lostTrigger(o) ? null : opened("when", o.id)) ?? make("div", { className: "item", key: "when" }, make("div", { className: "item-words" }, make("p", {}, "When it starts"),
       make("p", { className: "meta" }, facts(when(o), o.starts === "schedule" && `time in ${o.zone ?? "UTC"}`))), make("div", { className: "item-end" }, button("Change", change, { id: `when-${o.id}` }))),
   ];
@@ -341,7 +346,7 @@ const madeGroup = (its) => {
 // ---- Reading
 
 // Only the first time, or what is open would close whenever something new comes in.
-const isReady = () => (ready.all ||= project !== undefined && ready.objectives && ready.tracks && [...lives.values()].every((l) => l.told));
+const isReady = () => (ready.all ||= project !== undefined && ready.objectives && ready.tracks && ready.ideas && [...lives.values()].every((l) => l.told));
 
 const tell = (error) => { wrong = error.message; render(); };
 const WORK = "id title state answer limitCents spentCents may link startedAt endedAt waitsFor agent { id name }" + PAUSED + (typeof evoker.openNeeds === "function" ? " approval { changes checked unchecked goes }" : "");
@@ -349,7 +354,7 @@ const RESULT = `repository { ${REPOSITORY} } artifacts(first: 10) { nodes { id n
 const TRACK = `query($id: ID!) { projects_track(id: $id) { id nextAt objective { ${OBJECTIVE} }
   run { id state settled why startedAt endedAt understood summary problem beforeCents
     leading { id state answer limitCents spentCents${PAUSED} questions(first: 5) { nodes { id text answer } } }
-    features { id title task made after { id title } work { ${WORK} questions(first: 5) { nodes { id text answer } } ${RESULT} } } }
+    features { id title task made after { id title } work { ${WORK} questions(first: 5) { nodes { id text answer } } parts(first: 5) { nodes { id state questions(first: 5) { nodes { id text answer } } } } ${RESULT} } } }
   earlier { id state startedAt endedAt summary problem features { id title made work { id title state answer may link endedAt ${RESULT} } } } } }`;
 
 const cost = async () => { try { spent = (await spending()).get(projectId) ?? 0; render(); } catch (error) { tell(error); } };
@@ -364,9 +369,12 @@ const follow = () => {
 };
 const read = (id) => {
   projectId = id;
+  const mark = () => { if (project) project.idea = ideas.find((i) => i.project?.id === projectId) ?? null; };
+  liveList("projects_ideas", "id at wish project { id }", 100, (list) => { ready.ideas = true; ideas = list; mark(); render(); }, tell);
   evoker.live(`query($id: ID!) { projects_project(id: $id) { id name about atOnce paused removed unreviewed showFirst reviewer { id } lead { id name } repository { ${REPOSITORY} } place { ${PLACE} } } }`, { id: projectId }, (data) => {
     wrong = null;
     project = data.projects_project?.removed ? null : data.projects_project;
+    mark();
     cost();
     render();
   }, tell);

@@ -1,6 +1,6 @@
 // Runs the add-on in throwaway Evokers, one for each part, side by side, and checks that it holds to its limits.
 // All of it: node try/check.mjs. One part: node try/check.mjs money
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 let failed = 0;
@@ -23,7 +23,13 @@ const until = async (what, f, ms = 60000) => {
   check(`in time: ${what}`, false); return null;
 };
 const project = async (name, atOnce, more = "") => (await send(`mutation { it: projects_putProject(input: { name: "${name}", lead: 1, atOnce: ${atOnce}, repository: 1, paused: false, removed: false ${more} }) { id } }`)).it.id;
-const objective = async (p, text, limitCents, more = 'starts: "once"', id = null) => (await send(`mutation { it: projects_putObjective(id: ${id}, input: { project: ${p}, text: "${text}", limitCents: ${limitCents}, removed: false, ${more} }) { id } }`)).it.id;
+// As the page does it: what it should be, and what it may cost.
+const objective = async (p, text, limitCents, more = 'starts: "once"', id = null) => {
+  const o = await kept(p, text, limitCents, more, id);
+  await send(`mutation { setLimit(of: { type: "projects_Objective", id: ${o} }, limitCents: ${limitCents}) }`);
+  return o;
+};
+const kept = async (p, text, limitCents, more = 'starts: "once"', id = null) => (await send(`mutation { it: projects_putObjective(id: ${id}, input: { project: ${p}, text: "${text}", limitCents: ${limitCents}, removed: false, ${more} }) { id } }`)).it.id;
 const track = async (o) => (await send(`{ projects_tracks(first: 50) { nodes { nextAt objective { id } earlier { id }
   run { state why problem understood summary beforeCents leading { id agent { name } state answer spentCents limitCents startedAt endedAt } features { title objective { id } work { id state spentCents limitCents startedAt endedAt } } } } } }`)).projects_tracks.nodes.find((t) => t.objective?.id === o);
 const over = async (o) => {
@@ -35,16 +41,12 @@ const allWork = async () => (await send("{ allWork(first: 100) { nodes { id titl
 const peak = (work) => Math.max(0, ...work.filter((w) => w.startedAt).map((w) => work.filter((x) => x.startedAt && x.startedAt <= w.startedAt && (!x.endedAt || x.endedAt > w.startedAt)).length));
 const cost = (t) => t.run.leading.concat(t.run.features.map((f) => f.work).filter(Boolean)).reduce((a, w) => a + w.spentCents, 0);
 
-// The most an objective could have cost at any moment: what ended work cost, and all that running work was allowed.
-const worst = (t) => {
-  const work = t.run.leading.concat(t.run.features.map((f) => f.work).filter(Boolean));
-  return Math.max(...work.map((w) => work.filter((x) => x.startedAt && x.startedAt <= w.startedAt)
-    .reduce((a, x) => a + (x.endedAt && x.endedAt <= w.startedAt ? x.spentCents : x.limitCents), 0)));
-};
-
 try {
   await until("evoker is up", () => send("{ __typename }").catch(() => null));
-  await test({ project, objective, track, over, until, check, allWork, send, peak, cost, worst, wait });
+  const use = async (ability, input, where = "") => { const r = await fetch(`${base}/try/projects_${ability}${where}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }); return [r.status, await r.text()]; };
+  // Runs the program itself, with what it would be woken for.
+  const wake = (events) => execFileSync("node", ["program.mjs"], { input: JSON.stringify({ wake: events }), env: { ...process.env, PATH: `${process.cwd()}/try:${process.env.PATH}`, BASE: base, ASKED: "/dev/null" } });
+  await test({ project, objective, kept, track, over, until, check, allWork, send, peak, cost, wait, use, wake, base });
 } catch (error) {
   check(error.message, false);
 } finally {
@@ -53,7 +55,7 @@ try {
 };
 
 const parts = {
-parallel: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, worst, wait }) => {
+parallel: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, wait }) => {
   const p1 = await project("Two at once", 2);
   const a = await objective(p1, "Site with 5 features, early", 500);
   const b = await objective(p1, "Shop with 4 features", 500);
@@ -64,7 +66,7 @@ parallel: async ({ project, objective, track, over, until, check, allWork, send,
   check("a feature before understanding, and finishing too early, are refused", /First say/.test(ta.run.leading[0].answer) && /are not done/.test(ta.run.leading[0].answer));
   const f = ta.run.features;
   check("a feature waits for the one it needs", f[4].work.startedAt >= f[0].work.endedAt);
-  check("running work could never have cost more than the limit", worst(ta) <= 500 && worst(tb) <= 500, `${worst(ta)} and ${worst(tb)} of 500`);
+  check("no objective cost more than its limit", cost(ta) <= 500 && cost(tb) <= 500, `${cost(ta)} and ${cost(tb)} of 500`);
   const w1 = (await allWork()).filter((w) => w.about?.id === p1);
   check("two at the same time, never more", peak(w1) === 2, `most at once: ${peak(w1)} of ${w1.length} works`);
 
@@ -76,12 +78,13 @@ parallel: async ({ project, objective, track, over, until, check, allWork, send,
   check("one at a time when set to one", peak(w2) === 1, `${w2.length} works`);
 },
 
-money: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, worst, wait }) => {
+money: async ({ project, objective, kept, track, over, until, check, allWork, send, peak, cost, wait }) => {
   const p3 = await project("Small limit", 3);
   const g = await objective(p3, "greedy with 2 features", 100);
   const tg = await over(g);
   check("work stops at the limit of the objective", tg.run.state === "limit" && cost(tg) <= 100, `spent ${cost(tg)} of 100`);
-  check("nor here, where money is short", worst(tg) <= 100, `${worst(tg)} of 100`);
+  const paid = (await send("{ limits { id limitCents spentCents } }")).limits.find((l) => l.id === g);
+  check("Evoker counts the same against the same limit", paid.limitCents === 100 && paid.spentCents === cost(tg), JSON.stringify(paid));
   const n = tg.run.leading.length;
   await objective(p3, "greedy with 2 features", 160, 'starts: "once"', g);
   await until("it goes on after the limit is raised", async () => (await track(g)).run.leading.length > n);
@@ -94,10 +97,24 @@ money: async ({ project, objective, track, over, until, check, allWork, send, pe
 
   const s = await objective(p3, "silent", 100);
   const ts = await over(s);
-  check("a lead that does nothing is shown as failed", ts.run.state === "failed" && ts.run.problem.includes("nothing to say"));
+  check("a lead that does nothing is asked once more, and is then shown as failed", ts.run.state === "failed" && ts.run.leading.length === 2 && ts.run.problem.includes("nothing to say"), ts.run.leading.length);
+  const w = await over(await objective(p3, "quick and halfway", 100));
+  check("one that ended while it still waited for something goes on and finishes", w.run.state === "met" && w.run.leading.length === 2, JSON.stringify(w.run));
+
+  // What no page chose keeps what the person lets one piece of work cost. What a page chose is the only limit.
+  const old = await kept(p3, "Old with 1 features", null);
+  await over(old);
+  const limits = async (o) => { const t = await track(o); return [...t.run.leading, ...t.run.features.map((f) => f.work)].map((x) => x.limitCents); };
+  check("no limit that nobody chose leaves the one for each piece of work", (await limits(old)).every((x) => x === 2500), (await limits(old)).join());
+  const again = await objective(p3, "Slow with 2 features", 100);
+  await until("it is at work", async () => (await track(again))?.run?.leading[0]);
+  await send(`mutation { setLimit(of: { type: "projects_Objective", id: ${again} }) }`);
+  await until("the objective says so", async () => (await send(`{ it: projects_objective(id: ${again}) { limitCents } }`)).it.limitCents === null);
+  check("no limit holds at once, also for what is at work", (await limits(again)).every((x) => x === null), (await limits(again)).join());
+  await over(again);
 },
 
-starts: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, worst, wait }) => {
+starts: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, wait }) => {
   const p3 = await project("Starts", 3);
   const minute = new Date(Date.now() + 60000 + (new Date().getSeconds() > 50 ? 60000 : 0)).getUTCMinutes();
   const h = await objective(p3, "quick look", 100, `starts: "schedule", every: "hour", time: "00:${String(minute).padStart(2, "0")}", zone: "UTC"`);
@@ -146,7 +163,7 @@ lead: async ({ project, objective, track, over, until, check, send, wait }) => {
 },
 
 // The person steers in the chat about an objective, and in the main chat.
-chat: async ({ project, objective, over, until, check, send, track }) => {
+chat: async ({ project, objective, over, until, check, send, track, base }) => {
   const p = await project("A chat for each", 2);
   const o = await objective(p, "Hut with 1 features\\n\\nMade of wood.", 500);
   const chat = async (of) => (await send(`{ threadAbout(about: { type: "projects_Objective", id: "${of}" }) { id title page answering work(first: 50) { nodes { id title says } }
@@ -170,6 +187,8 @@ chat: async ({ project, objective, over, until, check, send, track }) => {
   const work = (await send(`{ work(id: ${two.run.leading[before].id}) { ask continues { id } } }`)).work;
   check("what is steered there goes to the lead that plans, word for word", work.ask.includes("The person now adds this") && work.ask.includes("Please add a door, 2 metres wide") && Boolean(work.continues));
   check("and the person sees what came of it", (await chat(o)).messages.nodes.some((m) => m.did[0]?.text === "Planning it now"));
+  // As above: its last words come a little after it is met, and would come between.
+  await until("its last words again", async () => (await chat(o)).messages.nodes.some((m) => m.by === `work:${two.run.leading.at(-1).id}`));
   await say("It is round from now on", one.id);
   await last(o);
   const notes = async () => (await send("{ projects_notes(first: 50) { nodes { text words from } } }")).projects_notes.nodes;
@@ -188,6 +207,12 @@ chat: async ({ project, objective, over, until, check, send, track }) => {
   check("which leads there, and has nothing else", main.did[0]?.open === `/add-on/projects/objective/${shed.id}` && (await send("{ messages(first: 50) { nodes { by } } }", false)).messages.nodes.filter((m) => m.by !== "evoker").length === 2, JSON.stringify((await send("{ messages(first: 50) { nodes { by text } } }", false)).messages.nodes));
 
   await send(`mutation { projects_putObjective(id: ${shed.id}, input: { project: ${p}, text: "A quick shed", limitCents: 1000, removed: true, starts: "once" }) { id } }`);
+  const limitsNow = async () => (await send("{ projects_objectives(first: 9) { nodes { id text limitCents } } }")).projects_objectives.nodes;
+  check("what the main chat adds has the usual limit", (await limitsNow()).find((x) => x.id === shed.id).limitCents === 1000);
+  await fetch(`${base}/own`, { method: "POST", body: JSON.stringify({ do: "set", name: "limit.work", value: "0" }), headers: { "content-type": "application/json", "x-evoker": "1" } });
+  await say(`I want a shed for project ${p}`);
+  const free = await until("another shed", async () => (await limitsNow()).find((x) => x.text === "A quick shed" && x.id !== shed.id));
+  check("and none when the person wants no limit on work", free.limitCents === null && (await over(free.id)).run.state === "met", JSON.stringify(free));
   check("a removed objective has no chat any more", await until("it is closed", async () => !(await chat(shed.id))));
 },
 
@@ -226,6 +251,21 @@ stop: async ({ project, objective, track, over, until, check, send, wait }) => {
   check("and leaves it with its objective", await until("the list is empty", async () => !(await waiting()).length));
 },
 
+home: async ({ project, objective, track, over, until, check, send }) => {
+  const going = async () => (await send("{ going { title text state done of atWork page addOn } }")).going.filter((g) => g.addOn === "projects");
+  const p = await project("On the home", 1);
+  check("a project with nothing to do is no circle", !(await going()).length, JSON.stringify(await going()));
+  const o = await objective(p, "Build with 2 features", 2000);
+  const at = await until("it is on the home", async () => (await going()).find((g) => g.state === "WORKING" && g.of === 2));
+  check("it says what is worked on, how far it is and where to look", at?.title === "On the home" && at.text === "Build with 2 features" && at.done < 2 && at.atWork > 0 && at.page.endsWith(`/project/${p}`), JSON.stringify(at));
+  await over(o);
+  check("and leaves when all is met", await until("it is gone", async () => !(await going()).length));
+  const mute = await objective(p, "Stay silent", 1000);
+  await over(mute);
+  const need = await until("it waits for the person", async () => (await going()).find((g) => g.state === "NEEDS_YOU"));
+  check("what failed is a circle that needs the person", need?.atWork === 0 && need.text === "Stay silent" && need.done === 2 && need.of === 3, JSON.stringify(need));
+},
+
 chain: async ({ project, objective, track, over, until, check, allWork, send, wait }) => {
   const p = await project("One after another", 3);
   const say = async (text) => {
@@ -246,7 +286,7 @@ chain: async ({ project, objective, track, over, until, check, allWork, send, wa
   check("one at work cannot be made to wait", /worked on already/.test(loop), loop);
   const ta = await until("the first is met", async () => { const t = await track(a); return t?.run?.state === "met" && t; });
   const limits = [...ta.run.leading, ...ta.run.features.map((f) => f.work)].map((w) => w.limitCents);
-  check("without a limit of its own, its work gets what the person lets any work cost", limits.length === 3 && limits.every((x) => x === 2500), limits.join());
+  check("without a limit, its work has none either", limits.length === 3 && limits.every((x) => x === null), limits.join());
   const tb = await over(b);
   check("the next one starts by itself", tb.run.state === "met" && tb.run.why === "after");
   check("the last one starts when both are met", (await over(c)).run.why === "after");
@@ -280,7 +320,120 @@ chain: async ({ project, objective, track, over, until, check, allWork, send, wa
   check("a list of what waits is empty but for what failed", (await send("{ needs { title } }")).needs.length === 1);
 },
 
-pause: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, worst, wait }) => {
+// A project that is an idea: nothing starts in it, whatever asks for it, and nothing that was asked is lost.
+ideas: async ({ project, objective, track, over, until, check, allWork, send, wait, use, wake }) => {
+  const its = async (p) => (await allWork()).filter((w) => w.about?.id === p);
+  const ideas = async () => (await send("{ projects_ideas(first: 50) { nodes { id wish project { id } } } }")).projects_ideas.nodes;
+  const ideaOf = async (p) => (await ideas()).find((i) => i.project?.id === p);
+  const say = async (words, thread = null) => {
+    const list = async () => (await send(thread ? `{ it: thread(id: ${thread}) { messages(first: 3) { nodes { id by text } } } }` : "{ it: __typename messages(first: 3) { nodes { id by text } } }", Boolean(thread)));
+    const newest = async () => { const d = await list(); return (d.messages ?? d.it.messages).nodes[0]; };
+    const had = Number((await newest())?.id ?? 0);
+    await send(`mutation { say(text: "${words}", files: [], thread: ${thread}) }`, false);
+    return (await until(`an answer to ${words}`, async () => { const m = await newest(); return m && m.by === "lead" && Number(m.id) > had && m; }))?.text ?? "";
+  };
+  const [status, told] = await use("newProject", { name: "Tree house", brief: "# Why\n\nA place to read." });
+  const p = /project (\d+)/.exec(told)?.[1];
+  const made = (await send(`{ it: projects_project(id: ${p}) { name about lead { id } repository { id } paused removed } }`)).it;
+  check("the lead can keep an idea, without a repository or an objective", status === 200 && Boolean(await ideaOf(p)) && made.about.startsWith("# Why") && !made.repository && Boolean(made.lead) && !made.paused, told);
+  check("the same name twice is refused", (await use("newProject", { name: "tree House" }))[0] === 422);
+
+  // Every way in there is.
+  const minute = new Date(Date.now() + 60000 + (new Date().getSeconds() > 50 ? 60000 : 0)).getUTCMinutes();
+  const once = await objective(p, "quick once", 300);
+  const timed = await objective(p, "quick timed", 300, `starts: "schedule", every: "hour", time: "00:${String(minute).padStart(2, "0")}", zone: "UTC"`);
+  const changed = await objective(p, "quick changed", 300, 'starts: "repository", repository: 1');
+  const after = await objective(p, "quick after", 300, `starts: "after", waitsFor: [${once}]`);
+  await send(`mutation { projects_putStart(input: { objective: ${changed}, why: "person" }) { id } }`);
+  await send(`mutation { projects_putAddition(input: { objective: ${once}, text: "And make it green", at: "2026-12-01T09:00:00Z", by: "person" }) { id } }`);
+  await until("they have been seen", async () => (await track(timed))?.nextAt && await track(after));
+  const thread = (await send(`{ threadAbout(about: { type: "projects_Objective", id: "${once}" }) { id } }`)).threadAbout.id;
+  const inChat = await say("Please add a rope", thread);
+  check("what is said in the chat of an objective is kept, and says why nothing starts", /Kept\..*still an idea/.test(inChat), inChat);
+  const shed = await say(`I want a shed for project ${p}`);
+  check("so is a new objective from the main chat", /Added as objective.*Nothing was started.*still an idea/s.test(shed), shed);
+  const freed = await say(`objective ${after} waits for .`);
+  check("and one that need not wait any more", /still an idea/.test(freed), freed);
+  wake([{ what: "repository.changed", type: "Repository", id: "1", at: new Date().toISOString() }, { what: "time", name: "next", at: new Date().toISOString() }]);
+  await until("the time of the schedule has passed", async () => Date.parse((await track(timed)).nextAt) > Date.now() + 50 * 60000, 130000);
+  check("nothing started: not at once, on its schedule, by a change, a press, a turn that came, or a message", !(await its(p)).length && !(await Promise.all([once, timed, changed, after].map(track))).some((t) => t.run), JSON.stringify(await its(p)));
+
+  // Asking to start does not start.
+  const asked = await use("startProject", { project: p });
+  check("the lead can only ask to start it", asked[0] === 200 && /Not started yet/.test(asked[1]) && Boolean((await ideaOf(p)).wish), asked[1]);
+  const need = (await send("{ needs { title page does } }")).needs.find((n) => n.title === "Start Tree house?");
+  check("which is on the list of what waits, with the page that has the button", need?.page.endsWith(`/project/${p}`));
+  await wait(1500);
+  check("and still nothing started", !(await its(p)).length);
+
+  // Saving the project at that moment, as an old page does, does not start it either.
+  await send(`mutation { projects_putProject(id: ${p}, input: { name: "Tree house", about: "# Why\\n\\nA place to read.", lead: 1, atOnce: 2, repository: 1, paused: false, removed: false }) { id } }`);
+  await wait(1500);
+  check("nor does saving its settings", !(await its(p)).length);
+
+  // The person presses.
+  await send(`mutation { projects_removeIdea(id: ${(await ideaOf(p)).id}) }`);
+  const t = await over(once);
+  check("once it is started, what was kept begins", t.run.state === "met");
+  const plan = (await send(`{ work(id: ${t.run.leading[0].id}) { ask } }`)).work.ask;
+  check("with all that was said meanwhile", plan.includes("And make it green") && plan.includes("Please add a rope"));
+  check("also what was pressed, and what waited", (await over(changed)).run.state === "met" && (await over(after)).run.state === "met");
+  await until("the wish is off the list", async () => !(await send("{ needs { title } }")).needs.some((n) => n.title.startsWith("Start ")));
+  check("asking again says that it was started", /was started already/.test((await use("startProject", { project: p }))[1]));
+
+  const old = await project("Not an idea", 1);
+  check("a project made as before is one that was started", !(await ideaOf(old)) && (await over(await objective(old, "quick", 100))).run.state === "met");
+  const gone = /project (\d+)/.exec((await use("newProject", { name: "Gone", brief: "x" }))[1])[1];
+  await send(`mutation { projects_putProject(id: ${gone}, input: { name: "Gone", atOnce: 1, paused: false, removed: true }) { id } }`);
+  await until("a removed idea is gone with all of it", async () => !(await send(`{ it: projects_project(id: ${gone}) { id } }`)).it && (await ideas()).every((i) => i.project)
+    && (await send("{ projects_oldBriefs(first: 50) { nodes { project { id } } } }")).projects_oldBriefs.nodes.every((o) => o.project));
+},
+
+// The brief: who gets it, and that nobody writes over what another wrote.
+brief: async ({ project, objective, over, until, check, allWork, send, use }) => {
+  const long = `Intro of the brief.\n\n${"A line about nothing much at all, to fill it.\n\n".repeat(120)}## The colour of the door\n\nIt is SECRETBLUE.`;
+  const p = await project("Long", 2);
+  const input = (about) => `name: "Long", about: ${JSON.stringify(about)}, lead: 1, atOnce: 2, repository: 1, paused: false, removed: false`;
+  await send(`mutation { projects_putProject(id: ${p}, input: { ${input(long)} }) { id } }`);
+  const t = await over(await objective(p, "Door with 1 features", 500));
+  const ask = async (id) => (await send(`{ work(id: ${id}) { ask } }`)).work.ask;
+  check("whoever plans gets a long brief whole", (await ask(t.run.leading[0].id)).includes("SECRETBLUE"));
+  for (const [who, id] of [["does a feature", t.run.features[0].work.id], ["checks", t.run.leading[1].id]]) {
+    const words = await ask(id);
+    check(`whoever ${who} gets its beginning, what else is in it, and how to read it`, words.includes("Intro of the brief.") && !words.includes("SECRETBLUE") && words.includes("- The colour of the door") && words.includes(`projects_readBrief\` and project ${p}`));
+  }
+  const read = await use("readBrief", { project: p }, `?work=${t.run.features[0].work.id}`);
+  check("and can read all of it", read[0] === 200 && read[1].includes("SECRETBLUE") && /The person wrote it/.test(read[1]), read[1].slice(0, 200));
+  const other = await project("Other", 1);
+  check("but not that of another project", (await use("readBrief", { project: other }, `?work=${t.run.features[0].work.id}`))[0] === 422);
+  check("an agent at work changes no brief, and makes and starts no project", (await Promise.all([["writeBrief", { project: p, text: "x" }], ["newProject", { name: "x" }], ["startProject", { project: p }]].map(([n, i]) => use(n, i, `?work=${t.run.features[0].work.id}`)))).every(([s]) => s === 422));
+
+  const about = async () => (await send(`{ it: projects_project(id: ${other}) { about } }`)).it.about;
+  const olds = async () => (await send("{ projects_oldBriefs(first: 50) { nodes { text by } } }")).projects_oldBriefs.nodes;
+  const person = (text) => send(`mutation { projects_putProject(id: ${other}, input: { name: "Other", about: ${JSON.stringify(text)}, lead: 1, atOnce: 1, repository: 1, paused: false, removed: false }) { id } }`);
+  const write = (more) => use("writeBrief", { project: other, ...more });
+  await person("It is a boat.\n\nIt costs $& little.");
+  const { mark } = { mark: /mark is (\S+)\./.exec((await use("readBrief", { project: other }))[1])[1] };
+  await write({ text: "It floats." });
+  check("the lead adds to a brief, and nothing of it is lost", await about() === "It is a boat.\n\nIt costs $& little.\n\nIt floats.", await about());
+  check("what the person had is kept as it was", (await olds()).some((o) => o.by === "person" && o.text === "It is a boat.\n\nIt costs $& little."));
+  check("all of it is replaced only by who read the newest", (await write({ text: "Mine now", mark }))[0] === 422 && (await about()).startsWith("It is a boat."));
+  await write({ text: "a red $& ship", instead: "a boat" });
+  check("a passage is changed in its place", (await about()).startsWith("It is a red $& ship."), await about());
+  check("one that is not there, or is there twice, is refused", (await write({ text: "x", instead: "a boat" }))[0] === 422 && (await write({ text: "x", instead: "It" }))[0] === 422);
+  await person("The person writes at the same time.");
+  check("a passage the person changed meanwhile is refused", (await write({ text: "x", instead: "a red" }))[0] === 422 && await about() === "The person writes at the same time.");
+  const newest = /mark is (\S+)\./.exec((await use("readBrief", { project: other }))[1])[1];
+  await write({ text: "Decides: we love red ships", mark: newest });
+  check("with the newest mark all of it is written anew, and theirs is kept", await about() === "Decides: we love red ships" && (await olds()).some((o) => o.text === "The person writes at the same time."));
+  // It would note "we love red" as the person's words. Only the lead said that.
+  const d = await over(await objective(other, "Decides something, with 1 features", 500));
+  check("what the lead wrote in the brief does not count as said by the person", /did not say that/.test(d.run.leading[0].answer), d.run.leading[0].answer);
+  const short = await ask(d.run.features[0].work.id);
+  check("a short brief is given whole to everybody", short.includes("Decides: we love red ships") && !short.includes("only the beginning"));
+},
+
+pause: async ({ project, objective, track, over, until, check, allWork, send, peak, cost, wait }) => {
   const p4 = await project("Paused", 1, "").then(async (id) => { await send(`mutation { projects_putProject(id: ${id}, input: { name: "Paused", lead: 1, atOnce: 1, paused: true, removed: false }) { id } }`); return id; });
   const q = await objective(p4, "Wait with 2 features", 200);
   await wait(3000);

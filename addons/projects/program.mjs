@@ -4,15 +4,17 @@
 // The two limits:
 // - How many things at the same time, for a project: all its work is about the project, and Evoker keeps a
 //   rule on that. The program also starts no more than fit.
-// - Money, for an objective: each piece of work gets the most it may cost from what is left, and what
-//   running work may still cost counts as spent. So together they stay within the limit.
+// - Money, for an objective: Evoker keeps the limit, and all work on the objective draws from it. So the person is
+//   asked once for the whole of it, and what they answer there, or choose here, holds for all of it at once.
 import { readFileSync } from "node:fs";
 import { all, ask, put, remove } from "./store.mjs";
-import { feature as featureAsk, lead as leadAsk, plan as planAsk, review as reviewAsk, reviewers } from "./asks.mjs";
+import { feature as featureAsk, lead as leadAsk, plan as planAsk, review as reviewAsk, reviewers, undecided } from "./asks.mjs";
 import { next } from "./schedule.mjs";
 import { connect, forgetKey, makeRepository, unfinished } from "./places.mjs";
+import "./brief.js";
 
-const MOST = 1000; // The most one piece of work may cost: what evoker.json asks for.
+const { mark, byLead } = globalThis.briefs;
+
 // With less than this left, nothing is started: one new limit for the objective is better than each piece of work
 // stopping to ask for a little more. The page works it out in the same way.
 // An objective without a limit has null there.
@@ -21,7 +23,7 @@ const least = (objective) => Math.max(10, Math.min(100, Math.round(limitOf(objec
 const KEEP_RUNS = 10; // How many earlier runs of an objective are kept.
 
 const WORK = "id state answer limitCents spentCents";
-const RUN = `id state why key startedAt endedAt understood summary problem beforeCents settled stop objective { id }
+const RUN = `id state why key startedAt endedAt understood summary problem beforeCents settled stop nudged objective { id }
   leading { ${WORK} } features { id title task made objective { id } follows { id work { id } } after { id title work { id state answer } } work { ${WORK} } }`;
 
 const ended = (work) => ["DONE", "FAILED", "STOPPED"].includes(work.state);
@@ -30,7 +32,7 @@ const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
 
 // ---- What there is
 
-let projects, objectives, tracks, starts, asks, notes, additions, threads;
+let projects, objectives, tracks, starts, asks, notes, additions, threads, ideas, limits;
 
 const load = () => {
   // Objectives before projects. The other way around, one that is made with its project just now would seem to have
@@ -42,10 +44,33 @@ const load = () => {
   notes = all("projects_notes", "id kind text words from by at over project { id } pictures { id name }").reverse();
   additions = all("projects_additions", "id text at by objective { id } heard { id answer endedAt }").reverse();
   threads = all("threads", "id title knows about { ... on projects_Objective { id } }");
+  limits = ask("{ limits { type id limitCents } }").limits.filter((l) => l.type === "projects_Objective");
   asks = all("projects_asks", "id repository { id url }");
   tracks = all("projects_tracks", "id schedule nextAt objective { id } run { id } earlier { id key startedAt }");
   for (const t of tracks) if (t.run) t.run = ask(`query($id: ID!) { it: projects_run(id: $id) { ${RUN} } }`, { id: t.run.id }).it;
+  // After the objectives: whoever adds one to an idea made the idea before that.
+  ideas = all("projects_ideas", "id at wish project { id }");
+  oldProjects();
 };
+
+// ---- Ideas: projects that have not been started. Nothing starts in one, whatever asks for it.
+
+// That a project is an idea is a thing of its own, and starting it takes that away. So it cannot come back when
+// somebody saves the project at that moment, and a project from before there were ideas is one that was started.
+const ideaOf = (project) => ideas.find((i) => i.project?.id === project.id);
+const isIdea = (project) => Boolean(ideaOf(project));
+
+// Once, for what was there before 0.11: a project that never got an objective has not been started.
+const oldProjects = () => {
+  if (all("projects_upkeeps", "id did").some((u) => u.did === "ideas")) return;
+  const begun = new Set(all("projects_objectives", "project { id }").map((o) => o.project?.id)); // Newer than the projects.
+  for (const p of projects) if (!p.removed && !begun.has(p.id) && !isIdea(p)) ideas.push(put("Idea", { project: p, at: now() }));
+  put("Upkeep", { did: "ideas", at: now() });
+};
+
+const notStarted = (project) => `“${project.name}” is still an idea. Nothing starts in it before the person starts the project.`;
+// What else holds back work that is kept.
+const heldBack = (project) => (isIdea(project) ? ` ${notStarted(project)}` : project.paused ? " The project is paused, so nothing starts before the person goes on with it." : "");
 
 const trackOf = (objective) => tracks.find((t) => t.objective?.id === objective.id);
 // Its new repository is not there yet. Until it is, nothing starts, or the work would have nowhere to go.
@@ -96,7 +121,7 @@ const openChat = (objective, fromChat = false) => {
   const there = threadOf(objective);
   const { project } = objective;
   const run = trackOf(objective)?.run;
-  const knows = leadAsk({ project, objective, run, notes: notesOf(project), waits: waits(project), limit: run ? left(run, objective) : limitOf(objective), first: run ? [] : unmet(objective).map(nameOf) });
+  const knows = leadAsk({ project, objective, run, notes: notesOf(project), waits: waits(project), limit: run ? left(run, objective) : limitOf(objective), first: run ? [] : unmet(objective).map(nameOf), idea: isIdea(project) });
   if (there?.knows === knows && there.title === nameOf(objective)) return;
   const { it } = ask("mutation($input: OpenThread!) { it: openThread(input: $input) { id } }", { input: {
     about: { type: "projects_Objective", id: objective.id }, title: nameOf(objective), page: `/objective/${objective.id}`,
@@ -114,8 +139,24 @@ const spent = (run) => run.beforeCents + sum(works(run).map((w) => (ended(w) ? w
 const left = (run, objective) => limitOf(objective) - spent(run);
 // Kept back so that the lead can still look at the features when they are done.
 const kept = (objective) => (objective.limitCents === null ? 0 : Math.max(least(objective), Math.round(objective.limitCents * 0.15)));
-// What one piece of work may cost. Without a limit, it gets what the person lets any work cost, in Evoker's settings.
-const most = (cents) => (cents === Infinity ? null : Math.min(MOST, cents));
+const pays = (objective) => ({ type: "projects_Objective", id: objective.id });
+const setLimit = (objective, more) => ask("mutation($of: ThingInput!, $limitCents: Int, $beforeCents: Int, $anew: Boolean) { setLimit(of: $of, limitCents: $limitCents, beforeCents: $beforeCents, anew: $anew) }",
+  { of: pays(objective), limitCents: objective.limitCents, ...more });
+// The limit is Evoker's to keep. What the person answered there is what the objective says from then on.
+const keepLimit = (objective, run) => {
+  const there = limits.find((l) => l.id === objective.id);
+  if (!there) {
+    // Work from before 0.16 did not draw from it, so what that cost is told.
+    setLimit(objective, { beforeCents: run ? run.beforeCents + sum(works(run).map((w) => w.spentCents)) : 0 });
+    limits.push({ ...pays(objective), limitCents: objective.limitCents });
+  } else if (there.limitCents !== objective.limitCents) {
+    // The person may have changed its words since this program began. Those are not written over with what they were.
+    const it = asItIs(objective);
+    if (it && it.limitCents !== there.limitCents) put("Objective", Object.assign(objective, it), { limitCents: there.limitCents });
+  }
+};
+// What the objective says at this moment.
+const asItIs = (objective) => ask("query($id: ID!) { it: projects_objective(id: $id) { name text limitCents removed starts every time day zone after { id } waitsFor { id } repository { id } } }", { id: objective.id }).it;
 
 const dead = (run, f) => {
   if (f.work) return ended(f.work) && f.work.state !== "DONE";
@@ -128,12 +169,15 @@ const ready = (run) => pending(run).filter((f) => f.after.every((a) => run.featu
 const resume = (run) => put("Run", run, { state: "going", endedAt: null, problem: null, settled: null, stop: null });
 const end = (run, state, more = {}) => put("Run", run, { state, endedAt: now(), problem: null, ...more });
 
-const start = (project, input) =>
-  ask(`mutation($input: StartWork!) { it: startWork(input: $input) { ${WORK} } }`, {
+// The one place where work starts.
+const start = (project, input) => {
+  if (isIdea(project)) throw new Error(notStarted(project));
+  return ask(`mutation($input: StartWork!) { it: startWork(input: $input) { ${WORK} } }`, {
     input: {
       may: "READ", repository: project.repository?.id ?? null, about: { type: "projects_Project", id: project.id }, ...input,
     },
   }).it;
+};
 
 const notesOf = (project) => notes.filter((n) => n.project?.id === project.id);
 const said = (objective) => additions.filter((a) => a.objective?.id === objective.id);
@@ -146,7 +190,7 @@ const unheard = (objective) => {
 // An objective has one lead from its first plan to its last check. Evoker lets the same agent go on with what it
 // has in mind, unless that got so much, after a long time, that beginning anew is better. So it is told everything
 // that matters each time.
-const startLead = (objective, run, limitCents) => {
+const startLead = (objective, run, unsaid = null) => {
   const { project } = objective;
   // One that was stopped before it had planned anything plans once more.
   const first = !run.leading.length || (!run.features.length && (!run.understood || run.leading.at(-1).state === "STOPPED"));
@@ -162,9 +206,9 @@ const startLead = (objective, run, limitCents) => {
   }
   const work = start(project, {
     title: `${first ? "Plan" : unheard(objective).length ? "More" : "Check"}: ${objective.text}`.slice(0, 80),
-    ask: first ? planAsk(about) : reviewAsk(about),
+    ask: `${first ? planAsk(about) : reviewAsk(about)}${unsaid === null ? "" : undecided(unsaid)}`,
     agent: project.lead?.id ?? null,
-    limitCents,
+    paidBy: pays(objective),
     continues: lead?.id ?? null,
     thread: threadOf(objective).id,
     says: true, // Its answer is the lead's in the chat about the objective.
@@ -174,12 +218,12 @@ const startLead = (objective, run, limitCents) => {
   put("Run", run, { leading: [...run.leading, work], problem: null });
 };
 
-const startFeature = (objective, run, f, limitCents) => {
+const startFeature = (objective, run, f) => {
   const work = start(objective.project, {
     title: f.title.slice(0, 80),
     ask: featureAsk({ project: objective.project, objective, feature: f, notes: notesOf(objective.project) }),
     may: objective.project.repository ? "CHANGE" : "READ",
-    limitCents,
+    paidBy: pays(objective),
     continues: f.follows?.work?.id ?? null,
     thread: threadOf(objective).id,
     once: `feature-${f.id}`,
@@ -196,32 +240,34 @@ const step = (objective, run) => {
   const money = left(run, objective);
   if (!lead) {
     if (money < LEAST) return void end(run, "limit");
-    startLead(objective, run, most(Math.min(money, Math.max(LEAST, Math.round(money * 0.3)))));
+    startLead(objective, run);
     return true;
   }
   if (unheard(objective).length) {
     if (money < LEAST) return void end(run, "limit");
-    startLead(objective, run, most(money));
+    startLead(objective, run);
     return true;
   }
   const forFeatures = money - kept(objective);
   const [f] = ready(run);
   if (f && forFeatures >= LEAST) {
-    // Each gets its share. One that is alone may take up to twice that, so that it, with its checks, does not stop
-    // to ask for money that is there. What it leaves goes to the others.
-    const share = Math.floor(forFeatures / pending(run).length);
-    const alone = ready(run).length === 1 && !active(run).length;
-    startFeature(objective, run, f, most(Math.min(forFeatures, Math.max(LEAST, alone ? share * 2 : share))));
+    startFeature(objective, run, f);
     return true;
   }
   if (active(run).length) return false;
   // Nothing runs and nothing can start. If features ended since the lead last looked, it looks again.
   if (run.features.some((x) => x.work && Number(x.work.id) > Number(lead.id))) {
     if (money < LEAST) return void end(run, "limit");
-    startLead(objective, run, most(money));
+    startLead(objective, run);
     return true;
   }
   if (forFeatures < LEAST) return void end(run, "limit");
+  // It ended without a word on what comes next, perhaps in the middle of looking. It is asked once more.
+  if (lead.state === "DONE" && (!run.nudged || Number(run.leading.at(-2)?.id) !== run.nudged)) {
+    put("Run", run, { nudged: Number(lead.id) });
+    startLead(objective, run, lead.answer ?? "");
+    return true;
+  }
   const why = lead.state === "STOPPED" ? "The lead was stopped." : lead.state === "FAILED" ? "The lead failed." : "The lead ended without saying what comes next.";
   return void end(run, "failed", { problem: `${why}${lead.answer ? `\n${lead.answer}` : ""}` });
 };
@@ -241,6 +287,7 @@ const begin = (objective, track, key, why, more = {}) => {
     beforeCents: last && !comesBack(objective) ? spent(last) : 0,
   });
   put("Track", track, { run, earlier: last ? [last, ...track.earlier] : track.earlier, ...more });
+  if (comesBack(objective)) setLimit(objective, { anew: true });
   while (track.earlier.length > KEEP_RUNS) {
     const old = track.earlier.at(-1);
     put("Track", track, { earlier: track.earlier.slice(0, -1) });
@@ -259,7 +306,7 @@ const busy = (track) => track.run?.state === "going" || active(track.run).length
 
 // Asks for an objective to start. It waits if the objective is still being worked on; one waiting is enough.
 const request = (objective, key, why) => {
-  if (!live(objective) || objective.project.paused || waits(objective.project) || known(objective, key)) return;
+  if (!live(objective) || isIdea(objective.project) || objective.project.paused || waits(objective.project) || known(objective, key)) return;
   if (starts.some((s) => s.objective?.id === objective.id)) return;
   starts.push(put("Start", { objective, key, why }));
 };
@@ -298,6 +345,9 @@ const shorter = (text, most = 300) => { const plain = String(text ?? "").trim();
 
 const needs = () => {
   const list = [];
+  // Told in the chat already.
+  for (const p of projects) if (!p.removed && ideaOf(p)?.wish) list.push({ key: `start-${p.id}`, title: `Start ${p.name}?`.slice(0, 80), page: `/project/${p.id}`, does: "Decide",
+    text: "It is still an idea. Nothing starts in it before you press Start project.", tell: false });
   for (const p of projects) {
     if (p.removed || !waits(p) || unfinished(p.place)) continue;
     list.push({ key: `place-${p.place.id}`, title: p.name.slice(0, 80), page: `/project/${p.id}`, does: "Settle it",
@@ -321,6 +371,41 @@ const needs = () => {
 const tellNeeds = () => {
   try { ask("mutation($needs: [NeedInput!]!) { setNeeds(needs: $needs) }", { needs: needs() }); }
   catch (error) { console.error(`What waits is not on Evoker's list: ${error.message}`); } // Before 0.1.6 there was none.
+};
+
+// ---- What goes on, for Evoker's home: a circle for each project that was started and is not done
+
+// Whether agents work on it and whether it waits for a word, Evoker finds in the work itself. We say how far it is.
+const goingOn = () => {
+  const waiting = new Set(needs().map(({ page }) => page));
+  return projects.filter((p) => !p.removed && !isIdea(p)).flatMap((p) => {
+    const its = objectives.filter((o) => live(o) && o.project === p);
+    const runs = its.map((o) => trackOf(o)?.run).filter(Boolean);
+    const isDone = (f) => f.work?.state === "DONE";
+    const done = sum(runs.map((run) => run.features.filter(isDone).length));
+    // What the lead no longer needed for an objective that is met does not count.
+    // One that has no features yet counts as one thing that is still to do.
+    const of = sum(its.map((o) => {
+      const run = trackOf(o)?.run;
+      if (run?.state === "met") return run.features.filter(isDone).length;
+      return run?.features.length || (comesBack(o) ? 0 : 1);
+    }));
+    const stuck = its.filter((o) => waiting.has(`/objective/${o.id}`));
+    const needed = stuck.length > 0 || waiting.has(`/project/${p.id}`);
+    // What the person left as it is, or stopped, is not under way.
+    const now = its.filter((o) => trackOf(o)?.run?.state === "going");
+    const next = its.filter((o) => !trackOf(o)?.run || comesBack(o));
+    if (!needed && !now.length && !next.length && !runs.some((run) => active(run).length)) return [];
+    const here = [stuck, now, next].find((list) => list.length) ?? its;
+    const more = here.length - 1;
+    return [{ key: p.id, title: p.name.slice(0, 80), page: `/project/${p.id}`, needs: needed, ...(of ? { done, of } : {}),
+      text: [p.paused ? "Paused" : "", here.length ? `${here === next && !p.paused ? "Next: " : ""}${nameOf(here[0])}${more > 0 ? ` and ${more} more` : ""}` : ""].filter(Boolean).join(" · ").slice(0, 120),
+      about: [{ type: "projects_Project", id: p.id }, ...its.map((o) => ({ type: "projects_Objective", id: o.id }))] }];
+  }).slice(0, 50);
+};
+const tellGoing = () => {
+  try { ask("mutation($going: [GoingInput!]!) { setGoing(going: $going) }", { going: goingOn() }); }
+  catch (error) { console.error(`What goes on is not on Evoker's home: ${error.message}`); } // Before 0.2.0 it had none.
 };
 
 // ---- All that is left to do
@@ -359,6 +444,8 @@ const tick = (wake) => {
     if (!p.removed) setRule(p);
     else if (!objectives.some((o) => o.project === p)) {
       for (const n of notesOf(p)) remove("Note", n);
+      for (const i of ideas.filter((x) => x.project?.id === p.id)) remove("Idea", i);
+      for (const old of all("projects_oldBriefs", "id project { id }").filter((x) => x.project?.id === p.id)) remove("OldBrief", old);
       remove("Project", p);
       if (p.place) remove("Place", p.place);
     }
@@ -380,7 +467,8 @@ const tick = (wake) => {
   for (const o of objectives.filter(live)) {
     const track = trackOf(o) ?? put("Track", { objective: o, run: null, earlier: [] });
     if (!tracks.includes(track)) tracks.push(track);
-    const paused = o.project.paused || waits(o.project);
+    const paused = isIdea(o.project) || o.project.paused || waits(o.project);
+    keepLimit(o, track.run);
 
     if (o.starts === "schedule") {
       const schedule = JSON.stringify([o.every, o.time, o.day, o.zone]);
@@ -414,6 +502,7 @@ const tick = (wake) => {
     if (!track.run && !paused && !comesBack(o) && mayFollow(o)) begin(o, track, followKey(o), "after");
 
     for (const s of starts.filter((x) => x.objective?.id === o.id)) {
+      if (isIdea(o.project) && o.starts !== "once") continue; // Kept until the project is started. What starts once does so then.
       if (!paused && busy(track)) continue;
       if (!paused && !(s.key && (track.run?.key === s.key || track.earlier.some((r) => r.key === s.key)))) begin(o, track, s.key ?? `start-${s.id}`, s.why);
       remove("Start", s);
@@ -428,7 +517,7 @@ const tick = (wake) => {
   }
 
   tellChats(); // What starts belongs to the chat, so that has to be there first.
-  for (const p of projects.filter((x) => !x.removed && !x.paused && !waits(x))) {
+  for (const p of projects.filter((x) => !x.removed && !isIdea(x) && !x.paused && !waits(x))) {
     let going = objectives.filter((o) => live(o) && o.project === p).map((o) => [o, trackOf(o).run]).filter(([, run]) => run);
     let free = Math.max(1, p.atOnce) - sum(going.map(([, run]) => active(run).length));
     // One thing for each objective in turn, so that a large one does not keep the others waiting.
@@ -519,7 +608,10 @@ const note = (project, input) => {
 const plainWords = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const whereSaid = (project, words) => {
   const its = objectives.filter((o) => o.project === project);
-  const places = [[project.about, "in what the project is about"]];
+  // What the lead wrote in the brief is not what the person said.
+  const olds = oldBriefs(project);
+  const places = olds.filter((x) => x.by === "person").map((x) => [x.text, "in an earlier brief of the project"]);
+  if (!byLead(project.about, olds)) places.push([project.about, "in the brief of the project"]);
   for (const o of its) {
     const name = nameOf(o);
     if (threadOf(o)) for (const m of chatOf(o).filter(byPerson)) {
@@ -563,6 +655,82 @@ const settle = (project, input) => {
   return "Settled.";
 };
 
+// ---- The brief, which is kept in `about`
+
+const MOST_BRIEF = 100000; // Characters.
+const KEEP_BRIEFS = 20;
+const oldBriefs = (project) => all("projects_oldBriefs", "id text by became at project { id }").filter((x) => x.project?.id === project.id); // Newest first.
+const PROJECT = "id name about atOnce paused removed unreviewed showFirst reviewer { id } lead { id } repository { id } place { id }";
+const projectNow = (project) => ask(`query($id: ID!) { it: projects_project(id: $id) { ${PROJECT} } }`, { id: project.id }).it;
+const CHANGED = "The person changed the brief just now, so nothing was written. Read it again with projects_readBrief, and fit your change to what is there.";
+
+const readBrief = (project) => {
+  if (!project.about) return `“${project.name}” has no brief yet.`;
+  return `The brief of “${project.name}” (project ${project.id}). Its mark is ${mark(project.about)}. ${byLead(project.about, oldBriefs(project)) ? "The lead changed it last." : "The person wrote it."}\n\n${project.about}`;
+};
+
+const writeBrief = (project, { text: given, instead, mark: known }) => {
+  const text = given.trim();
+  const before = projectNow(project)?.about ?? "";
+  let about;
+  if (instead) {
+    const times = before.split(instead).length - 1;
+    if (!times) refuse("That passage is not in the brief, letter for letter. The person may have changed it. Read it again with projects_readBrief.");
+    if (times > 1) refuse(`That passage is in the brief ${times} times. Give a longer one, that is there once.`);
+    about = before.replace(instead, () => text).trim();
+  } else if (!text) refuse("Say what should be in the brief.");
+  else if (known) {
+    if (known !== mark(before)) refuse(CHANGED);
+    about = text;
+  } else about = before ? `${before.trimEnd()}\n\n${text}` : text;
+  if (!about) refuse("That would leave nothing of the brief. Only the person can empty it, on the page of the project.");
+  if (about.length > MOST_BRIEF) refuse(`That makes the brief ${about.length} characters long. It can have ${MOST_BRIEF}.`);
+  if (about === before) refuse("The brief says that already.");
+
+  // First what the person wrote is put aside, and then it is changed. When this is cut off between the two, nothing is lost.
+  const olds = oldBriefs(project);
+  const lead = byLead(before, olds);
+  const aside = lead ? olds.find((x) => x.became === mark(before)) : { project, text: before, by: "person", at: now() };
+  put("OldBrief", aside, { became: mark(about) });
+  const fresh = projectNow(project); // All of it is written, so it has to be as it is now.
+  if (!fresh || fresh.removed) refuse("There is no such project.");
+  if ((fresh.about ?? "") !== before) refuse(CHANGED);
+  put("Project", fresh, { about });
+  if ((projectNow(project)?.about ?? "") !== about) refuse(CHANGED);
+  for (const old of olds.slice(KEEP_BRIEFS)) if (old.id !== aside.id) remove("OldBrief", old);
+  project.about = about;
+  setRule(project);
+  return { say: `Written. The brief is ${about.length} characters now, and its mark is ${mark(about)}. The person sees on the page of the project that you changed it, and can bring back what was there.${isIdea(project) ? " The project is still an idea, and nothing started." : " Agents that begin from now on get it."}`,
+    did: `Changed the brief of “${project.name}”`, open: `/project/${project.id}` };
+};
+
+const newProject = (input) => {
+  const name = input.name.replace(/\s+/g, " ").trim();
+  if (!name) refuse("Give it a name.");
+  if (name.length > 80) refuse("That name is too long. Use a few words, and put the rest in the brief.");
+  const about = input.brief?.trim() || null;
+  if (about?.length > MOST_BRIEF) refuse(`That brief is too long. It can have ${MOST_BRIEF} characters.`);
+  const same = projects.find((p) => !p.removed && plainWords(p.name) === plainWords(name));
+  if (same) refuse(`There is a project called “${same.name}” already, number ${same.id}${isIdea(same) ? ", which is an idea" : ""}. Change its brief with projects_writeBrief, or use another name.`);
+  const agents = all("agents", "id leads retired").filter((a) => !a.retired);
+  const p = put("Project", { name, about, lead: agents.find((a) => a.leads) ?? agents[0] ?? null, atOnce: 2, repository: null, place: null, paused: false, removed: false });
+  try { ideas.push(put("Idea", { project: p, at: now() })); } catch (error) { remove("Project", p); throw error; }
+  projects.push(p);
+  if (about) put("OldBrief", { project: p, text: "", by: "person", became: mark(about), at: now() }); // It says that the lead wrote this one.
+  return { say: `Kept as an idea: project ${p.id}. Nothing starts. Go on refining the brief with the person, with projects_writeBrief. When they clearly say that it should begin, use projects_startProject.`,
+    did: `New idea “${name}”`, open: `/project/${p.id}` };
+};
+
+// The word of the lead does not start a project. It puts the button before the person, and their press does.
+const startProject = (project) => {
+  const idea = ideaOf(project);
+  if (!idea) refuse(`“${project.name}” was started already. Give it something to reach with projects_newObjective.`);
+  try { put("Idea", idea, { wish: now() }); } catch { refuse("The person started it just now."); }
+  const its = objectives.filter((o) => o.project === project && live(o)).map((o) => `“${nameOf(o)}”`);
+  return { say: `Not started yet: that takes a press by the person. They see “Start ${project.name}?” under your answer and on Evoker's list of what waits, and there the button “Start project”. Tell them. ${its.length ? `What is in it already begins then: ${its.join(", ")}.` : "It has no objective yet, so after that it needs one before any agent works."}`,
+    did: `Start ${project.name}?`, open: `/project/${project.id}` };
+};
+
 // The person steers in the chat about an objective. What needs a plan goes to the lead that keeps the plan, in their words.
 const goOn = (o, input) => {
   const words = [];
@@ -575,6 +743,7 @@ const goOn = (o, input) => {
   if (unheard(o).some((a) => a.text === text)) refuse("That is handed on already.");
   additions.push(put("Addition", { objective: o, text, at: now(), by: "chat", heard: null }));
   tick([]);
+  if (isIdea(o.project)) return { say: `Kept. ${notStarted(o.project)} It is planned with this then. Tell them: the button is on the page of the project.`, did: "Kept for when the project is started" };
   const first = trackOf(o)?.run ? [] : unmet(o).map((x) => `“${nameOf(x)}”`);
   if (first.length) return { say: `Kept. It is planned with this when ${first.join(" and ")} ${first.length > 1 ? "are" : "is"} met, and starts by itself then. If they want it now, use projects_waitFor with nothing in after.`, did: "Kept for when it starts" };
   if (o.project.paused) return { say: "Kept. The project is paused, so nothing starts before the person goes on with it. Tell them.", did: "Kept for when the project goes on" };
@@ -592,6 +761,7 @@ const waitsWords = (o) => {
   if (comesBack(o)) return `It starts each time ${waitsOn(o).map((x) => `“${nameOf(x)}”`).join(" and ")} is met.`;
   if (trackOf(o)?.run) return "It waits for nothing from now on. More of it begins when it is handed on in its chat.";
   const first = unmet(o).map((x) => `“${nameOf(x)}”`).join(" and ");
+  if (!first && isIdea(o.project)) return "It waits for no other objective.";
   return first ? `It waits for ${first}, and starts by itself when ${unmet(o).length > 1 ? "those are" : "that is"} met.` : "Nothing holds it back, so it starts now.";
 };
 const waitFor = (o, input) => {
@@ -608,7 +778,7 @@ const waitFor = (o, input) => {
   if (first.length) setAside(o);
   const say = waitsWords(o);
   tick([]);
-  return { say: `${say}${o.project.paused ? " The project is paused, so nothing starts before the person goes on with it." : ""}`, did: first.length ? `“${nameOf(o)}” waits for ${first.map((x) => `“${nameOf(x)}”`).join(" and ")}` : `“${nameOf(o)}” waits no more`, open: `/objective/${o.id}` };
+  return { say: `${say}${heldBack(o.project)}`, did: first.length ? `“${nameOf(o)}” waits for ${first.map((x) => `“${nameOf(x)}”`).join(" and ")}` : `“${nameOf(o)}” waits no more`, open: `/objective/${o.id}` };
 };
 
 const use = ({ ability, input, work, thread }) => {
@@ -619,12 +789,21 @@ const use = ({ ability, input, work, thread }) => {
     if (!o || !live(o)) refuse("There is no such objective. Find its number with projects_objectives.");
     return waitFor(o, input);
   }
+  if (["newProject", "writeBrief", "startProject"].includes(ability) && (work || thread)) refuse("Only the main chat can use this.");
+  if (ability === "newProject") return newProject(input);
+  if (["readBrief", "writeBrief", "startProject"].includes(ability)) {
+    const p = projects.find((x) => x.id === String(input.project) && !x.removed);
+    const its = work && projectOf(work);
+    if (!p || (its && its !== p)) refuse(its ? `You work on project ${its.id}, and can read only the brief of that one.` : "There is no such project. Find its number with projects_projects.");
+    return ability === "readBrief" ? readBrief(p) : ability === "writeBrief" ? writeBrief(p, input) : startProject(p);
+  }
   if (ability === "newObjective") {
     if (work || thread) refuse("Only the main chat can use this.");
     const p = projects.find((x) => x.id === String(input.project) && !x.removed);
     if (!p) refuse("There is no such project.");
     if (!input.text.trim()) refuse("Say what should be reached.");
-    const limitCents = 1000; // As the form for one has it. The person can change it there.
+    // As the form for one has it. Who wants no limit on work wants none here. The person can change it there.
+    const limitCents = ask("{ usualLimitCents }").usualLimitCents === null ? null : 1000;
     const first = firstOnes(p, input.after ?? []);
     const o = put("Objective", { project: p, name: asName(input.name), text: input.text.trim(), limitCents, removed: false, starts: first.length ? "after" : "once", waitsFor: first });
     objectives.push(o);
@@ -632,8 +811,8 @@ const use = ({ ability, input, work, thread }) => {
     const waits = waitsWords(o);
     tick([]);
     return {
-      say: `Added as objective ${o.id}, with a limit of $${limitCents / 100}, which the person can change or take away on its page.${first.length ? ` ${waits}` : ""} It has a chat of its own there, that begins with what they said here.${p.paused ? " The project is paused, so it starts when they go on with it." : ""}`,
-      did: `New objective “${nameOf(o)}”`, open: `/objective/${o.id}`,
+      say: `Added as objective ${o.id}, ${limitCents === null ? "without a limit on what it may cost, as the person set it in Settings. They can give it one on its page." : `with a limit of $${limitCents / 100}, which the person can change or take away on its page.`}${first.length ? ` ${waits}` : ""} It has a chat of its own there, that begins with what they said here.${isIdea(p) ? ` Nothing was started: ${notStarted(p)} Ask them whether you should kick it off, and only after a clear yes use projects_startProject.` : p.paused ? " The project is paused, so it starts when they go on with it." : ""}`,
+      did: `${isIdea(p) ? "Kept, not started:" : "New objective"} “${nameOf(o)}”`, open: `/objective/${o.id}`,
     };
   }
   if (thread) {
@@ -664,7 +843,7 @@ const use = ({ ability, input, work, thread }) => {
     put("Run", run, { understood: input.text.trim() });
     if (!objective.name && asName(input.name)) {
       // As it is now: the person may have changed it meanwhile, and all of it is written.
-      const { it } = ask("query($id: ID!) { it: projects_objective(id: $id) { name text limitCents removed starts every time day zone after { id } waitsFor { id } repository { id } } }", { id: objective.id });
+      const it = asItIs(objective);
       if (it && !it.name) put("Objective", Object.assign(objective, it), { name: asName(input.name) });
     }
     return "Kept. Now define the features, or finish if there is nothing to do.";
@@ -711,10 +890,13 @@ if (told.ability) {
   const said = use(told);
   tellChats();
   tellNeeds();
+  tellGoing();
   console.log(typeof said === "string" ? said : JSON.stringify(said));
 } else {
   tick(told.wake ?? []);
   tellNeeds();
+  tellGoing();
   outside();
   tellNeeds();
+  tellGoing();
 }

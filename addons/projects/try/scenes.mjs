@@ -5,6 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { browser } from "./browser.mjs";
+import "../brief.js";
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const HEADERS = { "content-type": "application/json", "x-evoker": "1" };
@@ -135,6 +136,22 @@ export const know = async (evoker, { finished, talk, sent }) => {
   return { picture, other };
 };
 
+// Ideas: projects that were not started, with a brief of every length. Older versions do not know of them.
+export const dream = async (evoker) => {
+  const m = maker(evoker);
+  const idea = async (name, about, wish) => {
+    const p = await m.put("Project", `name: ${text(name)}, ${about ? `about: ${text(about)},` : ""} lead: ${evoker.agent === undefined ? 1 : evoker.agent}, atOnce: 2, paused: false, removed: false`);
+    await m.put("Idea", `project: ${p}, at: "${m.at(30)}" ${wish ? `, wish: "${m.at(0.2)}"` : ""}`);
+    return p;
+  };
+  const chapters = ["Who it is for", "The beds", "What it asks each week", "Trading seeds", "What it must never do", "Later, perhaps"];
+  const long = `# A garden that neighbours share\n\nEverybody in the street gets a bed. The app says **who waters today**, and nothing more than that on its first screen.\n\n- No accounts: a name and a bed number are enough\n- It works in the sun, so large and dark letters\n- *Nobody* is ever blamed for a dry plant\n\n${chapters.map((c) => `## ${c}\n\n${"The first years taught us that people help when the question is small. One thing to do, and a button that says it is done. ".repeat(4)}\n\n| Month | Beds | Hours |\n| --- | --- | --- |\n| May | 12 | 9 |\n| June | 14 | 11 |\n\n1. Ask one person\n2. Ask the next when nobody says yes`).join("\n\n")}`;
+  const ids = { ideaLong: await idea("Shared garden", long), ideaAsked: await idea("Bird table", "A table for the small birds, with a roof.\n\nIt matters that pigeons cannot reach the food.", true), ideaEmpty: await idea("Something with maps", null) };
+  await m.objective(ids.ideaAsked, "Find out which roof keeps pigeons away", 1000);
+  await m.put("OldBrief", `project: ${ids.ideaAsked}, text: "A table for birds.", by: "person", at: "${m.at(3)}", became: ${text(globalThis.briefs.mark("A table for the small birds, with a roof.\n\nIt matters that pigeons cannot reach the food."))}`);
+  return ids;
+};
+
 // A chat about an objective, with something of each kind in it.
 export const speak = async (evoker, { steered, running }) => {
   const m = maker(evoker);
@@ -190,6 +207,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const { talk, sent, steered, ...projects } = ids;
     await know(evoker, ids);
     await speak(evoker, ids);
+    Object.assign(projects, await dream(evoker));
     console.log(ids);
     if (process.env.KEEP) { await new Promise(() => {}); }
     looks("list", page("/"), undefined, 1300);
@@ -200,7 +218,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     looks("objective-ended", page(`/objective/${talk}`), undefined, 1500);
     const unfoldAll = (p) => p.ask("document.querySelectorAll('details').forEach((d) => { d.open = true; })");
     looks("finished-open", page(`/project/${ids.finished}`), unfoldAll, 4200);
-    looks("form-project", page("/new"), async (p) => { await p.fill("Name", "A bakery"); await p.fill("Under which owner", "a-company"); await unfoldAll(p); }, 1300);
+    looks("brief-edit", page(`/project/${projects.ideaLong}`), (p) => p.press("Edit"));
+    looks("brief-started", page(`/project/${ids.finished}`), (p) => p.click("[data-key=brief-all] > summary"));
+    looks("brief-start", page(`/project/${projects.ideaLong}`), (p) => p.press("Start project"));
+    looks("form-idea", page("/new"), (p) => p.fill("Name", "A bakery"), 1000);
+    looks("form-project", page("/new"), async (p) => { await p.fill("Name", "A bakery"); await p.pick("Start it now"); await p.fill("Under which owner", "a-company"); await unfoldAll(p); }, 1300);
     looks("form-objective", page(`/project/${ids.empty}`), async (p) => { await p.press("Add objective"); await p.fill("When", "schedule"); }, 1300);
     looks("remove", page(`/project/${ids.empty}`), async (p) => { await unfoldAll(p); await p.press("Remove"); }, 1300);
     looks("agents", `${base}/#/agents`);
