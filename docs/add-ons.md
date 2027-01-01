@@ -253,10 +253,10 @@ by relative addresses, and those of Evoker: the two above, and `/add-on-parts.js
   or a page. It is for something short, such as setting up a card. Evoker draws the title and a Close button, so the
   page needs neither, and it is as high as the page. `evoker.close()` closes it from inside. A field that was typed in
   gets its `change` first, and what you asked is waited for, so keep each choice at once. In a style sheet it is
-  `html[data-in="window"]`. An Evoker before 0.1.7 has no `openWindow`.
+  `html[data-in="window"]`. An Evoker before 0.2.0 has no `openWindow`.
 - `evoker.time(seconds)`: when something goes on, in the person's own way, such as "10:20 PM". Work whose agent's
   account is at its limit is `WAITING` and has `pausedUntil`; it goes on by itself then. Say so with
-  this, so that nobody thinks it is stuck. An Evoker before 0.1.7 has neither, so look whether `evoker.time` is there.
+  this, so that nobody thinks it is stuck. An Evoker before 0.2.0 has neither, so look whether `evoker.time` is there.
 - `evoker.openNeeds(id)`: opens the list of what waits for the person, at one of its `needs` if you give its id. An
   Evoker before 0.1.6 has no list, so look whether `openNeeds` is there.
 - `evoker.back("/")`: goes to where the person came from, which may be their home or another page. `evoker.from` is
@@ -287,7 +287,7 @@ longer than one piece of work, such as projects or trips, put them there with `s
 - Work of yours that is about nothing on the ring gets a circle of its own while it goes on.
 
 `{ going { id title text state done of atWork spentCents pausedUntil since page addOn work { id } } }` reads all of it,
-with `work.read`. `state` is `NEEDS_YOU`, `WORKING` or `WAITING`. An Evoker before 0.1.7 has neither, so do not let your
+with `work.read`. `state` is `NEEDS_YOU`, `WORKING` or `WAITING`. An Evoker before 0.2.0 has neither, so do not let your
 program fail over it.
 
 ## What waits for the person
@@ -467,7 +467,7 @@ ring.addEventListener("pick", ({ detail }) => evoker.open(`/trip/${detail}`));
   circles without names, so the list beside it has to have them all.
 - A ring is for things that go on. For how a whole is divided, or for amounts without an end, use `.shares` or a chart.
 - Keep the element when you draw your page again, so that it moves on from where it was.
-- An Evoker before 0.1.7 does not have the parts. `customElements.get("evoker-ring")` says whether they are there.
+- An Evoker before 0.2.0 does not have the parts. `customElements.get("evoker-ring")` says whether they are there.
 
 ### How they behave
 
@@ -524,7 +524,7 @@ or a clock for each city. Never make numbered copies of a card for this.
 - You are not told when one is taken off. Undo may bring it back, so leave what it was set to.
 - One that was there before the card had `many`, or that has a name in `was`, has that old name as its id.
 
-An Evoker before 0.1.7 refuses an add-on with `many` or `was`.
+An Evoker before 0.2.0 refuses an add-on with `many` or `was`.
 
 ### One page, whole
 

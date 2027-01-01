@@ -46,7 +46,7 @@ It can build anything: an app, a change to a repository you bring in, a script, 
 
 ## Make it yours
 
-Evoker is small on purpose: a chat, agents, proof, and a blank screen. The rest is **add-ons**, and you get one by asking for it.
+Evoker is small on purpose: a chat, agents, proof, and a home that shows what goes on. The rest is **add-ons**, and you get one by asking for it.
 
 > *I want a place for my projects, where I say what to reach and agents take the steps.*
 

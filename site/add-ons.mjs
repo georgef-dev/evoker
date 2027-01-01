@@ -6,10 +6,12 @@ import { LIST, wrong } from "./community.mjs";
 // What each of ours does, in this order.
 const OURS = {
   projects: "Give a project something to reach. A lead works out the steps, agents build them one by one, and you get told what came of it. Built by Evoker itself.",
+  scout: "The main steps of work your lead starts through it: which are done, which one is being done now, and which are left.",
+  looseends: "What finished work left open, in one list by project, with a way to have it fixed. An agent reads each new report for this, which costs money: at most $2 a day, and you can change that or turn it off.",
+  numbers: "Charts of what your agents cost, how long things took, how often work was right the first time, and what waited. On as many cards as you like, each with its own projects and days.",
   today: "What was finished today and yesterday, as a card. Its page is a calm first page: what waits for you, what goes on, and what is done.",
   talk: "A chat with days and search, that shows work where you asked for it.",
   board: "All work in three lanes: now, next and finished.",
-  numbers: "One card with what matters now: who works, what waits for you, what was finished and what it cost.",
 };
 const PLACES = { chat: "the chat", repositories: "the list of what you’ve made", home: "the first page" };
 
@@ -19,8 +21,14 @@ export const addOns = ({ safe, stop, listing, permissions }) => {
   const missing = there.filter((name) => !OURS[name]), gone = Object.keys(OURS).filter((name) => !there.includes(name));
   if (missing.length || gone.length) stop(`add-ons.mjs: not described: ${missing}; no longer there: ${gone}`);
 
+  // `projects.read` is what another add-on stores.
+  const of = (permission) => {
+    const [name] = permission.split(".");
+    if (permissions[permission] || !permission.endsWith(".read")) return permissions[permission];
+    return `Read what ${there.includes(name) ? JSON.parse(readFileSync(join(folder, name, "evoker.json"), "utf8")).title : name} stores`;
+  };
   const wants = (all) => (all.length
-    ? `<details><summary>What it asks for</summary><ul>${all.map(({ permission, sites, why }) => `<li><b>${safe(permissions[permission] ?? stop(`there is no permission ${permission}`))}${sites ? ` (${safe(sites.join(", "))})` : ""}</b> ${safe(why)}</li>`).join("")}</ul></details>`
+    ? `<details><summary>What it asks for</summary><ul>${all.map(({ permission, sites, why }) => `<li><b>${safe(of(permission) ?? stop(`there is no permission ${permission}`))}${sites ? ` (${safe(sites.join(", "))})` : ""}</b> ${safe(why)}</li>`).join("")}</ul></details>`
     : "<p class=\"soft\">It asks for nothing beyond its own things.</p>");
   const ours = Object.entries(OURS).map(([name, about]) => {
     const manifest = JSON.parse(readFileSync(join(folder, name, "evoker.json"), "utf8"));

@@ -66,13 +66,13 @@
 <figure class="code"><figcaption>Example<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code><i class="word">const</i> setup = notes_setups.nodes.find((one) =&amp;gt; one.card === evoker.card);
 button.onclick = () =&amp;gt; evoker.openWindow(<i class="text">`/setup/${evoker.card}`</i>, { title: <i class="text">&quot;Set up this card&quot;</i> });</code></pre></figure>
 <p>A card with <a href="evoker-json.html"><code>many</code></a> can be on a person’s screens any number of times, and <code>evoker.card</code> is the id of this one. It stays the same when the card is moved or the add-on is updated. What each is set to is yours to keep: store it with the id. You are not told when a card is taken off, and Undo may bring it back.</p>
-<p>Evoker has it from version 0.1.7. On other cards it is <code>undefined</code>.</p>
+<p>Evoker has it from version 0.2.0. On other cards it is <code>undefined</code>.</p>
 <h2 id="window">evoker.openWindow and evoker.close<a class="here" href="#window" aria-label="Link to evoker.openWindow and evoker.close">#</a></h2>
 <p><code>evoker.openWindow(path, { title })</code> shows one of your pages in a window over what the person looks at, from a card or a page. Use it for something short, such as setting up a card. Evoker draws the title and a Close button, and the window is as high as the page.</p>
 <p><code>evoker.close()</code> closes it from inside. However it is closed, a field that was typed in gets its <code>change</code> first, and what you asked is waited for. So keep each choice at once.</p>
-<p>Evoker has it from version 0.1.7, so look whether it is there.</p>
+<p>Evoker has it from version 0.2.0, so look whether it is there.</p>
 <h2 id="time">evoker.time<a class="here" href="#time" aria-label="Link to evoker.time">#</a></h2>
-<p><code>evoker.time(seconds)</code> says when something goes on, such as “10:20 PM”, from seconds since 1970. Use it for <code>pausedUntil</code> of <a href="objects/Work.html">work</a>, which is set while the account of its agent is at its limit. Evoker has both from version 0.1.7, so look whether it is there.</p>
+<p><code>evoker.time(seconds)</code> says when something goes on, such as “10:20 PM”, from seconds since 1970. Use it for <code>pausedUntil</code> of <a href="objects/Work.html">work</a>, which is set while the account of its agent is at its limit. Evoker has both from version 0.2.0, so look whether it is there.</p>
 <h2 id="back">evoker.back and evoker.from<a class="here" href="#back" aria-label="Link to evoker.back and evoker.from">#</a></h2>
 <figure class="code"><figcaption>Example<button type="button" class="copy">Copy</button></figcaption><pre tabindex="0"><code>button.textContent = evoker.<i class="word">from</i> ?? <i class="text">&quot;Projects&quot;</i>; <i class="note">// what the page is called that the person came from</i>
 button.onclick = () =&amp;gt; evoker.back(<i class="text">&quot;/&quot;</i>);         <i class="note">// goes there</i></code></pre></figure>
