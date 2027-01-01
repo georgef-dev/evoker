@@ -1,0 +1,53 @@
+/* Only what Evoker's own style sheet does not have. */
+.headline + .reading, .headline + .lede { margin-top: var(--space-3); }
+/* The three kinds: what stands in the way, what waits for the person, and the rest. */
+:is(.mark, .bar-all > i).before { background: var(--ink); }
+:is(.mark, .bar-all > i).you { background: var(--need); }
+:is(.mark, .bar-all > i).gap { background: color-mix(in srgb, var(--ink-soft) 55%, var(--page)); }
+.mark { display: inline-block; flex: none; width: 11px; height: 11px; border-radius: 3px; }
+.kinds { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); }
+@media (max-width: 480px) { .kinds { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; } }
+.kind-choice { display: grid; grid-template-columns: auto 1fr; align-items: center; align-content: start; gap: 0 var(--space-2); min-height: var(--tap); padding: 0; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.kind-choice b { font-size: clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.kind-choice span { grid-column: 1 / -1; color: var(--ink-soft); font-size: var(--text-s); font-weight: 600; }
+.bars { margin-top: var(--space-4); }
+.bar { display: grid; grid-template-columns: minmax(6rem, 11rem) minmax(0, 1fr) 2.5rem; align-items: center; gap: var(--space-4); width: 100%; min-height: var(--tap); padding: 0; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.bar-name { overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.bar-all { display: flex; gap: 2px; min-width: 8px; height: 14px; }
+.bar-all > i { min-width: 4px; }
+.bar-all > i:first-child { border-radius: 4px 0 0 4px; }
+.bar-all > i:last-child { border-radius: 0 4px 4px 0; }
+.bar-all > i:only-child { border-radius: 4px; }
+.bar-count { color: var(--ink-soft); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+:is(.bar, .kind-choice):hover :is(.bar-name, span:last-child:not(.bar-count)) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+:is(.bar, .kind-choice, .bar-all > i).is-off { opacity: 0.35; }
+.bar[aria-pressed="true"] .bar-count { color: var(--ink); }
+.group .hidden-line { margin-top: var(--space-2); }
+.title + .meta { margin-top: var(--space-2); }
+.hidden-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4); }
+
+/* One loose end: its words, where it comes from, and what to do with it. */
+.ends > h2 { font-size: var(--text-l); }
+.kind { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); color: var(--ink-soft); font-size: var(--text-s); font-weight: 600; }
+.end { padding: var(--space-4) 0 var(--space-3); }
+.end + .end { border-top: 1px solid var(--line); }
+.end > p:first-child { max-width: 44rem; font-size: 1.0625rem; font-weight: 600; }
+.from { display: block; width: fit-content; max-width: 100%; min-height: var(--tap); padding: 10px 0; border: 0; background: none; color: var(--ink-soft); font: 400 var(--text-s) / 1.4 var(--font); text-align: left; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+.from:hover { color: var(--ink); }
+.end .buttons { gap: 0 var(--space-4); margin-top: 0; }
+.end .button { min-height: 38px; padding-inline: 14px; font-size: var(--text-s); }
+.end .says { margin: 0 0 var(--space-3); padding: var(--space-3); border-radius: var(--radius); background: var(--raised); font-size: var(--text-s); }
+.end .says .from { min-height: 32px; }
+.end .wrong { margin-top: var(--space-2); font-size: var(--text-s); }
+.end.gone { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-1); color: var(--ink-soft); font-size: var(--text-s); }
+.end.gone > p { font-weight: 400; }
+.end.gone > button { flex: none; white-space: nowrap; }
+.reading .meter-bar { max-width: 20rem; }
+.item.tall .item-end select { width: 100%; }
+
+/* The words a loose end rests on, in its report. */
+.rests { padding-left: var(--space-3); border-left: 3px solid var(--live); }
+evoker-markdown .meta { max-width: var(--measure); }
+[data-in="card"] .thing { align-items: flex-start; }
+[data-in="card"] .thing .mark { margin-top: 5px; }
+[data-in="card"] h2:has(+ .meta) { margin-bottom: 0; }

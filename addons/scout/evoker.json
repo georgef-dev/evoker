@@ -1,0 +1,66 @@
+{
+  "name": "scout",
+  "title": "Scout",
+  "version": "0.5.0",
+  "api": 0,
+  "stores": {
+    "Plan": {
+      "work": "Work",
+      "steps": "JSON",
+      "note": "String",
+      "madeAt": "Time",
+      "updatedAt": "Time",
+      "told": "Boolean"
+    }
+  },
+  "pages": [
+    { "path": "/", "title": "Scout", "page": "pages/list.html" },
+    { "path": "/work", "title": "Work", "page": "pages/one.html" },
+    { "path": "/objective", "title": "Objective", "page": "pages/one.html" }
+  ],
+  "abilities": [
+    {
+      "name": "start",
+      "does": "For the main chat: starts work by another agent, as start_work does, and the person can also follow its main steps. Use it instead of start_work for all the person asks for here, except: with files the person gave, which only start_work can pass on; to carry on work that start_work began; and what belongs to a project. The answer comes into this chat by itself. To tell its agent more later use plan_tell, as tell_work does not reach it; to stop it, stop_work. To carry it on, use this again with continues",
+      "input": {
+        "title": "String!",
+        "ask": "String!",
+        "change": "Boolean!",
+        "repository": "Int",
+        "agent": "String",
+        "limitCents": "Int",
+        "continues": "Int"
+      }
+    },
+    {
+      "name": "tell",
+      "does": "For the main chat: tells the agent of work that scout_start began, and that is not done, something more. Give what the person said in their own words, and what those leave out, as the agent does not see this chat",
+      "input": { "work": "Int!", "text": "String!" }
+    },
+    {
+      "name": "steps",
+      "does": "For an agent at work: hands in its main steps for the person to follow, 3 to 8 of them in a few plain words each, in order. Call it once, as you begin the first step, which then shows as the one being done now",
+      "input": { "steps": "[String!]!" }
+    },
+    {
+      "name": "move",
+      "does": "For an agent at work: says which steps are done now, and which one you begin, by their numbers. With note, one short plain sentence on what is happening, if it helps the person. Only call a step done when it is",
+      "input": { "done": "[Int!]", "doing": "Int", "note": "String" }
+    },
+    {
+      "name": "change",
+      "does": "For an agent at work: changes the plan, only when it really changes. Adds steps, before the step with a number or else at the end, and drops steps by their numbers. Say why in a few plain words",
+      "input": { "add": "[String!]", "before": "Int", "drop": "[Int!]", "why": "String" }
+    }
+  ],
+  "program": { "run": ["node", "program.mjs"], "wakesOn": ["work.done", "work.failed", "work.stopped"] },
+  "wants": [
+    { "permission": "work.read", "why": "To show what is being worked on, how far it is and what it cost" },
+    { "permission": "work.start", "may": "CHANGE", "why": "So that your lead can start work here. Only agents of work that starts here can tell their steps" },
+    { "permission": "repositories.read", "why": "To give that work the repository it is about, and show its name" },
+    { "permission": "agents.read", "why": "So that your lead can still choose which agent does it, and to show who is at work" },
+    { "permission": "chat.speak", "why": "To put the answer of that work in your chat when it ends, as Evoker does for its own" },
+    { "permission": "notify", "why": "To show the steps of that work on your home, and to tell your devices when it ends, as Evoker does for its own" },
+    { "permission": "projects.read", "why": "To show the features of an objective as its steps, if you use Projects" }
+  ]
+}

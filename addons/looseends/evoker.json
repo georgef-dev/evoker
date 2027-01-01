@@ -1,0 +1,83 @@
+{
+  "name": "looseends",
+  "title": "Loose ends",
+  "version": "0.3.0",
+  "api": 0,
+  "stores": {
+    "End": {
+      "text": "String!",
+      "kind": "String!",
+      "matters": "Int!",
+      "project": "String",
+      "repository": "Repository",
+      "sources": "JSON!",
+      "saidAt": "Time!",
+      "settledBy": "Work",
+      "settledWords": "String"
+    },
+    "Choice": {
+      "end": "End",
+      "state": "String!",
+      "work": "Work",
+      "against": "String",
+      "at": "Time!"
+    },
+    "Read": {
+      "work": "Work",
+      "state": "String!",
+      "did": "String",
+      "tries": "Int!",
+      "at": "Time!"
+    },
+    "Batch": {
+      "reports": "JSON!",
+      "day": "String!",
+      "state": "String!",
+      "work": "Work",
+      "noted": "Int!",
+      "endedAt": "Time"
+    },
+    "Status": {
+      "read": "Int!",
+      "unread": "Int!",
+      "gaveUp": "Int!",
+      "state": "String!",
+      "spentToday": "Int!",
+      "spentInAll": "Int!",
+      "nextAt": "Time"
+    },
+    "Focus": { "groups": "JSON", "kind": "String" },
+    "Settings": {
+      "limitCents": "Int!",
+      "zone": "String",
+      "reader": "Agent",
+      "checks": "Boolean",
+      "quietMinutes": "Int",
+      "retry": "Time"
+    }
+  },
+  "cards": [{ "name": "looseends", "title": "Loose ends", "page": "cards/loose.html", "size": [8, 26] }],
+  "pages": [
+    { "path": "/", "title": "Loose ends", "page": "pages/loose.html" },
+    { "path": "/report", "title": "Report", "page": "pages/report.html" }
+  ],
+  "abilities": [
+    {
+      "name": "note",
+      "does": "Only for the work that reads reports for Loose ends: hands in what one report leaves loose. Use it once for each report, also when there is nothing loose. finished: what that work got done, in one sentence. loose: a list of { text, kind, matters, quote, same }. settles: a list of { item, quote }",
+      "input": { "report": "ID!", "finished": "String!", "loose": "JSON", "settles": "JSON" }
+    }
+  ],
+  "program": {
+    "run": ["node", "program.mjs"],
+    "wakesOn": ["row.changed", "work.done", "work.failed", "work.stopped", "agent.changed"]
+  },
+  "wants": [
+    { "permission": "work.read", "why": "To read the reports that finished work ends with" },
+    { "permission": "work.start", "may": "CHANGE", "why": "To have an agent read new reports, within the daily limit you set, and to start a fix when you press Fix it" },
+    { "permission": "agents.read", "why": "To give the reading to Sonnet, which costs less" },
+    { "permission": "repositories.read", "why": "To know which project or repository a report is about, and to start a fix there" },
+    { "permission": "projects.read", "why": "To sort and filter by your projects, and to tell a fix what you decided there. Without the add-on Projects it sorts by repository" },
+    { "permission": "rules.set", "why": "So that a fix for a project is reviewed, or waits for your yes, just as you set for that project" }
+  ]
+}

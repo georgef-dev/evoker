@@ -1,11 +1,21 @@
 {
   "name": "numbers",
-  "title": "In numbers",
-  "version": "0.2.0",
+  "title": "Pulse",
+  "version": "0.8.0",
   "api": 0,
-  "cards": [{ "name": "now", "title": "In numbers", "page": "now.html", "size": [16, 13] }],
+  "stores": {
+    "Card": {"slot":"String!","chart":"String!","projects":"JSON","period":"String!","title":"String","items":"JSON"}
+  },
+  "cards": [{
+    "name": "now", "title": "Pulse", "page": "now.html", "size": [8, 19], "many": true,
+    "was": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "money", "kinds", "waits", "reviews", "ends", "timespent/top"]
+  }],
+  "pages": [{ "path": "/", "title": "Pulse", "page": "page.html" }],
   "wants": [
-    { "permission": "work.read", "why": "To count what runs, what waits for you and what was finished" },
-    { "permission": "agents.read", "why": "To say who works, and what your agents cost this week" }
+    {"permission":"work.read","why":"To count what runs, what waits for you, what was finished, what it cost, how often it was reviewed and where its time went"},
+    {"permission":"agents.read","why":"To say who works, what your agents cost this week, and to tell two reviewers from two reviews"},
+    {"permission":"repositories.read","why":"To give work you started from the chat to the project that has its repository"},
+    {"permission":"projects.read","why":"To split the charts by your projects, and to know planning and final checks from building. Without Projects it goes by repository"},
+    {"permission":"looseends.read","why":"To count which loose ends are open, new and closed. Without Loose ends only that one chart stays empty"}
   ]
 }

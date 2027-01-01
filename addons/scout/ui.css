@@ -1,0 +1,51 @@
+/* Only what Evoker's own style sheet does not have. */
+.title h1, .thing-words, .item-words > span, .item-words > p { min-width: 0; overflow-wrap: anywhere; }
+.stands { margin-top: var(--space-2); }
+.headline + .lede { margin-top: var(--space-3); }
+.things > li + li { border-top: 1px solid var(--line); }
+.thing { align-items: flex-start; padding-block: var(--space-4); }
+.thing > .dot { flex: none; margin-top: 0.42em; }
+.thing > .dot.done { margin-top: 0.3em; }
+.thing-words > .at { color: var(--ink); }
+.panel .list { padding-inline: var(--space-4); border-top: 1px solid var(--line); }
+
+/* The way it has to go. Each piece is a step: done, being done, waiting for the person, or yet to come. */
+.trail { display: flex; gap: 3px; max-width: 24rem; margin-block: var(--space-2); }
+.thing-words > .trail { display: flex; }
+.trail i { flex: 1; height: 6px; border-radius: 3px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.trail .done { background: var(--ink-soft); box-shadow: none; }
+.trail .now { background: var(--live); box-shadow: none; }
+.trail .need { background: var(--need); box-shadow: none; }
+.trail .bad { background: var(--wrong); box-shadow: none; }
+
+/* The same on the page of one thing, from top to bottom, with a line from step to step. */
+.way-head > * + * { margin-top: var(--space-2); }
+.way-head > .far { margin: 0; color: var(--ink); font-size: clamp(1.3125rem, 1rem + 1.2vw, 1.75rem); font-weight: 750; line-height: 1.18; letter-spacing: -0.01em; }
+.group > .way { margin-top: var(--space-3); }
+.steps { margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+.steps > li { position: relative; }
+.steps > li + li::before { content: ""; position: absolute; top: calc(-50% + 14px); left: 11px; width: 2px; height: calc(100% - 28px); background: var(--line-strong); }
+.steps > .is-done + li::before { background: var(--ink-soft); }
+.steps .item { position: relative; min-height: 60px; padding-inline: 0; border: 0; }
+.steps .item-words > span:first-child { font-weight: 500; }
+.steps .is-now .item-words > span:first-child, .steps .is-need .item-words > span:first-child { font-size: 1.1875rem; font-weight: 700; }
+.steps .is-done .item-words > span:first-child { color: var(--ink-soft); }
+.steps .item-end { max-width: 40%; }
+.steps .is-need .item-end { color: var(--need); font-weight: 600; }
+.mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-right: calc(-1 * var(--space-2)); }
+.mark::before { content: ""; width: 14px; height: 14px; border: 2px solid var(--line-strong); border-radius: 50%; box-sizing: border-box; }
+.mark.done::before { width: 7px; height: 12px; margin-top: -3px; border: solid var(--ink-soft); border-width: 0 2px 2px 0; border-radius: 0; transform: rotate(45deg); }
+.mark.now::before, .mark.need::before { width: 18px; height: 18px; border: 0; background: var(--live); }
+.mark.need::before { background: var(--need); }
+.mark.bad::before { border-color: var(--wrong); }
+.way > .panel { margin-top: var(--space-3); }
+
+.dropped { margin: 0; padding: 0; list-style: none; }
+.dropped li + li { margin-top: var(--space-2); }
+.quote { padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); user-select: all; }
+.need-box + .need-box { margin-top: var(--space-3); }
+.stands + .need-box, .stands + .wrong { margin-top: var(--space-4); }
+.group > .panel + .panel { margin-top: var(--space-4); }
+@media (max-width: 40rem) {
+  :is(button, summary).item > .item-words > span:first-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "looseends",
+  "title": "Loose ends",
+  "version": "0.0.1",
+  "api": 0,
+  "stores": {
+    "End": {
+      "text": "String!",
+      "kind": "String!",
+      "matters": "Int!",
+      "project": "String",
+      "repository": "Repository",
+      "sources": "JSON!",
+      "saidAt": "Time!",
+      "settledBy": "Work",
+      "settledWords": "String"
+    },
+    "Choice": {
+      "end": "End",
+      "state": "String!",
+      "work": "Work",
+      "against": "String",
+      "at": "Time!"
+    }
+  },
+  "pages": [
+    {
+      "path": "/",
+      "title": "Loose ends",
+      "page": "page.html"
+    }
+  ],
+  "wants": [
+    {
+      "permission": "repositories.read",
+      "why": "For the test"
+    },
+    {
+      "permission": "work.read",
+      "why": "For the test"
+    }
+  ]
+}

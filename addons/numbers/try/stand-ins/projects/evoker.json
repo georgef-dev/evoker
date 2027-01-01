@@ -1,0 +1,76 @@
+{
+  "name": "projects",
+  "title": "Projects",
+  "version": "0.0.1",
+  "api": 0,
+  "stores": {
+    "Project": {
+      "name": "String!",
+      "about": "String",
+      "lead": "Agent",
+      "atOnce": "Int!",
+      "repository": "Repository",
+      "paused": "Boolean!",
+      "removed": "Boolean!",
+      "reviewer": "Agent",
+      "unreviewed": "Boolean",
+      "showFirst": "Boolean"
+    },
+    "Objective": {
+      "project": "Project",
+      "name": "String",
+      "text": "String!",
+      "limitCents": "Int!",
+      "removed": "Boolean!",
+      "starts": "String!",
+      "every": "String",
+      "time": "String",
+      "day": "Int",
+      "zone": "String",
+      "after": "Objective",
+      "repository": "Repository"
+    },
+    "Feature": {
+      "objective": "Objective",
+      "title": "String!",
+      "task": "String!",
+      "after": "[Feature!]!",
+      "work": "Work",
+      "made": "JSON",
+      "follows": "Feature"
+    },
+    "Run": {
+      "objective": "Objective",
+      "state": "String!",
+      "why": "String!",
+      "key": "String!",
+      "startedAt": "Time!",
+      "endedAt": "Time",
+      "understood": "String",
+      "summary": "String",
+      "problem": "String",
+      "leading": "[Work!]!",
+      "features": "[Feature!]!",
+      "beforeCents": "Int!",
+      "settled": "Boolean",
+      "stop": "Int"
+    }
+  },
+  "pages": [
+    {
+      "path": "/",
+      "title": "Projects",
+      "page": "page.html"
+    }
+  ],
+  "wants": [
+    {
+      "permission": "repositories.read",
+      "why": "For the test"
+    },
+    {
+      "permission": "work.read",
+      "why": "For the test"
+    }
+  ]
+}
