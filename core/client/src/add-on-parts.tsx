@@ -3,7 +3,7 @@
 // <script src="/add-on-parts.js"></script>, after /add-on.js. docs/add-ons.md says how each is used.
 import { type ComponentChildren, render } from "preact";
 import { useEffect } from "preact/hooks";
-import { Amount, useAmount } from "./Amount";
+import { Amount, useAmount } from "./AmountField";
 import { Markdown } from "./Markdown";
 import { type Circle, Ring } from "./Ring";
 import { mark, state, type Work } from "./work";

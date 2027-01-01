@@ -2,7 +2,7 @@
 // question also comes to them, in the chat, or else as a card in the corner. Only the core shows these.
 import { type ComponentChildren, createContext } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { Amount, useAmount } from "./Amount";
+import { Amount, useAmount } from "./AmountField";
 import { changed, type Me, own, useAsk } from "./api";
 import { Made } from "./Files";
 import { Markdown } from "./Markdown";
