@@ -3,7 +3,7 @@
 The website shows this at https://evoker.run/changelog.html, and each release has its own part of it. Write what a
 person notices, in plain words. What is under "Next" is shown nowhere until it gets a version and a date.
 
-## Next
+## 0.2.0 (2026-12-31)
 
 A new home that shows all that goes on, one limit for each objective, and three new add-ons.
 
@@ -13,7 +13,7 @@ A new home that shows all that goes on, one limit for each objective, and three 
 - **One card for one thing.** What needs you and what goes on are part of the home, what was finished is the add-on **Today**, and all work is the add-on **Board**. The add-on Needs you is not needed any more. A card you placed that is gone gives its spot to the one that does its job.
 - **A new add-on, Scout,** shows the main steps of work your lead starts through it, and which one is being done now: `evoker add scout`.
 - **A new add-on, Loose ends,** has an agent read finished reports and lists what they leave open, by project. Reading costs at most $2 a day, and you can change that: `evoker add looseends`.
-- **A new add-on, Pulse,** draws charts of money, time, reviews and waiting, on as many cards as you like. It takes the place of In numbers, and keeps the card you placed: `evoker add numbers`.
+- **A new add-on, Pulse,** draws charts of money, time, reviews and waiting, on as many cards as you like. It takes the place of In numbers, and keeps the card you placed. Update Evoker first, as 0.1.6 does not take it: `evoker add numbers`.
 - **One limit for an objective.** All its work draws from it, with reviews and parts, and only the objective asks for more. Your answer holds for all of it, also for what is being worked on. (Projects 0.16)
 - **No limit, if you like,** for an objective, a piece of work or an answer in the chat. None in Settings is none anywhere, but for a limit you set yourself. The one for 24 hours still holds, if you set it.
 - **One objective can wait for others.** Say in the chat that things should be done one after another, or choose "When another objective is met". If one it waits for ends without being met, your list says what stands still because of it. (Projects 0.10)
